@@ -1,0 +1,142 @@
+---
+import '../styles/tokens.css';
+import '../styles/base.css';
+import '../styles/home.css';
+import '../styles/reading.css';
+import Masthead from '../components/Masthead.astro';
+import type { IssueData } from '../lib/schemas';
+
+interface Props {
+  title: string;
+  description: string;
+  issue: IssueData;
+  currentPath: string;
+}
+
+const { title, description, issue, currentPath } = Astro.props;
+---
+
+<!doctype html>
+<html lang="zh-Hans" data-theme="auto" data-font-size="20" data-line-height="1.8" data-measure="36" data-font-family="sans">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+
+    <!-- Synchronous pre-paint preference restore to prevent first-frame flash (A4) -->
+    <script is:inline>
+      (function () {
+        var root = document.documentElement;
+        try {
+          var theme = window.localStorage.getItem('ol:theme');
+          if (theme === 'light' || theme === 'dark' || theme === 'auto') {
+            root.dataset.theme = theme;
+          }
+          var size = window.localStorage.getItem('ol:fontSize');
+          if (size === '18' || size === '20' || size === '22') {
+            root.dataset.fontSize = size;
+          }
+          var lh = window.localStorage.getItem('ol:lineHeight');
+          if (lh === '1.7' || lh === '1.8' || lh === '1.95') {
+            root.dataset.lineHeight = lh;
+          }
+          var measure = window.localStorage.getItem('ol:measure');
+          if (measure === '32' || measure === '36') {
+            root.dataset.measure = measure;
+          }
+          var family = window.localStorage.getItem('ol:fontFamily');
+          if (family === 'sans' || family === 'serif') {
+            root.dataset.fontFamily = family;
+          }
+        } catch (_err) {
+          // Storage blocked: continue using current page defaults cleanly.
+        }
+      })();
+    </script>
+
+    <!-- Critical pre-paint surface colors to guarantee zero white flash in night mode -->
+    <style is:inline>
+      html[data-theme='dark'],
+      html[data-theme='dark'] body {
+        background-color: #1c201f;
+        color: #e2e1da;
+        color-scheme: dark;
+      }
+      @media (prefers-color-scheme: dark) {
+        html:not([data-theme='light']),
+        html:not([data-theme='light']) body {
+          background-color: #1c201f;
+          color: #e2e1da;
+          color-scheme: dark;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <a class="skip-link" href="#main-content">跳至正文</a>
+
+    <Masthead issue={issue} currentPath={currentPath} />
+
+    <main id="main-content" tabindex="-1">
+      <slot />
+    </main>
+
+    <footer class="site-footer">
+      <div class="site-shell site-footer-inner">
+        <span class="issue-end-mark">— 高品质生活 · {issue.issueCode} —</span>
+        <span>私人桌面纸本杂志原型（P0）· 本地阅读与出处核验</span>
+      </div>
+    </footer>
+
+    <!-- Lightweight progressive enhancement for masthead theme switcher -->
+    <script is:inline>
+      (function () {
+        var root = document.documentElement;
+        var buttons = document.querySelectorAll('[data-theme-choice]');
+        if (!buttons.length) return;
+
+        function syncThemeButtons() {
+          var current = root.dataset.theme || 'auto';
+          for (var i = 0; i < buttons.length; i++) {
+            var btn = buttons[i];
+            btn.setAttribute(
+              'aria-pressed',
+              btn.getAttribute('data-theme-choice') === current ? 'true' : 'false'
+            );
+          }
+        }
+
+        function setTheme(next) {
+          root.dataset.theme = next;
+          var storageOk = true;
+          try {
+            window.localStorage.setItem('ol:theme', next);
+          } catch (_err) {
+            storageOk = false;
+          }
+          syncThemeButtons();
+          window.dispatchEvent(
+            new CustomEvent('ol:pref-change', {
+              detail: { key: 'theme', value: next, storageOk: storageOk },
+            })
+          );
+        }
+
+        for (var i = 0; i < buttons.length; i++) {
+          buttons[i].addEventListener('click', function (ev) {
+            var target = ev.currentTarget;
+            if (!(target instanceof HTMLElement)) return;
+            var choice = target.getAttribute('data-theme-choice');
+            if (choice === 'light' || choice === 'dark' || choice === 'auto') {
+              setTheme(choice);
+            }
+          });
+        }
+
+        window.addEventListener('ol:pref-change', syncThemeButtons);
+        syncThemeButtons();
+      })();
+    </script>
+  </body>
+</html>

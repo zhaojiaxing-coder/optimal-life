@@ -1,0 +1,134 @@
+/* ==========================================================================
+   Design Tokens — 纸本杂志 (Paper Magazine)
+   Contrast ratios verified per docs/design-research.md §2:
+   Light (#F9F7F1): ink #222923 (13.91:1), accent #8B3524 (7.45:1), muted #596159 (5.98:1)
+   Dark  (#1C201F): ink #E2E1DA (12.55:1), accent #F0B493 (9.14:1), muted #B4B9B7 (8.28:1)
+   ========================================================================== */
+
+:root {
+  color-scheme: light;
+
+  --paper: #f9f7f1;
+  --paper-subtle: #f1ede3;
+  --paper-elevated: #fdfbf6;
+  --ink: #222923;
+  --ink-secondary: #596159;
+  --accent: #8b3524;
+  --accent-hover: #6d2719;
+  --accent-tint: #f4e9e4;
+  --rule: #ddd5c5;
+  --rule-strong: #b8ae9c;
+  --focus-ring: #8b3524;
+  --chart-cold: #245c73;
+  --chart-cold-bg: #e7f0f3;
+  --chart-warm: #8b3524;
+  --chart-warm-bg: #f6ebe6;
+  --chart-fresh: #356343;
+  --chart-fresh-bg: #e8f1ea;
+  --chart-neutral: #6b675e;
+  --chart-neutral-bg: #ede9df;
+
+  /* Font stacks: local Chinese system fonts first, zero blocking webfont flash */
+  --font-serif: 'Songti SC', 'STSong', 'Noto Serif SC', 'Source Han Serif SC',
+    'SimSun', Georgia, 'Times New Roman', serif;
+  --font-sans: 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans SC',
+    'Microsoft YaHei', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace;
+
+  /* Reading typography defaults (configurable via data-* attributes on <html>) */
+  --reading-font-family: var(--font-sans);
+  --reading-font-size: 1.25rem; /* 20px at 16px root */
+  --reading-line-height: 1.8;
+  --reading-measure: 36em; /* ~36 full-width Chinese chars */
+
+  /* Layout metrics */
+  --site-max: 1200px;
+  --wide-max: 960px;
+  --gallery-max: 1040px;
+  --gutter: clamp(1rem, 3vw, 2.5rem);
+  --radius-sm: 2px;
+  --radius-md: 4px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    color-scheme: dark;
+    --paper: #1c201f;
+    --paper-subtle: #242928;
+    --paper-elevated: #272d2b;
+    --ink: #e2e1da;
+    --ink-secondary: #b4b9b7;
+    --accent: #f0b493;
+    --accent-hover: #f7cbb2;
+    --accent-tint: #322723;
+    --rule: #343b39;
+    --rule-strong: #535d5a;
+    --focus-ring: #f0b493;
+    --chart-cold: #8bc5db;
+    --chart-cold-bg: #1f3038;
+    --chart-warm: #f0b493;
+    --chart-warm-bg: #362620;
+    --chart-fresh: #98cba5;
+    --chart-fresh-bg: #203125;
+    --chart-neutral: #b4b9b7;
+    --chart-neutral-bg: #292f2e;
+  }
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --paper: #1c201f;
+  --paper-subtle: #242928;
+  --paper-elevated: #272d2b;
+  --ink: #e2e1da;
+  --ink-secondary: #b4b9b7;
+  --accent: #f0b493;
+  --accent-hover: #f7cbb2;
+  --accent-tint: #322723;
+  --rule: #343b39;
+  --rule-strong: #535d5a;
+  --focus-ring: #f0b493;
+  --chart-cold: #8bc5db;
+  --chart-cold-bg: #1f3038;
+  --chart-warm: #f0b493;
+  --chart-warm-bg: #362620;
+  --chart-fresh: #98cba5;
+  --chart-fresh-bg: #203125;
+  --chart-neutral: #b4b9b7;
+  --chart-neutral-bg: #292f2e;
+}
+
+/* Reading preference attribute bindings */
+:root[data-font-size='18'] {
+  --reading-font-size: 1.125rem;
+}
+:root[data-font-size='20'] {
+  --reading-font-size: 1.25rem;
+}
+:root[data-font-size='22'] {
+  --reading-font-size: 1.375rem;
+}
+
+:root[data-line-height='1.7'] {
+  --reading-line-height: 1.7;
+}
+:root[data-line-height='1.8'] {
+  --reading-line-height: 1.8;
+}
+:root[data-line-height='1.95'] {
+  --reading-line-height: 1.95;
+}
+
+:root[data-measure='32'] {
+  --reading-measure: 32em;
+}
+:root[data-measure='36'] {
+  --reading-measure: 36em;
+}
+
+:root[data-font-family='sans'] {
+  --reading-font-family: var(--font-sans);
+}
+:root[data-font-family='serif'] {
+  --reading-font-family: var(--font-serif);
+}

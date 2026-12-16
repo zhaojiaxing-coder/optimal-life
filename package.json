@@ -1,0 +1,35 @@
+{
+  "name": "optimal-life",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "高品质生活 · 桌面私人纸本杂志 P0 阅读原型",
+  "engines": {
+    "node": ">=22.23.4",
+    "pnpm": ">=9.0.0"
+  },
+  "scripts": {
+    "dev": "astro dev --host 127.0.0.1 --port 4321",
+    "preview": "astro preview --host 127.0.0.1 --port 4321",
+    "validate:content": "tsx scripts/validate-content.ts",
+    "test:schema": "tsx scripts/test-content-schema.ts",
+    "typecheck": "astro sync && astro check && tsc --noEmit",
+    "build": "pnpm run validate:content && astro build",
+    "test:e2e": "playwright test",
+    "test:e2e:headed": "playwright test --headed",
+    "verify": "pnpm run typecheck && pnpm run test:schema && pnpm run build && pnpm run test:e2e"
+  },
+  "dependencies": {
+    "astro": "^7.5.2",
+    "zod": "^4.3.6"
+  },
+  "devDependencies": {
+    "@astrojs/check": "^0.9.8",
+    "@axe-core/playwright": "^4.11.1",
+    "@playwright/test": "^1.58.2",
+    "@types/node": "^22.15.0",
+    "gray-matter": "^4.0.3",
+    "tsx": "^4.21.0",
+    "typescript": "^5.9.3"
+  }
+}

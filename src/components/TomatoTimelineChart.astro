@@ -1,0 +1,162 @@
+---
+/**
+ * Static-first, accessible editorial SVG timeline comparing the two tomato studies:
+ * - Zhang et al., 2016 (PNAS, PMC5098663)
+ * - Kanski, Naumann & Pawelzik, 2020 (Frontiers in Plant Science, 10.3389/fpls.2020.00472)
+ * Adapts automatically to day/night CSS tokens and requires zero JavaScript.
+ */
+---
+
+<figure class="editorial-chart" aria-labelledby="tomato-chart-title" aria-describedby="tomato-chart-desc">
+  <div class="editorial-chart-header">
+    <p class="editorial-chart-kicker">实验时间线对照图 · 依据原始论文方法部分重绘</p>
+    <h3 id="tomato-chart-title" class="editorial-chart-title">
+      两项研究品尝那一刻，拿来和“冷藏番茄”作对比的究竟是什么？
+    </h3>
+    <p id="tomato-chart-desc" class="editorial-chart-sub">
+      横轴为采摘后的天数进程（第 0 天至第 8 天）。2016 年研究把冷藏 7 天并回温 1 天的番茄，与品尝前一天新采摘的番茄对比；2020 年研究则先模拟 3 天采后流通，再比较同样存放 4 天的冷藏组与室温组。
+    </p>
+  </div>
+
+  <div class="chart-scroll" role="region" aria-label="两项研究时间线对照图（横向可滚动）" tabindex="0">
+    <svg
+      class="chart-svg"
+      viewBox="0 0 900 388"
+      role="img"
+      aria-label="2016年PNAS研究与2020年Frontiers研究时间线对比图"
+    >
+      <defs>
+        <style>
+          .svg-axis-label {
+            font-family: var(--font-sans);
+            font-size: 12px;
+            fill: var(--ink-secondary);
+          }
+          .svg-study-title {
+            font-family: var(--font-serif);
+            font-size: 15px;
+            font-weight: 700;
+            fill: var(--ink);
+          }
+          .svg-row-label {
+            font-family: var(--font-sans);
+            font-size: 13px;
+            fill: var(--ink);
+          }
+          .svg-bar-text {
+            font-family: var(--font-sans);
+            font-size: 12px;
+            font-weight: 600;
+          }
+          .svg-bar-sub {
+            font-family: var(--font-sans);
+            font-size: 10.5px;
+            font-weight: 500;
+          }
+          .svg-note {
+            font-family: var(--font-sans);
+            font-size: 12px;
+            fill: var(--ink-secondary);
+          }
+        </style>
+      </defs>
+
+      <!-- Day grid lines (Day 0 to Day 8: x = 148 to x = 804, step = 82) -->
+      <g stroke="var(--rule)" stroke-width="1" stroke-dasharray="3 4">
+        <line x1="148" y1="36" x2="148" y2="348" />
+        <line x1="230" y1="36" x2="230" y2="348" />
+        <line x1="312" y1="36" x2="312" y2="348" />
+        <line x1="394" y1="36" x2="394" y2="348" />
+        <line x1="476" y1="36" x2="476" y2="348" />
+        <line x1="558" y1="36" x2="558" y2="348" />
+        <line x1="640" y1="36" x2="640" y2="348" />
+        <line x1="722" y1="36" x2="722" y2="348" />
+        <line x1="804" y1="36" x2="804" y2="348" />
+      </g>
+
+      <!-- Top axis labels -->
+      <g text-anchor="middle">
+        <text x="148" y="24" class="svg-axis-label">第 0 天</text>
+        <text x="230" y="24" class="svg-axis-label">第 1 天</text>
+        <text x="312" y="24" class="svg-axis-label">第 2 天</text>
+        <text x="394" y="24" class="svg-axis-label">第 3 天</text>
+        <text x="476" y="24" class="svg-axis-label">第 4 天</text>
+        <text x="558" y="24" class="svg-axis-label">第 5 天</text>
+        <text x="640" y="24" class="svg-axis-label">第 6 天</text>
+        <text x="722" y="24" class="svg-axis-label">第 7 天</text>
+        <text x="804" y="24" class="svg-axis-label">第 8 天</text>
+      </g>
+
+      <!-- ================= STUDY 1: 2016 PNAS ================= -->
+      <text x="16" y="64" class="svg-study-title">A. 2016 年 PNAS（Zhang 等）</text>
+      <text x="242" y="64" class="svg-note">76 位消费者盲测：冷藏 7 天组显著低于新鲜采摘对照组</text>
+
+      <!-- Row 1: Chilled 7d + 1d recovery -->
+      <text x="16" y="106" class="svg-row-label">冷藏实验组</text>
+      <rect x="148" y="82" width="574" height="36" rx="3" fill="var(--chart-cold-bg)" stroke="var(--chart-cold)" stroke-width="1.5" />
+      <text x="435" y="105" text-anchor="middle" class="svg-bar-text" fill="var(--chart-cold)">5 °C 低温冷藏 7 天</text>
+
+      <rect x="722" y="82" width="82" height="36" rx="3" fill="var(--chart-warm-bg)" stroke="var(--chart-warm)" stroke-width="1.5" />
+      <text x="763" y="98" text-anchor="middle" class="svg-bar-sub" fill="var(--chart-warm)">20 °C</text>
+      <text x="763" y="112" text-anchor="middle" class="svg-bar-sub" fill="var(--chart-warm)">回温 1 天</text>
+
+      <!-- Row 2: Fresh harvested control -->
+      <text x="16" y="156" class="svg-row-label">新鲜对照组</text>
+      <rect x="722" y="132" width="82" height="36" rx="3" fill="var(--chart-fresh-bg)" stroke="var(--chart-fresh)" stroke-width="1.5" />
+      <text x="763" y="148" text-anchor="middle" class="svg-bar-sub" fill="var(--chart-fresh)">前 1 天</text>
+      <text x="763" y="162" text-anchor="middle" class="svg-bar-sub" fill="var(--chart-fresh)">新鲜采摘</text>
+
+      <!-- Tasting marker for 2016 -->
+      <line x1="804" y1="76" x2="804" y2="174" stroke="var(--accent)" stroke-width="2" />
+      <circle cx="804" cy="100" r="4.5" fill="var(--accent)" />
+      <circle cx="804" cy="150" r="4.5" fill="var(--accent)" />
+      <text x="816" y="129" class="svg-bar-text" fill="var(--accent)">品尝对比</text>
+
+      <!-- Divider between studies -->
+      <line x1="16" y1="198" x2="884" y2="198" stroke="var(--rule-strong)" stroke-width="1" />
+
+      <!-- ================= STUDY 2: 2020 Frontiers ================= -->
+      <text x="16" y="230" class="svg-study-title">B. 2020 年 Frontiers（Kanski 等）</text>
+      <text x="278" y="230" class="svg-note">5 个基因型、受训感官小组：两储存组整体风味无显著差异</text>
+
+      <!-- Row 3: Household cold 4d -->
+      <text x="16" y="272" class="svg-row-label">家庭冷藏组</text>
+      <rect x="148" y="248" width="82" height="36" rx="3" fill="var(--chart-neutral-bg)" stroke="var(--chart-neutral)" stroke-width="1.25" />
+      <text x="189" y="264" text-anchor="middle" class="svg-bar-sub" fill="var(--ink)">12.5 °C</text>
+      <text x="189" y="278" text-anchor="middle" class="svg-bar-sub" fill="var(--ink)">运输 1 天</text>
+
+      <rect x="230" y="248" width="164" height="36" rx="3" fill="var(--chart-neutral-bg)" stroke="var(--chart-neutral)" stroke-width="1.25" />
+      <text x="312" y="271" text-anchor="middle" class="svg-bar-text" fill="var(--ink)">20 °C 货架 2 天</text>
+
+      <rect x="394" y="248" width="328" height="36" rx="3" fill="var(--chart-cold-bg)" stroke="var(--chart-cold)" stroke-width="1.5" />
+      <text x="558" y="271" text-anchor="middle" class="svg-bar-text" fill="var(--chart-cold)">7 °C 家庭冷藏 4 天（评定前回温）</text>
+
+      <!-- Row 4: Household room temp 4d -->
+      <text x="16" y="322" class="svg-row-label">家庭室温组</text>
+      <rect x="148" y="298" width="82" height="36" rx="3" fill="var(--chart-neutral-bg)" stroke="var(--chart-neutral)" stroke-width="1.25" />
+      <text x="189" y="314" text-anchor="middle" class="svg-bar-sub" fill="var(--ink)">12.5 °C</text>
+      <text x="189" y="328" text-anchor="middle" class="svg-bar-sub" fill="var(--ink)">运输 1 天</text>
+
+      <rect x="230" y="298" width="164" height="36" rx="3" fill="var(--chart-neutral-bg)" stroke="var(--chart-neutral)" stroke-width="1.25" />
+      <text x="312" y="321" text-anchor="middle" class="svg-bar-text" fill="var(--ink)">20 °C 货架 2 天</text>
+
+      <rect x="394" y="298" width="328" height="36" rx="3" fill="var(--chart-warm-bg)" stroke="var(--chart-warm)" stroke-width="1.5" />
+      <text x="558" y="321" text-anchor="middle" class="svg-bar-text" fill="var(--chart-warm)">20 °C 家庭室温 4 天</text>
+
+      <!-- Tasting marker for 2020 -->
+      <line x1="722" y1="242" x2="722" y2="340" stroke="var(--accent)" stroke-width="2" />
+      <circle cx="722" cy="266" r="4.5" fill="var(--accent)" />
+      <circle cx="722" cy="316" r="4.5" fill="var(--accent)" />
+      <text x="734" y="295" class="svg-bar-text" fill="var(--accent)">品尝对比</text>
+
+      <!-- Bottom caption note inside SVG -->
+      <text x="16" y="374" class="svg-note">
+        注：2016 年研究另测了 5 °C 冷藏 1 天与 3 天的分子变化，感官盲测对应 7 天冷藏组；2020 年研究两组均先经历相同 3 天流通链。
+      </text>
+    </svg>
+  </div>
+
+  <figcaption class="editorial-chart-footnote">
+    数据依据：Zhang et al. (2016), <em>PNAS</em> 113(44):12580–12585 (PMC5098663)；Kanski, Naumann &amp; Pawelzik (2020), <em>Frontiers in Plant Science</em> 11:472。完整参数对照另见下方文字数据表。
+  </figcaption>
+</figure>

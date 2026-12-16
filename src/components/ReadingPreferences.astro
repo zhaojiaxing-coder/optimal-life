@@ -1,0 +1,249 @@
+---
+/**
+ * Progressive-enhancement Reading Preferences:
+ * 1. Inline collapsible panel near article top (always reachable without fixed bars).
+ * 2. Discreet bottom-right quick popover revealed via JS so mid-article readers
+ *    can switch font-size (18/20/22px), line-height (1.7/1.8/1.95), measure (32/36),
+ *    font-family (sans/serif), and theme without losing their current paragraph (A3).
+ * 3. Gracefully degrades if localStorage throws (A4) or JS is disabled (A5).
+ */
+---
+
+<details class="prefs-panel" data-reading-prefs>
+  <summary>阅读设置（字号、行距、行宽与明暗）</summary>
+  <div class="prefs-grid">
+    <div class="pref-group" role="group" aria-label="正文字号">
+      <span class="pref-label">字号</span>
+      <button type="button" class="pref-btn" data-pref-key="fontSize" data-pref-value="18" aria-pressed="false">18px</button>
+      <button type="button" class="pref-btn" data-pref-key="fontSize" data-pref-value="20" aria-pressed="true">20px</button>
+      <button type="button" class="pref-btn" data-pref-key="fontSize" data-pref-value="22" aria-pressed="false">22px</button>
+    </div>
+
+    <div class="pref-group" role="group" aria-label="正文行距">
+      <span class="pref-label">行距</span>
+      <button type="button" class="pref-btn" data-pref-key="lineHeight" data-pref-value="1.7" aria-pressed="false">1.7</button>
+      <button type="button" class="pref-btn" data-pref-key="lineHeight" data-pref-value="1.8" aria-pressed="true">1.8</button>
+      <button type="button" class="pref-btn" data-pref-key="lineHeight" data-pref-value="1.95" aria-pressed="false">1.95</button>
+    </div>
+
+    <div class="pref-group" role="group" aria-label="中文行宽">
+      <span class="pref-label">行宽</span>
+      <button type="button" class="pref-btn" data-pref-key="measure" data-pref-value="32" aria-pressed="false">32 字</button>
+      <button type="button" class="pref-btn" data-pref-key="measure" data-pref-value="36" aria-pressed="true">36 字</button>
+    </div>
+
+    <div class="pref-group" role="group" aria-label="正文字体">
+      <span class="pref-label">字体</span>
+      <button type="button" class="pref-btn" data-pref-key="fontFamily" data-pref-value="sans" aria-pressed="true">黑体</button>
+      <button type="button" class="pref-btn" data-pref-key="fontFamily" data-pref-value="serif" aria-pressed="false">宋体</button>
+    </div>
+
+    <div class="pref-group" role="group" aria-label="页面主题">
+      <span class="pref-label">纸色</span>
+      <button type="button" class="pref-btn" data-pref-key="theme" data-pref-value="auto" aria-pressed="true">跟随系统</button>
+      <button type="button" class="pref-btn" data-pref-key="theme" data-pref-value="light" aria-pressed="false">日间</button>
+      <button type="button" class="pref-btn" data-pref-key="theme" data-pref-value="dark" aria-pressed="false">夜读</button>
+    </div>
+  </div>
+  <p class="prefs-status" data-prefs-status aria-live="polite">
+    偏好保存在当前浏览器本机；调整字号或行距时自动保持当前阅读段落位置。
+  </p>
+  <noscript>
+    <p class="prefs-status">
+      当前已禁用脚本：正文、目录与旁注均正常可读，可通过浏览器缩放或系统明暗切换调整阅读观感。
+    </p>
+  </noscript>
+</details>
+
+<!-- Discreet mid-article quick controls (hidden when JS disabled) -->
+<div class="floating-prefs" data-floating-prefs hidden>
+  <div
+    id="floating-prefs-popover"
+    class="floating-prefs-popover"
+    role="region"
+    aria-label="快捷阅读设置"
+    hidden
+  >
+    <div class="floating-prefs-header">
+      <span>快捷阅读设置</span>
+      <button
+        type="button"
+        class="floating-prefs-close"
+        data-floating-close
+        aria-label="关闭快捷阅读设置"
+      >
+        关闭
+      </button>
+    </div>
+
+    <div class="pref-group" role="group" aria-label="快捷正文字号">
+      <span class="pref-label">字号</span>
+      <button type="button" class="pref-btn" data-pref-key="fontSize" data-pref-value="18" aria-pressed="false">18px</button>
+      <button type="button" class="pref-btn" data-pref-key="fontSize" data-pref-value="20" aria-pressed="true">20px</button>
+      <button type="button" class="pref-btn" data-pref-key="fontSize" data-pref-value="22" aria-pressed="false">22px</button>
+    </div>
+
+    <div class="pref-group" role="group" aria-label="快捷正文行距">
+      <span class="pref-label">行距</span>
+      <button type="button" class="pref-btn" data-pref-key="lineHeight" data-pref-value="1.7" aria-pressed="false">1.7</button>
+      <button type="button" class="pref-btn" data-pref-key="lineHeight" data-pref-value="1.8" aria-pressed="true">1.8</button>
+      <button type="button" class="pref-btn" data-pref-key="lineHeight" data-pref-value="1.95" aria-pressed="false">1.95</button>
+    </div>
+
+    <div class="pref-group" role="group" aria-label="快捷中文行宽">
+      <span class="pref-label">行宽</span>
+      <button type="button" class="pref-btn" data-pref-key="measure" data-pref-value="32" aria-pressed="false">32 字</button>
+      <button type="button" class="pref-btn" data-pref-key="measure" data-pref-value="36" aria-pressed="true">36 字</button>
+    </div>
+
+    <div class="pref-group" role="group" aria-label="快捷页面主题">
+      <span class="pref-label">纸色</span>
+      <button type="button" class="pref-btn" data-pref-key="theme" data-pref-value="light" aria-pressed="false">日间</button>
+      <button type="button" class="pref-btn" data-pref-key="theme" data-pref-value="dark" aria-pressed="false">夜读</button>
+    </div>
+  </div>
+
+  <button
+    type="button"
+    class="floating-prefs-toggle"
+    data-floating-toggle
+    aria-expanded="false"
+    aria-controls="floating-prefs-popover"
+  >
+    字号与夜读
+  </button>
+</div>
+
+<script is:inline>
+  (function () {
+    var root = document.documentElement;
+    var allButtons = document.querySelectorAll('[data-pref-key]');
+    var statusEl = document.querySelector('[data-prefs-status]');
+    var floatingWrap = document.querySelector('[data-floating-prefs]');
+    var floatingToggle = document.querySelector('[data-floating-toggle]');
+    var floatingPopover = document.getElementById('floating-prefs-popover');
+    var floatingClose = document.querySelector('[data-floating-close]');
+
+    if (!allButtons.length) return;
+
+    var DATASET_MAP = {
+      fontSize: 'fontSize',
+      lineHeight: 'lineHeight',
+      measure: 'measure',
+      fontFamily: 'fontFamily',
+      theme: 'theme',
+    };
+
+    if (floatingWrap instanceof HTMLElement) {
+      floatingWrap.hidden = false;
+    }
+
+    function setFloatingOpen(open) {
+      if (!(floatingPopover instanceof HTMLElement) || !(floatingToggle instanceof HTMLElement)) {
+        return;
+      }
+      floatingPopover.hidden = !open;
+      floatingToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+    }
+
+    if (floatingToggle) {
+      floatingToggle.addEventListener('click', function () {
+        var isOpen = floatingToggle.getAttribute('aria-expanded') === 'true';
+        setFloatingOpen(!isOpen);
+      });
+    }
+
+    if (floatingClose) {
+      floatingClose.addEventListener('click', function () {
+        setFloatingOpen(false);
+        if (floatingToggle instanceof HTMLElement) floatingToggle.focus();
+      });
+    }
+
+    document.addEventListener('keydown', function (ev) {
+      if (
+        ev.key === 'Escape' &&
+        floatingPopover instanceof HTMLElement &&
+        !floatingPopover.hidden
+      ) {
+        setFloatingOpen(false);
+        if (floatingToggle instanceof HTMLElement) floatingToggle.focus();
+      }
+    });
+
+    function syncButtons() {
+      for (var i = 0; i < allButtons.length; i++) {
+        var btn = allButtons[i];
+        var key = btn.getAttribute('data-pref-key');
+        var val = btn.getAttribute('data-pref-value');
+        if (!key || !val) continue;
+        var current = root.dataset[DATASET_MAP[key]] || '';
+        btn.setAttribute('aria-pressed', current === val ? 'true' : 'false');
+      }
+    }
+
+    function findFirstVisibleBlock() {
+      var blocks = document.querySelectorAll(
+        '.prose > p, .prose > h2, .prose > h3, .prose > blockquote, .prose > details.sidenote, .prose > ul, .prose > ol'
+      );
+      for (var i = 0; i < blocks.length; i++) {
+        var el = blocks[i];
+        var rect = el.getBoundingClientRect();
+        if (rect.bottom > 16 && rect.top < window.innerHeight) {
+          return { el: el, top: rect.top };
+        }
+      }
+      return null;
+    }
+
+    function applyPref(key, value) {
+      var shouldAnchor = key !== 'theme' && window.scrollY > 40;
+      var anchor = shouldAnchor ? findFirstVisibleBlock() : null;
+
+      root.dataset[DATASET_MAP[key]] = value;
+
+      if (anchor) {
+        var nextTop = anchor.el.getBoundingClientRect().top;
+        var delta = nextTop - anchor.top;
+        if (Math.abs(delta) > 1) {
+          window.scrollBy(0, delta);
+        }
+      }
+
+      var storageOk = true;
+      try {
+        window.localStorage.setItem('ol:' + key, value);
+      } catch (_err) {
+        storageOk = false;
+      }
+
+      if (statusEl) {
+        statusEl.textContent = storageOk
+          ? '已应用当前阅读设置并保存至本机浏览器。'
+          : '已应用当前阅读设置（本机存储受限，仅对当前页面生效）。';
+      }
+
+      syncButtons();
+      window.dispatchEvent(
+        new CustomEvent('ol:pref-change', {
+          detail: { key: key, value: value, storageOk: storageOk },
+        })
+      );
+    }
+
+    for (var i = 0; i < allButtons.length; i++) {
+      allButtons[i].addEventListener('click', function (ev) {
+        var btn = ev.currentTarget;
+        if (!(btn instanceof HTMLElement)) return;
+        var key = btn.getAttribute('data-pref-key');
+        var val = btn.getAttribute('data-pref-value');
+        if (key && val && DATASET_MAP[key]) {
+          applyPref(key, val);
+        }
+      });
+    }
+
+    window.addEventListener('ol:pref-change', syncButtons);
+    syncButtons();
+  })();
+</script>

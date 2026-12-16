@@ -1,0 +1,71 @@
+---
+import { formatChineseDate } from '../lib/content';
+import type { IssueData } from '../lib/schemas';
+
+interface Props {
+  issue: IssueData;
+  currentPath: string;
+}
+
+const { issue, currentPath } = Astro.props;
+const isHome = currentPath === '/';
+---
+
+<header class="masthead">
+  <div class="site-shell">
+    <div class="masthead-utility">
+      <div class="masthead-issue-meta">
+        <span class="masthead-issue-code" data-issue-code={issue.issueCode}>
+          {issue.issueCode}
+        </span>
+        <span aria-hidden="true">·</span>
+        <time datetime={issue.issuedAt}>
+          {formatChineseDate(issue.issuedAt)}
+        </time>
+        <span aria-hidden="true">·</span>
+        <span>私人桌面刊</span>
+      </div>
+
+      <div class="quick-theme-group" role="group" aria-label="明暗模式">
+        <button
+          type="button"
+          class="quick-theme-btn"
+          data-theme-choice="auto"
+          aria-pressed="true"
+        >
+          跟随系统
+        </button>
+        <button
+          type="button"
+          class="quick-theme-btn"
+          data-theme-choice="light"
+          aria-pressed="false"
+        >
+          日间
+        </button>
+        <button
+          type="button"
+          class="quick-theme-btn"
+          data-theme-choice="dark"
+          aria-pressed="false"
+        >
+          夜读
+        </button>
+      </div>
+    </div>
+
+    <div class="masthead-main">
+      <a class="masthead-brand" href="/" aria-label="高品质生活 首页">
+        <span class="masthead-title">高品质生活</span>
+        <span class="masthead-subtitle">Optimal Life · Private Print Edition</span>
+      </a>
+
+      <nav class="masthead-nav" aria-label="站点导航">
+        <a href="/" aria-current={isHome ? 'page' : undefined}>今日</a>
+        <a href="/#issue-contents">本期篇目</a>
+      </nav>
+    </div>
+
+    <div class="masthead-double-rule" aria-hidden="true"></div>
+  </div>
+</header>

@@ -1,0 +1,29 @@
+{
+  "issueNumber": 1,
+  "issueCode": "第 01 期",
+  "plannedDate": "2026-12-16",
+  "issuedAt": "2026-12-16",
+  "status": "issued",
+  "themeTitle": "看清比较对象，也留出观望的余地",
+  "editorialNote": "首期样刊收四篇不同体裁的作品：一篇关于成熟番茄储存的两项研究对照，一篇无图纯文字散文，一篇保留原站入口的巴黎座椅外链导读，以及一组跨越四季的花园绿椅摄影。读完喜欢的部分即可合上页面。",
+  "leadWork": {
+    "slug": "tomato-chilling-comparison",
+    "version": "1.0",
+    "sectionLabel": "本期主文 · 独立研究"
+  },
+  "knowledgeWork": {
+    "slug": "morning-route-two-streets",
+    "version": "1.0",
+    "sectionLabel": "纯文字散文 · 日常与居住"
+  },
+  "discoveryWork": {
+    "slug": "paris-movable-seating",
+    "version": "1.0",
+    "sectionLabel": "世界见闻 · 外链导读"
+  },
+  "artWork": {
+    "slug": "paris-chairs-in-four-seasons",
+    "version": "1.0",
+    "sectionLabel": "作品欣赏 · 纪实摄影"
+  }
+}

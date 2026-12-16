@@ -1,0 +1,103 @@
+---
+import { formatChineseDate, type IssueNavigation, type WorkEntry } from '../lib/content';
+import type { WorkFrontmatter } from '../lib/schemas';
+
+interface Props {
+  work: WorkFrontmatter;
+  relatedEntries: Array<{
+    entry: WorkEntry;
+    relation: string;
+    reason: string;
+  }>;
+  navigation: IssueNavigation | null;
+}
+
+const { work, relatedEntries, navigation } = Astro.props;
+---
+
+<aside class="article-colophon" aria-label="出处、延伸阅读与本期切换">
+  {work.sources.length > 0 && (
+    <section class="colophon-block" id="sources" aria-labelledby="sources-heading">
+      <h2 id="sources-heading">出处与核实记录</h2>
+      <ol class="sources-list">
+        {work.sources.map((src) => (
+          <li>
+            <strong>{src.title}</strong>
+            {src.author && <span> · {src.author}</span>}
+            {src.publisher && <span> · {src.publisher}</span>}
+            {src.year && <span>（{src.year}）</span>}
+            <a class="source-url" href={src.url}>{src.url}</a>
+            <span class="source-meta">
+              语言：{src.language} · 访问条件：{src.accessNote} · 最近核实：{formatChineseDate(src.verifiedAt)}
+              {src.fallbackNote && ` · 备选参考：${src.fallbackNote}`}
+            </span>
+          </li>
+        ))}
+      </ol>
+    </section>
+  )}
+
+  {relatedEntries.length > 0 && (
+    <section class="colophon-block" aria-labelledby="related-heading">
+      <h2 id="related-heading">本期关联阅读</h2>
+      <ul class="related-list">
+        {relatedEntries.map(({ entry, reason }) => (
+          <li class="related-item">
+            <a class="related-item-title" href={`/works/${entry.data.slug}/`}>
+              {entry.data.title}
+            </a>
+            <p class="related-item-reason">{reason}</p>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )}
+
+  <section class="colophon-block" aria-labelledby="revision-heading">
+    <h2 id="revision-heading">版本与修订</h2>
+    <ul class="revision-list">
+      {work.revisionLog.map((rev) => (
+        <li>
+          <span>v{rev.version}</span>
+          <span> · {formatChineseDate(rev.date)} · </span>
+          <span>{rev.summary}</span>
+        </li>
+      ))}
+    </ul>
+  </section>
+
+  {navigation && (
+    <nav class="colophon-block" aria-label="本期上下篇切换">
+      <div class="issue-pager">
+        <div>
+          {navigation.prev && (
+            <a
+              class="pager-link"
+              href={`/works/${navigation.prev.work.data.slug}/`}
+              rel="prev"
+            >
+              <span class="pager-dir">← 上一篇 · {navigation.prev.sectionLabel}</span>
+              <span class="pager-title">{navigation.prev.work.data.title}</span>
+            </a>
+          )}
+        </div>
+        <div>
+          {navigation.next && (
+            <a
+              class="pager-link pager-link--next"
+              href={`/works/${navigation.next.work.data.slug}/`}
+              rel="next"
+            >
+              <span class="pager-dir">{navigation.next.sectionLabel} · 下一篇 →</span>
+              <span class="pager-title">{navigation.next.work.data.title}</span>
+            </a>
+          )}
+        </div>
+      </div>
+
+      <p class="pager-home-row">
+        <a href="/">返回 {navigation.issue.issueCode} 今日目录</a>
+      </p>
+    </nav>
+  )}
+</aside>
