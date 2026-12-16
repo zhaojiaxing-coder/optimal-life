@@ -13,7 +13,7 @@ readingMinutes: 4
 authors:
   - name: "Project for Public Spaces"
     role: "原站观察整理"
-  - name: "Social Life Project"
+  - name: "Kathy Madden、Fred Kent"
     role: "巴黎长椅专题"
 editors:
   - name: "AI 辅助编写"
@@ -33,7 +33,7 @@ externalPrimaryUrl: "https://www.pps.org/article/movable-seating"
 externalReadLabel: "前往 Project for Public Spaces 阅读原文"
 externalAccessSummary: "英文公开文章，免费阅读，无需登录。若原站临时访问缓慢，可在文末查看备选出处与本刊配图摄影专题。"
 sources:
-  - title: "Movable Seating"
+  - title: "Have a Seat: Movable Chairs or Benches?"
     author: "Project for Public Spaces"
     publisher: "Project for Public Spaces (PPS)"
     year: "2008（持续更新）"
@@ -42,10 +42,10 @@ sources:
     accessNote: "公开网页，免费访问"
     verifiedAt: "2026-12-16"
     fallbackNote: "也可配合阅读 William H. Whyte 著作《The Social Life of Small Urban Spaces》(1980)"
-  - title: "Four Paris Benches, Plus..."
-    author: "Social Life Project"
+  - title: "Four Paris Benches"
+    author: "Kathy Madden、Fred Kent"
     publisher: "Social Life Project"
-    year: "2023"
+    year: "2021（2022 年更新）"
     url: "https://www.sociallifeproject.org/four-paris-benches-plus/"
     language: "英文"
     accessNote: "公开图文专题，免费访问"
@@ -56,7 +56,7 @@ relatedWorks:
     reason: "先直接看五幅巴黎花园里的椅子现场摄影，再回来看这篇关于活动座椅的观察综述。"
   - slug: tomato-chilling-comparison
     relation: method_echo
-    reason: "检验“证据能支持到哪一步”：照片证明了人们在挪椅子，但挪椅子的动机可能不止一种。"
+    reason: "检验“证据能支持到哪一步”：现场记录描述了挪椅子的动作，但挪椅子的动机可能不止一种。"
 aliases:
   - "活动椅"
   - "巴黎长椅"
@@ -75,20 +75,15 @@ revisionLog:
 
 1970 年代，美国城市观察者威廉·怀特（William H. Whyte）带着延时摄影机，在纽约曼哈顿的多处小广场拍下了大量普通人休息、吃午饭、交谈和晒太阳的画面。在他后来总结的诸多发现里，最朴素也最广为流传的一条，就是**可移动的座椅**。
 
-Project for Public Spaces（PPS）的《Movable Seating》一文，浓缩了怀特与后来公共空间实践者在布莱恩特公园（Bryant Park）、纽约街头广场与欧洲花园里积累的现场经验：为什么固定在水泥地上的雕塑感长椅常常空无一人，而看起来轻巧、甚至略显凌乱的折叠椅或金属椅，却总能让人自然坐下来、甚至多待上一会儿。
+Project for Public Spaces（PPS）的《Have a Seat: Movable Chairs or Benches?》一文，浓缩了怀特与后来公共空间实践者在布莱恩特公园（Bryant Park）、纽约街头广场与欧洲花园里积累的现场经验：为什么固定在水泥地上的雕塑感长椅常常空无一人，而看起来轻巧、甚至略显凌乱的折叠椅或金属椅，却总能让人自然坐下来、甚至多待上一会儿。
 
-另一篇来自 Social Life Project 的《Four Paris Benches, Plus...》则把镜头转向巴黎街头与公园，用多组实景照片对照了不同形态的巴黎长椅与活动椅——同样的木条、铸铁和扶手间距，在不同街角如何被独坐读报的人、并肩聊天的人和照看孩子的大人各自用出不同的坐法。
+另一篇来自 Social Life Project 的《Four Paris Benches》则把镜头转向巴黎街头与公园，用多组实景照片对照了不同形态的巴黎长椅与活动椅——同样的木条、铸铁和扶手间距，在不同街角如何被独坐读报的人、并肩聊天的人和照看孩子的大人各自用出不同的坐法。
 
 ## 照片直接支持了什么，又把什么留给了你
 
-怀特在现场录像里注意到一个耐人寻味的细节：即便一把椅子摆在视野、阳光和距离都已经很合适的位置，许多人在坐下之前，还是会伸手把它往旁边或往前挪上几厘米。
+PPS 在文章开头记下一种小动作。有人坐下前先把椅子挪一点，哪怕只动了几厘米。再看巴黎的照片，椅背朝向哪里、谁和谁面对面、哪张椅子上放着手袋，都能从画面里辨认。
 
-> “人们喜欢亲手安排属于自己的那一小块地方——哪怕只是把椅子转过几度，也会让人觉得自己拥有选择的余地。”
-
-这是一个非常动人、也很容易让人点头的解释。但在带着这个解释去看照片之前，不妨把**观察到的事实**和**对动机的推断**暂时分开：
-
-- **录像和照片能够直接支持的**：在允许移动座椅的场地里，人们高频地微调座椅的位置与朝向；两人或三人同行时，常把椅子拉成面对面或微斜的角度，有时还会多拉一把空椅放包或搁脚。
-- **属于进一步解释、值得保留开放空间的**：挪动几厘米究竟是为了“心理上的掌控感”，还是为了避开脚下一颗硌脚的小石子、躲开照进眼睛的斜射光、确认四条椅腿在沙地上站稳，或者只是顺手拉开和邻座的礼貌距离？
+人也许喜欢亲手安排自己的位置。这是编辑读到这里想到的一种解释。还有别的可能吗？比如避开斜射的阳光，试试椅脚稳不稳，或者和邻座留出一点距离。单凭一幅照片，很难判断椅子原来摆在哪里，更难知道是谁出于什么目的移动过它。
 
 <details class="sidenote" data-sidenote-id="note-whyte-management">
 <summary><span class="sidenote-speaker">编辑旁注</span><span class="sidenote-title">活动椅背后的现实前提：谁来管、会不会丢？</span></summary>
