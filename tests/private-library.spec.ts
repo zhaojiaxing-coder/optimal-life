@@ -195,8 +195,11 @@ test('私人站 /library/ 文章库：成稿全量排序与筛选、专题原文
   db.prepare('UPDATE versions SET data=? WHERE id=?').run(JSON.stringify(draftData), draftRow.id);
 
   // Unit-check listLibraryWorks
-  const listed = listLibraryWorks(db, today);
+  const listed = listLibraryWorks(db, today, root);
   const listedSlugs = listed.map((w) => w.slug);
+  // The seed issue stays readable in archives, outside the main library.
+  expect(listedSlugs).toHaveLength(4);
+  expect(listedSlugs).not.toContain('tomato-chilling-comparison');
   expect(listedSlugs).toContain('reserve-alpha');
   expect(listedSlugs).toContain('reserve-beta');
   expect(listedSlugs).toContain('reserve-gamma');
@@ -426,6 +429,10 @@ test('私人站 /library/ 文章库：成稿全量排序与筛选、专题原文
     await homeSidebarLink.click();
     await expect(page).toHaveURL('/library/');
     await expect(page.locator('.pa-nav a[aria-current="page"]')).toHaveText('文章库');
+    await expect(page.locator('[data-work-card]')).toHaveCount(4);
+    await expect(page.locator('[data-work-topic="纪实摄影"]')).toHaveCount(0);
+    expect((await request.get('/issues/1/')).status()).toBe(200);
+    expect((await request.get('/works/paris-chairs-in-four-seasons/?issue=1')).status()).toBe(200);
     await expect(page.locator('html')).toHaveAttribute('data-surface', 'personal-article');
 
     // 2. Ready works list: ordering, fields, isolation, direct click to /works/slug/, and topic filter

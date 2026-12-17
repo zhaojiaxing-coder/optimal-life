@@ -6,7 +6,9 @@ import { topics as catalogTopics } from '../scripts/sources/catalog';
 import { workFrontmatterSchema } from '../src/lib/schemas';
 import { localDay } from '../src/storage/daily';
 import { type DB, home, outside } from '../src/storage/database';
-import { work } from '../src/storage/read';
+import { issue, work } from '../src/storage/read';
+import sample from '../src/content/issues/issue-01.json' with { type: 'json' };
+import { listOverriddenEditions } from './edition';
 
 export interface LibraryWork {
   id: number;
@@ -78,19 +80,34 @@ function resolveSourcesIndexFile(root: string): string | undefined {
   return realFile;
 }
 
-/**
- * Lists all ready, released `current` works (at most one per slug) in descending
- * `publishedAt` and `id` order using the existing `SELECT slug,id FROM current` query
- * and `work(db, slug)` reader.
- */
-export function listLibraryWorks(db: DB, day = localDay()): LibraryWork[] {
+// Match the seed by its actual contents. A personal issue numbered 1 can be unrelated.
+function archiveOnlySlugs(db: DB, day: string, root: string) {
+  const hidden = new Set<string>();
+  const first = issue(db, sample.issueNumber);
+  if (first?.orderedSlots.length === 4 && first.orderedSlots.every(({ slotKey, pinnedVersion, work }) =>
+    sample[slotKey].slug === work.data.slug && sample[slotKey].version === pinnedVersion
+  )) {
+    for (const slot of first.orderedSlots) hidden.add(slot.work.data.slug);
+  }
+
+  // A replaced story may have a newer revision under the same slug.
+  const editions = listOverriddenEditions(db, { root, day });
+  for (const { original } of editions)
+    for (const slot of original.orderedSlots) hidden.add(slot.work.data.slug);
+  for (const { resolved } of editions)
+    for (const slot of resolved.orderedSlots) hidden.delete(slot.work.data.slug);
+  return hidden;
+}
+
+export function listLibraryWorks(db: DB, day = localDay(), root = home()): LibraryWork[] {
+  const hidden = archiveOnlySlugs(db, day, root);
   const rows = db.prepare('SELECT slug,id FROM current').all();
   const items: LibraryWork[] = [];
 
   for (const row of rows) {
     const slug = String(row.slug ?? '');
     const id = Number(row.id);
-    if (!slug || !Number.isFinite(id)) continue;
+    if (!slug || !Number.isFinite(id) || hidden.has(slug)) continue;
 
     const entry = work(db, slug);
     if (!entry) continue;

@@ -586,6 +586,13 @@ test('私人阅读层通用换刊：校验回退、防路径逃逸、四篇纯�
     );
 
     // 4f. Legacy ?issue=2 link to an ORIGINAL work still renders original frozen v1.0
+    await page.goto('/library/');
+    for (const slug of [oldLeadSlug, oldSideSlug, 'tomato-chilling-comparison']) {
+      await expect(page.locator(`[data-work-card] a[href="/works/${slug}/"]`)).toHaveCount(0);
+    }
+    for (const item of newWorks) {
+      await expect(page.locator('.lib-work-title')).toContainText([item.title]);
+    }
     await page.goto(`/works/${oldLeadSlug}/?issue=2`);
     await expect(page.locator('.pa-title')).toHaveText(oldLeadTitle);
     await expect(page.locator('.pa-crumb-issue')).toHaveAttribute('href', '/issues/2/?original=1');
@@ -606,6 +613,8 @@ test('私人阅读层通用换刊：校验回退、防路径逃逸、四篇纯�
 
     // 4g. Runtime fallback when override file becomes invalid or is removed (rollback)
     writeFileSync(editionFile, '{"broken": true}');
+    await page.goto('/library/');
+    await expect(page.locator('.lib-work-title')).toContainText([oldRevTitle]);
     await page.goto('/issues/2/');
     await expect(page.locator('#lead-article-title')).toHaveText(oldLeadTitle);
     await expect(page.locator('.pa-edition-banner')).toHaveCount(0);

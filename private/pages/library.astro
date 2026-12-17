@@ -65,7 +65,7 @@ const sourceSummaryText = !sources.available
 
 <BaseLayout
   title="文章库 · 高品质生活"
-  description="浏览全部已就绪成稿与按方向整理的专题原文导读"
+  description="按主题浏览文章与专题原文，样刊和换下的旧稿可在往期回看。"
   currentPath="/library/"
   personal
   compactArticle
@@ -89,13 +89,13 @@ const sourceSummaryText = !sources.available
       <header class="lib-header">
         <h1 class="lib-title">文章库</h1>
         <p class="lib-subtitle">
-          喜欢哪个话题，就从哪篇开始。想继续读，可以在下方查找专题原文。
+          按主题挑一篇文章，或从下方查找专题原文。样刊和旧稿可在<a href="/issues/">往期</a>回看。
         </p>
       </header>
 
       <section id="works-library" class="lib-section" aria-labelledby="works-heading">
         <div class="section-heading-row">
-          <h2 id="works-heading" class="section-heading">全部成稿</h2>
+          <h2 id="works-heading" class="section-heading">文章列表</h2>
           <p class="section-subnote" data-works-count>{workSummaryText}</p>
         </div>
 
@@ -104,7 +104,7 @@ const sourceSummaryText = !sources.available
             阅读库暂不可用，请检查私人数据目录。
           </p>
         ) : works.length === 0 ? (
-          <p class="lib-notice">暂未收入已就绪的成稿。</p>
+          <p class="lib-notice">暂无新文章，可以先读<a href="/issues/">往期日刊</a>。</p>
         ) : (
           <>
             <nav class="lib-filter-bar" aria-label="按主题筛选成稿">
@@ -327,7 +327,7 @@ const sourceSummaryText = !sources.available
             <li>
               <a class="pa-issue-nav-link" href="#works-library">
                 <span class="pa-issue-nav-kicker">全文阅读</span>
-                <span class="pa-issue-nav-title">全部成稿（{works.length} 篇）</span>
+                <span class="pa-issue-nav-title">文章列表（{works.length} 篇）</span>
               </a>
             </li>
             <li>
