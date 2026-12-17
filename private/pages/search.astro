@@ -1,9 +1,11 @@
 ---
 import '../library.css';
+import '../../src/styles/personal-article.css';
 import { listOverriddenEditions, readEdition } from '../edition';
 import { read } from '../library';
 import { search } from '../../src/storage/read';
 import BaseLayout from '../../src/layouts/BaseLayout.astro';
+import PersonalTopBar from '../../src/components/PersonalTopBar.astro';
 import type {IssueData} from '../../src/lib/schemas';
 
 const q=(Astro.url.searchParams.get('q')??'').trim().slice(0,120);
@@ -33,7 +35,8 @@ const {latest,results,issues,failed}=read(db=>{
 });
 if(!latest) return Astro.redirect('/');
 ---
-<BaseLayout title="检索 · 高品质生活" description="在私人可读作品和期次中查找" personal issue={latest.issue} currentPath="/search/">
+<BaseLayout title="检索 · 高品质生活" description="在私人可读作品和期次中查找" personal compactArticle issue={latest.issue} currentPath="/search/">
+  <PersonalTopBar slot="header" currentPath="/search/" />
   <section class="library">
     <span class="kicker">私人阅读库 · 作品与期次</span><h1>检索</h1>
     <form role="search" action="/search/">

@@ -72,7 +72,13 @@ const sourceSummaryText = !sources.available
 >
   <PersonalTopBar slot="header" currentPath="/library/" />
 
-  <div class="pa-layout pa-layout--library">
+  <div
+    class="pa-layout pa-layout--library"
+    data-total-works={works.length}
+    data-total-sources={sources.totalCount}
+    data-total-groups={sources.groups.length}
+    data-offline-sources={sources.offlineCount}
+  >
     <div class="pa-issue-main lib-main">
       <div class="pa-crumb">
         <span class="pa-crumb-topic">私人阅读库</span>
@@ -369,48 +375,45 @@ const sourceSummaryText = !sources.available
     </aside>
   </div>
 
-  <script
-    is:inline
-    define:vars={{
-      totalWorks: works.length,
-      totalSources: sources.totalCount,
-      totalGroups: sources.groups.length,
-      offlineSources: sources.offlineCount,
-    }}
-  >
-    (function () {
-      var topicChips = Array.prototype.slice.call(document.querySelectorAll('[data-work-topic]'));
-      var workCards = Array.prototype.slice.call(document.querySelectorAll('[data-work-card]'));
-      var worksCountEl = document.querySelector('[data-works-count]');
-      var worksEmptyEl = document.querySelector('[data-works-empty]');
+  <script>
+    (() => {
+      const rootEl = document.querySelector('.pa-layout--library');
+      if (!(rootEl instanceof HTMLElement)) return;
+      const totalWorks = Number(rootEl.dataset.totalWorks || '0');
+      const totalSources = Number(rootEl.dataset.totalSources || '0');
+      const totalGroups = Number(rootEl.dataset.totalGroups || '0');
+      const offlineSources = Number(rootEl.dataset.offlineSources || '0');
 
-      function syncUrlParam(key, value) {
+      const topicChips = Array.from(document.querySelectorAll<HTMLElement>('[data-work-topic]'));
+      const workCards = Array.from(document.querySelectorAll<HTMLElement>('[data-work-card]'));
+      const worksCountEl = document.querySelector('[data-works-count]');
+      const worksEmptyEl = document.querySelector<HTMLElement>('[data-works-empty]');
+
+      function syncUrlParam(key: string, value: string) {
         if (!window.history || typeof window.history.replaceState !== 'function') return;
         try {
-          var url = new URL(window.location.href);
+          const url = new URL(window.location.href);
           if (value) {
             url.searchParams.set(key, value);
           } else {
             url.searchParams.delete(key);
           }
           window.history.replaceState(null, '', url.pathname + url.search + url.hash);
-        } catch (_err) {
+        } catch {
           // Ignore URL sync failures in restricted environments.
         }
       }
 
-      function applyWorkTopic(nextTopic) {
-        var visible = 0;
-        for (var i = 0; i < workCards.length; i++) {
-          var card = workCards[i];
-          var cardTopic = card.getAttribute('data-topic') || '';
-          var show = !nextTopic || cardTopic === nextTopic;
+      function applyWorkTopic(nextTopic: string) {
+        let visible = 0;
+        for (const card of workCards) {
+          const cardTopic = card.getAttribute('data-topic') || '';
+          const show = !nextTopic || cardTopic === nextTopic;
           card.hidden = !show;
           if (show) visible++;
         }
-        for (var j = 0; j < topicChips.length; j++) {
-          var chip = topicChips[j];
-          var chipTopic = chip.getAttribute('data-work-topic') || '';
+        for (const chip of topicChips) {
+          const chipTopic = chip.getAttribute('data-work-topic') || '';
           if (chipTopic === nextTopic) {
             chip.setAttribute('aria-current', 'true');
           } else {
@@ -419,71 +422,64 @@ const sourceSummaryText = !sources.available
         }
         if (worksCountEl) {
           worksCountEl.textContent = nextTopic
-            ? '已筛选「' + nextTopic + '」· 显示 ' + visible + ' / ' + totalWorks + ' 篇'
-            : '共 ' + totalWorks + ' 篇 · 最近更新在前';
+            ? `已筛选「${nextTopic}」· 显示 ${visible} / ${totalWorks} 篇`
+            : `共 ${totalWorks} 篇 · 最近更新在前`;
         }
         if (worksEmptyEl) {
           worksEmptyEl.hidden = visible > 0;
         }
-        var hiddenTopicInput = document.querySelector('[data-topic-hidden]');
+        const hiddenTopicInput = document.querySelector('[data-topic-hidden]');
         if (hiddenTopicInput instanceof HTMLInputElement) {
           hiddenTopicInput.value = nextTopic;
         }
         syncUrlParam('topic', nextTopic);
       }
 
-      for (var c = 0; c < topicChips.length; c++) {
-        topicChips[c].addEventListener('click', function (ev) {
+      for (const chip of topicChips) {
+        chip.addEventListener('click', (ev) => {
           ev.preventDefault();
-          var target = ev.currentTarget;
+          const target = ev.currentTarget;
           if (!(target instanceof HTMLElement)) return;
           applyWorkTopic(target.getAttribute('data-work-topic') || '');
         });
       }
 
-      var sourceForm = document.querySelector('[data-source-form]');
-      var sourceInput = document.querySelector('[data-source-input]');
-      var sourceClear = document.querySelector('[data-source-clear]');
-      var sourceToggleAll = document.querySelector('[data-source-toggle-all]');
-      var sourceSummaryEl = document.querySelector('[data-sources-summary]');
-      var sourceEmptyEl = document.querySelector('[data-sources-empty]');
-      var sourceGroups = Array.prototype.slice.call(
-        document.querySelectorAll('[data-source-group]')
+      const sourceForm = document.querySelector('[data-source-form]');
+      const sourceInput = document.querySelector('[data-source-input]');
+      const sourceClear = document.querySelector('[data-source-clear]');
+      const sourceToggleAll = document.querySelector('[data-source-toggle-all]');
+      const sourceSummaryEl = document.querySelector('[data-sources-summary]');
+      const sourceEmptyEl = document.querySelector<HTMLElement>('[data-sources-empty]');
+      const sourceGroups = Array.from(
+        document.querySelectorAll<HTMLDetailsElement>('[data-source-group]')
       );
-      var sourceJumps = Array.prototype.slice.call(
-        document.querySelectorAll('[data-target-group]')
+      const sourceJumps = Array.from(
+        document.querySelectorAll<HTMLElement>('[data-target-group]')
       );
 
       function syncToggleAllLabel() {
         if (!(sourceToggleAll instanceof HTMLButtonElement)) return;
-        var visibleGroups = sourceGroups.filter(function (g) {
-          return !g.hidden;
-        });
-        var allOpen =
-          visibleGroups.length > 0 &&
-          visibleGroups.every(function (g) {
-            return g.open;
-          });
+        const visibleGroups = sourceGroups.filter((g) => !g.hidden);
+        const allOpen =
+          visibleGroups.length > 0 && visibleGroups.every((g) => g.open);
         sourceToggleAll.setAttribute('data-expanded', allOpen ? 'true' : 'false');
         sourceToggleAll.textContent = allOpen ? '收起全部方向' : '展开全部方向';
       }
 
-      function applySourceQuery(rawQuery, keepCollapseWhenEmpty) {
-        var trimmed = (rawQuery || '').trim();
-        var q = trimmed.toLowerCase();
-        var matchedGroups = 0;
-        var matchedItems = 0;
+      function applySourceQuery(rawQuery: string, keepCollapseWhenEmpty: boolean) {
+        const trimmed = (rawQuery || '').trim();
+        const q = trimmed.toLowerCase();
+        let matchedGroups = 0;
+        let matchedItems = 0;
 
-        for (var i = 0; i < sourceGroups.length; i++) {
-          var group = sourceGroups[i];
-          var items = Array.prototype.slice.call(group.querySelectorAll('[data-source-item]'));
-          var groupTotal = items.length;
-          var groupMatched = 0;
+        for (const group of sourceGroups) {
+          const items = Array.from(group.querySelectorAll<HTMLElement>('[data-source-item]'));
+          const groupTotal = items.length;
+          let groupMatched = 0;
 
-          for (var j = 0; j < items.length; j++) {
-            var item = items[j];
-            var text = item.getAttribute('data-search-text') || '';
-            var match = !q || text.indexOf(q) !== -1;
+          for (const item of items) {
+            const text = item.getAttribute('data-search-text') || '';
+            const match = !q || text.includes(q);
             item.hidden = !match;
             if (match) groupMatched++;
           }
@@ -495,12 +491,12 @@ const sourceSummaryText = !sources.available
             group.open = totalGroups <= 3;
           }
 
-          var countSpan = group.querySelector('[data-group-count]');
+          const countSpan = group.querySelector('[data-group-count]');
           if (countSpan) {
             countSpan.textContent =
               q && groupMatched !== groupTotal
-                ? groupMatched + ' / ' + groupTotal + ' 条'
-                : groupTotal + ' 条';
+                ? `${groupMatched} / ${groupTotal} 条`
+                : `${groupTotal} 条`;
           }
 
           if (groupMatched > 0) matchedGroups++;
@@ -512,20 +508,8 @@ const sourceSummaryText = !sources.available
         }
         if (sourceSummaryEl) {
           sourceSummaryEl.textContent = trimmed
-            ? '筛选「' +
-              trimmed +
-              '」· 命中 ' +
-              matchedGroups +
-              ' 个方向 · ' +
-              matchedItems +
-              ' 条导读'
-            : '共 ' +
-              totalGroups +
-              ' 个方向 · ' +
-              totalSources +
-              ' 条中文导读（' +
-              offlineSources +
-              ' 条可离线）';
+            ? `筛选「${trimmed}」· 命中 ${matchedGroups} 个方向 · ${matchedItems} 条导读`
+            : `共 ${totalGroups} 个方向 · ${totalSources} 条中文导读（${offlineSources} 条可离线）`;
         }
         if (sourceEmptyEl) {
           sourceEmptyEl.hidden = matchedItems > 0;
@@ -538,45 +522,45 @@ const sourceSummaryText = !sources.available
       if (sourceToggleAll instanceof HTMLButtonElement) {
         sourceToggleAll.hidden = false;
         syncToggleAllLabel();
-        sourceToggleAll.addEventListener('click', function () {
-          var expand = sourceToggleAll.getAttribute('data-expanded') !== 'true';
-          for (var i = 0; i < sourceGroups.length; i++) {
-            if (!sourceGroups[i].hidden) {
-              sourceGroups[i].open = expand;
+        sourceToggleAll.addEventListener('click', () => {
+          const expand = sourceToggleAll.getAttribute('data-expanded') !== 'true';
+          for (const group of sourceGroups) {
+            if (!group.hidden) {
+              group.open = expand;
             }
           }
           syncToggleAllLabel();
         });
       }
 
-      for (var d = 0; d < sourceGroups.length; d++) {
-        sourceGroups[d].addEventListener('toggle', syncToggleAllLabel);
+      for (const group of sourceGroups) {
+        group.addEventListener('toggle', syncToggleAllLabel);
       }
 
       if (sourceInput instanceof HTMLInputElement) {
-        sourceInput.addEventListener('input', function () {
+        sourceInput.addEventListener('input', () => {
           applySourceQuery(sourceInput.value, !sourceInput.value.trim());
         });
       }
 
       if (sourceForm instanceof HTMLFormElement && sourceInput instanceof HTMLInputElement) {
-        sourceForm.addEventListener('submit', function (ev) {
+        sourceForm.addEventListener('submit', (ev) => {
           ev.preventDefault();
           applySourceQuery(sourceInput.value, !sourceInput.value.trim());
         });
       }
 
       if (sourceClear instanceof HTMLButtonElement && sourceInput instanceof HTMLInputElement) {
-        sourceClear.addEventListener('click', function () {
+        sourceClear.addEventListener('click', () => {
           sourceInput.value = '';
           applySourceQuery('', true);
           sourceInput.focus();
         });
       }
 
-      function openTargetGroup(groupId) {
+      function openTargetGroup(groupId: string | null) {
         if (!groupId) return;
-        var targetGroup = document.getElementById(groupId);
+        const targetGroup = document.getElementById(groupId);
         if (!(targetGroup instanceof HTMLDetailsElement)) return;
         if (targetGroup.hidden && sourceInput instanceof HTMLInputElement && sourceInput.value) {
           sourceInput.value = '';
@@ -586,15 +570,15 @@ const sourceSummaryText = !sources.available
         syncToggleAllLabel();
       }
 
-      for (var k = 0; k < sourceJumps.length; k++) {
-        sourceJumps[k].addEventListener('click', function (ev) {
-          var el = ev.currentTarget;
+      for (const jump of sourceJumps) {
+        jump.addEventListener('click', (ev) => {
+          const el = ev.currentTarget;
           if (!(el instanceof HTMLElement)) return;
           openTargetGroup(el.getAttribute('data-target-group'));
         });
       }
 
-      if (window.location.hash && window.location.hash.indexOf('#source-topic-') === 0) {
+      if (window.location.hash && window.location.hash.startsWith('#source-topic-')) {
         openTargetGroup(window.location.hash.slice(1));
       }
     })();

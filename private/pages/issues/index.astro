@@ -1,29 +1,60 @@
 ---
 import '../../library.css';
+import '../../../src/styles/personal-article.css';
 import { readEdition } from '../../edition';
 import { read } from '../../library';
 import BaseLayout from '../../../src/layouts/BaseLayout.astro';
+import PersonalTopBar from '../../../src/components/PersonalTopBar.astro';
 import type { IssueData } from '../../../src/lib/schemas';
-const page=Math.max(1,Number.parseInt(Astro.url.searchParams.get('page')||'1')||1);
-const {latest,items}=read(db=>({
-  latest:readEdition(db)?.resolved,
-  items:db.prepare('SELECT data FROM issues ORDER BY number DESC LIMIT 31 OFFSET ?')
-    .all((page-1)*30).map(row=>{
-      const base=JSON.parse(String(row.data)) as IssueData;
-      return readEdition(db,base.issueNumber)?.resolved.issue ?? base;
-    })
-}));
-if(!latest) return Astro.redirect('/');
+
+const rawPage = Number.parseInt(Astro.url.searchParams.get('page') || '1', 10);
+const page = Number.isFinite(rawPage) ? Math.min(100_000, Math.max(1, rawPage)) : 1;
+
+let latest: ReturnType<typeof readEdition> extends infer T
+  ? T extends { resolved: infer R }
+    ? R | undefined
+    : never
+  : never;
+let items: IssueData[] = [];
+let failed = false;
+
+try {
+  const result = read((db) => ({
+    latest: readEdition(db)?.resolved,
+    items: db
+      .prepare('SELECT data FROM issues ORDER BY number DESC LIMIT 31 OFFSET ?')
+      .all((page - 1) * 30)
+      .map((row) => {
+        const base = JSON.parse(String(row.data)) as IssueData;
+        return readEdition(db, base.issueNumber)?.resolved.issue ?? base;
+      }),
+  }));
+  latest = result.latest;
+  items = result.items;
+} catch {
+  failed = true;
+}
+
+if (!failed && !latest) return Astro.redirect('/');
 ---
-<BaseLayout title="往期 · 高品质生活" description="按期次回看私人日刊" personal issue={latest.issue} currentPath="/issues/">
+<BaseLayout title="往期 · 高品质生活" description="按期次回看私人日刊" personal compactArticle issue={latest?.issue} currentPath="/issues/">
+  <PersonalTopBar slot="header" currentPath="/issues/" />
   <section class="library">
     <span class="kicker">按发刊顺序 · 每期保留当时版本</span><h1>往期</h1>
-    {items.slice(0,30).map(item=><article>
-      <span class="meta-line">{item.issueCode} · {item.issuedAt}</span>
-      <h2><a href={`/issues/${item.issueNumber}/`}>{item.themeTitle}</a></h2>
-      <p>{item.editorialNote}</p>
-    </article>)}
-    {page>1 && <a href={`?page=${page-1}`}>较新期次　</a>}
-    {items.length>30 && <a href={`?page=${page+1}`}>更早期次</a>}
+    {failed ? (
+      <p role="alert">往期目录暂不可用，请稍后重试。</p>
+    ) : (
+      <>
+        {items.slice(0, 30).map((item) => (
+          <article>
+            <span class="meta-line">{item.issueCode} · {item.issuedAt}</span>
+            <h2><a href={`/issues/${item.issueNumber}/`}>{item.themeTitle}</a></h2>
+            <p>{item.editorialNote}</p>
+          </article>
+        ))}
+        {page > 1 && <a href={`?page=${page - 1}`}>较新期次　</a>}
+        {items.length > 30 && <a href={`?page=${page + 1}`}>更早期次</a>}
+      </>
+    )}
   </section>
 </BaseLayout>

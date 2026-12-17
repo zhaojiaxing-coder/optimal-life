@@ -139,53 +139,55 @@ const {
     </footer>
 
     <!-- Lightweight progressive enhancement for masthead theme switcher -->
-    <script is:inline>
-      (function () {
-        var root = document.documentElement;
-        var buttons = document.querySelectorAll('[data-theme-choice]');
-        if (!buttons.length) return;
+    {!compactArticle && (
+      <script is:inline>
+        (function () {
+          var root = document.documentElement;
+          var buttons = document.querySelectorAll('[data-theme-choice]');
+          if (!buttons.length) return;
 
-        function syncThemeButtons() {
-          var current = root.dataset.theme || 'auto';
-          for (var i = 0; i < buttons.length; i++) {
-            var btn = buttons[i];
-            btn.setAttribute(
-              'aria-pressed',
-              btn.getAttribute('data-theme-choice') === current ? 'true' : 'false'
+          function syncThemeButtons() {
+            var current = root.dataset.theme || 'auto';
+            for (var i = 0; i < buttons.length; i++) {
+              var btn = buttons[i];
+              btn.setAttribute(
+                'aria-pressed',
+                btn.getAttribute('data-theme-choice') === current ? 'true' : 'false'
+              );
+            }
+          }
+
+          function setTheme(next) {
+            root.dataset.theme = next;
+            var storageOk = true;
+            try {
+              window.localStorage.setItem('ol:theme', next);
+            } catch (_err) {
+              storageOk = false;
+            }
+            syncThemeButtons();
+            window.dispatchEvent(
+              new CustomEvent('ol:pref-change', {
+                detail: { key: 'theme', value: next, storageOk: storageOk },
+              })
             );
           }
-        }
 
-        function setTheme(next) {
-          root.dataset.theme = next;
-          var storageOk = true;
-          try {
-            window.localStorage.setItem('ol:theme', next);
-          } catch (_err) {
-            storageOk = false;
+          for (var i = 0; i < buttons.length; i++) {
+            buttons[i].addEventListener('click', function (ev) {
+              var target = ev.currentTarget;
+              if (!(target instanceof HTMLElement)) return;
+              var choice = target.getAttribute('data-theme-choice');
+              if (choice === 'light' || choice === 'dark' || choice === 'auto') {
+                setTheme(choice);
+              }
+            });
           }
+
+          window.addEventListener('ol:pref-change', syncThemeButtons);
           syncThemeButtons();
-          window.dispatchEvent(
-            new CustomEvent('ol:pref-change', {
-              detail: { key: 'theme', value: next, storageOk: storageOk },
-            })
-          );
-        }
-
-        for (var i = 0; i < buttons.length; i++) {
-          buttons[i].addEventListener('click', function (ev) {
-            var target = ev.currentTarget;
-            if (!(target instanceof HTMLElement)) return;
-            var choice = target.getAttribute('data-theme-choice');
-            if (choice === 'light' || choice === 'dark' || choice === 'auto') {
-              setTheme(choice);
-            }
-          });
-        }
-
-        window.addEventListener('ol:pref-change', syncThemeButtons);
-        syncThemeButtons();
-      })();
-    </script>
+        })();
+      </script>
+    )}
   </body>
 </html>

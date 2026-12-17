@@ -13,7 +13,7 @@ import { join } from 'node:path';
 import { openStudy, openLibrary, objectFile } from '../src/storage/database';
 import { importFolder } from '../src/storage/import';
 import { snapshot, restore } from '../src/storage/archive';
-import { activate, change, describe, selection } from '../src/storage/sharing';
+import { activate, change, describe, selection, ShareConflictError } from '../src/storage/sharing';
 import { buildShared, currentSite } from './shared/build';
 
 // docs/system-research D1–D4: no ambient bookcase, old version pinned, no mixed release.
@@ -39,10 +39,19 @@ try {
   const before = state();
   assert.equal(before.status, 'private');
   assert.equal(before.assets.length, 2);
-  assert.throws(() => act('approve'), /待确认/);
+  assert.throws(
+    () => act('approve'),
+    (e) => e instanceof ShareConflictError && /待确认/.test(e.message),
+  );
   act('queue');
-  assert.throws(() => act('approve', '1.0', before.token), /刷新/);
-  assert.throws(() => act('approve', '1.0', state().token, []), /逐张/);
+  assert.throws(
+    () => act('approve', '1.0', before.token),
+    (e) => e instanceof ShareConflictError && /刷新/.test(e.message),
+  );
+  assert.throws(
+    () => act('approve', '1.0', state().token, []),
+    (e) => e instanceof ShareConflictError && /逐张/.test(e.message),
+  );
   assert.equal(selection(db, root).entries.length, 0);
   act('approve');
   const first = await buildShared(root);

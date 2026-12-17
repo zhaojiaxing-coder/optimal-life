@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync, unlinkSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, unlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { openLibrary, objectFile, outside, digest, openStudy } from '../src/storage/database';
 import { importFolder, indexWork } from '../src/storage/import';
-import { issue, work, search, rebuild } from '../src/storage/read';
+import { issue, work, search, rebuild, findExcerptStart } from '../src/storage/read';
 import { snapshot, restore, verify, exportLibrary, exportStudy } from '../src/storage/archive';
 
 // system-research B1–B4 and storage-research §5
@@ -115,6 +115,25 @@ try {
   assert.throws(() => verify(root));
   await assert.rejects(snapshot(root, backup));
   assert.equal(verify(copy).objects, 8);
+  const spacedRaw = '　　  \n\n  前言内容　\u3000　这里包含   多个空格   以及偏移测试词，用于验证摘要截取位置准确无误。';
+  const start = findExcerptStart(spacedRaw, '偏移测试词');
+  assert.ok(spacedRaw.slice(start, start + 110).includes('偏移测试词'));
+  const offsetDir = join(tmp, 'offset');
+  mkdirSync(join(offsetDir, 'works'), { recursive: true });
+  writeFileSync(
+    join(offsetDir, 'works/offset.md'),
+    readFileSync('src/content/works/morning-route-two-streets.md', 'utf8')
+      .replace('slug: morning-route-two-streets', 'slug: offset-test')
+      .replace(/relatedWorks:[\s\S]*?(?=^[a-zA-Z])/m, 'relatedWorks: []\n') +
+      '\n\n## 偏移章节\n\n' +
+      spacedRaw,
+  );
+  const offsetDb = openLibrary(clean);
+  await importFolder(offsetDb, clean, offsetDir);
+  const offsetHits = search(offsetDb, '偏移测试词');
+  assert.equal(offsetHits.length, 1);
+  assert.ok(offsetHits[0]!.excerpt.includes('偏移测试词'));
+  offsetDb.close();
   console.log('仓外边界、缺图、并发导入、版本冲突回滚、中文找回、备份还原与迁出通过');
 } finally {
   rmSync(tmp, { recursive: true, force: true });

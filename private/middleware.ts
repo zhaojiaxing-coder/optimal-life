@@ -11,7 +11,9 @@ export const onRequest = defineMiddleware(async (ctx, next) => {
   )
     return new Response(null, { status: 403 });
   const result = await next();
-  result.headers.set('Cache-Control', 'private, no-store');
+  if (!result.headers.has('Cache-Control')) {
+    result.headers.set('Cache-Control', 'private, no-store');
+  }
   result.headers.set('Referrer-Policy', 'no-referrer');
   result.headers.set('Cross-Origin-Resource-Policy', 'same-origin');
   result.headers.set('X-Content-Type-Options', 'nosniff');

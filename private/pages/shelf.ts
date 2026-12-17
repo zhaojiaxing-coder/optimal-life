@@ -35,10 +35,11 @@ export const GET: APIRoute = () => {
       { headers: { 'Content-Type': 'text/html; charset=utf-8' } },
     );
   } catch {
-    return new Response(
-      '书架暂不可用。请检查来源库，首次使用请先运行 pnpm run sources 和 pnpm run rank。',
-      { status: 503 },
-    );
+    const html = `<!doctype html><html lang="zh-Hans" data-theme="auto"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>选题书架暂不可用 · 高品质生活</title><script>(function(){try{var t=localStorage.getItem('ol:theme');if(t==='light'||t==='dark'||t==='auto')document.documentElement.dataset.theme=t;}catch(e){}})();</script><style>body{margin:auto;padding:5vh 5vw 15vh;max-width:46rem;color:#222923;background:#f9f7f1;font:18px/1.8 system-ui}h1{font-family:Georgia,Songti SC,serif;font-size:2rem}a{color:#08766b;text-underline-offset:4px}small{color:#596159}html[data-theme='dark'] body{background:#152126;color:#e2ebf1;color-scheme:dark}html[data-theme='dark'] small{color:#a4b8be}html[data-theme='dark'] a{color:#70d8cb}@media(prefers-color-scheme:dark){html:not([data-theme='light']) body{background:#152126;color:#e2ebf1;color-scheme:dark}html:not([data-theme='light']) small{color:#a4b8be}html:not([data-theme='light']) a{color:#70d8cb}}</style></head><body><main><small>高品质生活 · 私人采编</small><h1>选题书架暂不可用</h1><p>请检查来源库，首次使用请先运行 <code>pnpm run sources</code> 和 <code>pnpm run rank</code>。</p><p><a href="/">返回今日日刊</a></p></main></body></html>`;
+    return new Response(html, {
+      status: 503,
+      headers: { 'Content-Type': 'text/html; charset=utf-8' },
+    });
   }
 };
 

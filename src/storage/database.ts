@@ -104,6 +104,7 @@ function open(root: string, name: string, schema: string, init: boolean, readOnl
   if (init) chmodSync(file, 0o600);
   try {
     db.exec('PRAGMA busy_timeout=10000; PRAGMA foreign_keys=ON;');
+    if (!readOnly) db.exec('PRAGMA journal_mode=WAL;');
     const version = () => db.prepare('PRAGMA user_version').get()?.user_version;
     if (version() === 0 && init)
       transaction(db, () => {

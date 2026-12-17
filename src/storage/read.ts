@@ -45,6 +45,45 @@ export function issue(db: DB, number?: number) {
 // Encode adjacent character pairs, including punctuation. MATCH sees only safe ASCII tokens.
 export const normalize = (s: string) =>
   s.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim();
+
+/** Map a normalized search match back to a raw character offset for excerpt slicing. */
+export function findExcerptStart(raw: string, normalizedQuery: string): number {
+  if (!normalizedQuery) return 0;
+  let normStr = '';
+  const rawOffsets: number[] = [];
+  let inSpace = false;
+  let hasStarted = false;
+
+  for (let i = 0; i < raw.length; ) {
+    const cp = raw.codePointAt(i)!;
+    const step = cp > 0xffff ? 2 : 1;
+    const part = raw.slice(i, i + step).normalize('NFKC').toLowerCase();
+    for (const ch of part) {
+      if (/\s/.test(ch)) {
+        if (hasStarted && !inSpace) {
+          normStr += ' ';
+          rawOffsets.push(i);
+          inSpace = true;
+        }
+      } else {
+        hasStarted = true;
+        inSpace = false;
+        normStr += ch;
+        for (let u = 0; u < ch.length; u++) rawOffsets.push(i);
+      }
+    }
+    i += step;
+  }
+
+  if (normStr.endsWith(' ')) {
+    normStr = normStr.slice(0, -1);
+    rawOffsets.pop();
+  }
+
+  const hit = normStr.indexOf(normalizedQuery);
+  return hit === -1 ? 0 : Math.max(0, (rawOffsets[hit] ?? 0) - 25);
+}
+
 export function tokens(text: string) {
   const points = Array.from(normalize(text), (c) => c.codePointAt(0)!.toString(16));
   return points
@@ -70,7 +109,7 @@ export function search(db: DB, query: string) {
     .all(phrase ? '"' + phrase + '"' : q);
   return rows.map((r) => {
     const body = String(r.excerpt);
-    const start = Math.max(0, normalize(body).indexOf(q) - 25);
+    const start = findExcerptStart(body, q);
     return {
       slug: String(r.slug),
       title: String(r.title),

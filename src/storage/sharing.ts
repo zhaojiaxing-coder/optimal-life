@@ -6,6 +6,8 @@ import { readFileSync, rmSync } from 'node:fs';
 import { workFrontmatterSchema } from '../lib/schemas';
 import type { StoredWork } from './read';
 
+export class ShareConflictError extends Error {}
+
 export const decision = z.object({
   action: z.enum(['queue', 'approve', 'withdraw']),
   slug: z.string(),
@@ -18,7 +20,7 @@ export type Decision = z.infer<typeof decision>;
 
 function details(db: DB, slug: string, version: string) {
   const row = db.prepare('SELECT * FROM versions WHERE slug=? AND version=?').get(slug, version);
-  if (!row) throw new Error('未找到作品版本');
+  if (!row) throw new ShareConflictError('未找到作品版本');
   const media = db
     .prepare(
       'SELECT DISTINCT hash,mime FROM refs JOIN objects USING(hash) WHERE id=? ORDER BY hash',
@@ -34,7 +36,7 @@ function details(db: DB, slug: string, version: string) {
     headings: JSON.parse(String(row.headings)),
   };
   if (entry.data.slug !== slug || entry.data.version !== version || entry.data.status !== 'ready')
-    throw new Error('需要完整的可读版本');
+    throw new ShareConflictError('需要完整的可读版本');
   return { entry, id: Number(row.id), assets, media, fingerprint };
 }
 
@@ -68,7 +70,7 @@ function project(item: ReturnType<typeof details>) {
   const used = new Set<string>();
   const image = (src: string) => {
     const path = paths.get(src);
-    if (!path) throw new Error('图片引用与核准清单不符');
+    if (!path) throw new ShareConflictError('图片引用与核准清单不符');
     used.add(src);
     return path;
   };
@@ -81,7 +83,7 @@ function project(item: ReturnType<typeof details>) {
       !figure.find('figcaption').text().includes('许可') ||
       !figure.find('figcaption a[href^="https://"]').length
     )
-      throw new Error('正文图片缺少说明、许可或来源页');
+      throw new ShareConflictError('正文图片缺少说明、许可或来源页');
     img.attr('src', image(img.attr('src') ?? ''));
   });
   $('a[href]').each((_, el) => {
@@ -89,7 +91,7 @@ function project(item: ReturnType<typeof details>) {
       href = a.attr('href')!;
     if (paths.has(href)) a.attr('href', image(href));
     else if (!/^(?:https?:\/\/|#)/i.test(href))
-      throw new Error('正文含未获准的内部引用，请修订后重新确认');
+      throw new ShareConflictError('正文含未获准的内部引用，请修订后重新确认');
   });
   const plate = <T extends { src: string; license: string; credit: string }>(p: T) => {
     if (
@@ -97,10 +99,11 @@ function project(item: ReturnType<typeof details>) {
       !p.license.trim() ||
       /unknown|未授权|仅限私人|待核|未知/i.test(p.license)
     )
-      throw new Error('图片缺少有效署名或许可');
+      throw new ShareConflictError('图片缺少有效署名或许可');
     return { ...p, src: image(p.src) };
   };
-  if (!d.revisionLog.some((r) => r.version === d.version)) throw new Error('缺少本版本的修订说明');
+  if (!d.revisionLog.some((r) => r.version === d.version))
+    throw new ShareConflictError('缺少本版本的修订说明');
   const data = workFrontmatterSchema.parse({
     slug: d.slug,
     version: d.version,
@@ -125,7 +128,7 @@ function project(item: ReturnType<typeof details>) {
     revisionLog: d.revisionLog.filter((r) => r.version === d.version),
     showTomatoChart: d.showTomatoChart,
   });
-  if (used.size !== paths.size) throw new Error('存在无对应正文的图片引用');
+  if (used.size !== paths.size) throw new ShareConflictError('存在无对应正文的图片引用');
   return { data, html: $.html(), headings };
 }
 
@@ -147,17 +150,19 @@ export function change(db: DB, root: string, input: Decision) {
   const { slug, version, action, assets, token, confirmed } = decision.parse(input);
   const previous = transaction(db, () => {
     const state = describe(db, slug, version);
-    if (state.token !== token) throw new Error('共享状态已变化，请刷新页面后重试');
+    if (state.token !== token) throw new ShareConflictError('共享状态已变化，请刷新页面后重试');
     const item = details(db, slug, version);
     if (action === 'queue') {
-      if (state.next || state.status === 'published') throw new Error('请先处理已选版本');
+      if (state.next || state.status === 'published')
+        throw new ShareConflictError('请先处理已选版本');
       db.prepare(
         "INSERT INTO publications(slug,version_id,visibility,status,fingerprint,assets) VALUES(?,?,'private','pending',?,?)",
       ).run(slug, item.id, item.fingerprint, JSON.stringify(item.assets));
     } else if (action === 'approve') {
-      if (state.status !== 'pending' || !confirmed) throw new Error('仅可由本人核准待确认版本');
+      if (state.status !== 'pending' || !confirmed)
+        throw new ShareConflictError('仅可由本人核准待确认版本');
       if (JSON.stringify([...assets].sort()) !== JSON.stringify(item.assets))
-        throw new Error('需要逐张确认图片许可');
+        throw new ShareConflictError('需要逐张确认图片许可');
       checkMedia(db, root, item.id);
       project(item);
       const updated = db
@@ -166,16 +171,16 @@ export function change(db: DB, root: string, input: Decision) {
         WHERE version_id=? AND status='pending' AND fingerprint=?`,
         )
         .run(item.id, item.fingerprint);
-      if (!updated.changes) throw new Error('内容已变化，请撤回并重新确认');
+      if (!updated.changes) throw new ShareConflictError('内容已变化，请撤回并重新确认');
     } else {
-      if (!confirmed) throw new Error('请确认撤回');
+      if (!confirmed) throw new ShareConflictError('请确认撤回');
       const updated = db
         .prepare(
           `UPDATE publications SET status='withdrawn',visibility='private',withdrawn_at=unixepoch()
         WHERE version_id=? AND status!='withdrawn'`,
         )
         .run(item.id);
-      if (!updated.changes) throw new Error('没有可撤回的记录');
+      if (!updated.changes) throw new ShareConflictError('没有可撤回的记录');
       if (state.status === 'published')
         return db.prepare('DELETE FROM shared_build RETURNING release').get()?.release;
     }
@@ -198,7 +203,7 @@ export function selection(db: DB, root: string) {
   const entries = rows.map((row) => {
     const item = details(db, String(row.slug), String(row.version));
     if (item.fingerprint !== row.fingerprint || JSON.stringify(item.assets) !== row.assets)
-      throw new Error('核准版本摘要不符');
+      throw new ShareConflictError('核准版本摘要不符');
     checkMedia(db, root, item.id);
     for (const m of item.media) files.set(String(m.hash), String(m.mime).slice(6));
     return project(item);
@@ -208,7 +213,8 @@ export function selection(db: DB, root: string) {
 
 export function activate(db: DB, root: string, key: string, release: string) {
   const previous = transaction(db, () => {
-    if (selection(db, root).key !== key) throw new Error('生成期间共享清单已变化，请重新生成');
+    if (selection(db, root).key !== key)
+      throw new ShareConflictError('生成期间共享清单已变化，请重新生成');
     db.exec(`UPDATE publications SET visibility='private',status='withdrawn',withdrawn_at=unixepoch()
       WHERE status='published' AND slug IN (SELECT slug FROM publications WHERE status='approved');
       UPDATE publications SET status='published',published_at=unixepoch() WHERE status='approved';`);

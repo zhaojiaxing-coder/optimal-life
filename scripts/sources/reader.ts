@@ -48,7 +48,7 @@ function recommendations(rows: Ranked[]) {
     .join('')}</ol></section>`;
 }
 
-function entry(a: Article, row: Ranked | undefined, view: View) {
+function entry(a: Article, row: Ranked | undefined, view: View, privateOrigin: string) {
   const record = view.history.get(a.digest);
   const vote = record && active(record, view.now) ? record.vote : null;
   const id = 'a' + safe(a.digest);
@@ -58,7 +58,7 @@ function entry(a: Article, row: Ranked | undefined, view: View) {
         ? controls(a.digest, record, view.now, id, true)
         : ''
       : controls(a.digest, record, view.now, id)
-    : `<p><a href="http://127.0.0.1:4323/shelf#${id}" rel="noreferrer">${vote ? '已选「' + labels[vote] + '」 · 修改反馈' : '去私人书架反馈'}</a></p>`;
+    : `<p><a href="${safe(privateOrigin)}/shelf#${id}" rel="noreferrer">${vote ? '已选「' + labels[vote] + '」 · 修改反馈' : '去私人书架反馈'}</a></p>`;
 
   const origin = new URL(a.url);
   if (origin.protocol !== 'https:') throw new Error('无效原作链接');
@@ -100,6 +100,7 @@ export function reader(
   rows: Ranked[] = [],
   view: View = { history: new Map(), now: Date.now() },
 ) {
+  const privateOrigin = `http://127.0.0.1:${process.env.PORT || '4323'}`;
   const reviews = new Map(rows.map((row) => [row.article.digest, row]));
   const score = (a: Article) => reviews.get(a.digest)?.priority ?? -1;
   const rated = (a: Article) => {
@@ -141,26 +142,39 @@ export function reader(
           latest.indexOf(a.url) - latest.indexOf(b.url) ||
           Number(!!b.body) - Number(!!a.body),
       );
-    return `<section id="s${i}"><a class="top" href="#list">返回目录 ↑</a><h2>${i + 1}　${safe(topic)}</h2>${subset.map((a) => entry(a, reviews.get(a.digest), view)).join('') || '等待补稿'}</section>`;
+    return `<section id="s${i}"><a class="top" href="#list">返回目录 ↑</a><h2>${i + 1}　${safe(topic)}</h2>${subset.map((a) => entry(a, reviews.get(a.digest), view, privateOrigin)).join('') || '等待补稿'}</section>`;
   });
-  return `<!doctype html><html lang="zh-CN"><meta charset="utf-8">
+  const themeSync = view.live
+    ? `<script>(function(){try{var t=localStorage.getItem('ol:theme');if(t==='light'||t==='dark'||t==='auto')document.documentElement.dataset.theme=t;}catch(e){}})();</script>`
+    : '';
+  const headerNav = view.live
+    ? `<nav class="shelf-nav" aria-label="站点导航"><a href="/">今日</a><a href="/library/">文章库</a><a href="/issues/">往期</a><a href="/search/">检索</a><a href="/study/">书房</a><a href="#list">按方向找文章</a></nav>`
+    : `<p><a href="${safe(privateOrigin)}/shelf" rel="noreferrer">打开可反馈的私人书架</a> · 如未启动，请在项目内运行 <code>pnpm run private</code>。当前是离线快照。</p>`;
+  return `<!doctype html><html lang="zh-Hans" data-theme="auto"><head><meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>高品质生活 · 私人采编书架</title>
+  ${themeSync}
   ${view.live ? '<link rel="stylesheet" href="/feedback.css"><script defer src="/feedback.js"></script>' : ''}
   <style>
-  body{margin:auto;padding:5vh 5vw 15vh;max-width:49rem;color:#252922;background:#fbfaf5;font:18px/1.8 system-ui;overflow-wrap:anywhere}
+  body{margin:auto;padding:5vh 5vw 15vh;max-width:49rem;color:#222923;background:#f9f7f1;font:18px/1.8 system-ui;overflow-wrap:anywhere}
   h1,h2,h3{font-family:Georgia,Songti SC,serif;line-height:1.4}h1{font-size:2.3rem}h2{margin:0}
-  a,summary{color:#135e56;text-underline-offset:4px}summary{cursor:pointer}small{color:#62635f}
-  nav{display:grid;grid-template-columns:repeat(auto-fit,minmax(218px,1fr));gap:.45rem}
+  a,summary{color:#08766b;text-underline-offset:4px}summary{cursor:pointer}small{color:#596159}
+  .shelf-nav{display:flex;flex-wrap:wrap;gap:.5rem 1.25rem;margin:.75rem 0}
+  #list{display:grid;grid-template-columns:repeat(auto-fit,minmax(218px,1fr));gap:.45rem}
   li{margin:1rem 0;padding-left:.3rem}ol{padding-left:1.5rem}.review{border-left:2px solid #9998;padding-left:1rem;margin:1rem 0}article:target{border-top:3px solid currentColor}article{scroll-margin-top:1.2rem}
   section{border-top:2px solid;margin-top:3rem;padding-top:1.5rem}
-  article{border-bottom:1px solid #d7d6ca;padding:1.4rem 0}h3,p{margin:.55rem 0}div{white-space:pre-wrap;max-width:67ch;font:20px/1.65 Georgia,serif;margin:2rem auto}.top{float:right;font-size:.9rem}
+  article{border-bottom:1px solid #ddd5c5;padding:1.4rem 0}h3,p{margin:.55rem 0}.prose-text{white-space:pre-wrap;max-width:67ch;font:20px/1.65 Georgia,serif;margin:2rem auto}.top{float:right;font-size:.9rem}
+  article details div{white-space:pre-wrap;max-width:67ch;font:20px/1.65 Georgia,serif;margin:2rem auto}
   mark{scroll-margin-top:15vh;background-color:#f5e4b4;color:#282417}mark:target{outline:2px solid #95701b}
-  @media(prefers-color-scheme:dark){body{background:#19211e;color:#edece3}small{color:#b8bbb5}a,summary{color:#a4ddc9}}
-  </style><body><header><small>高品质生活　／　私人采编</small><h1>选题书架</h1>
+  html[data-theme='dark'] body{background:#152126;color:#e2ebf1;color-scheme:dark}
+  html[data-theme='dark'] small{color:#a4b8be}
+  html[data-theme='dark'] a,html[data-theme='dark'] summary{color:#70d8cb}
+  html[data-theme='dark'] article{border-bottom-color:#31464b}
+  @media(prefers-color-scheme:dark){html:not([data-theme='light']) body{background:#152126;color:#e2ebf1;color-scheme:dark}html:not([data-theme='light']) small{color:#a4b8be}html:not([data-theme='light']) a,html:not([data-theme='light']) summary{color:#70d8cb}html:not([data-theme='light']) article{border-bottom-color:#31464b}}
+  </style></head><body><header><small>高品质生活　／　私人采编</small><h1>选题书架</h1>
   <p>${articles.length} 篇候选　·　${articles.filter((a) => a.body).length} 篇有离线文本　·　${new Set(articles.map((a) => a.topic)).size} 个方向</p>
-  ${view.live ? '<a href="/">返回私人日刊</a>　<a href="#list">按方向找文章</a>' : '<p><a href="http://127.0.0.1:4323/shelf" rel="noreferrer">打开可反馈的私人书架</a> · 如未启动，请在项目内运行 <code>pnpm run private</code>。当前是离线快照。</p>'}
+  ${headerNav}
   ${historyView(view, new Set(articles.map((a) => a.digest)))}
   <p>中文问题是编辑导读。点击原题可回出处，部分材料可就地展开。旧版教材适合学习概念，法规、费用和健康建议请另核适用地区及时间。内容尚未审定发刊。</p></header>
-  ${rows.length ? highlights : ''}<nav id="list">${topics.map((t, i) => `<a href="#s${i}">${String(i + 1).padStart(2, '0')}　${safe(t)}</a>`).join('')}</nav>${rows.length ? '' : highlights}${sections.join('')}</body></html>`;
+  <main>${rows.length ? highlights : ''}<nav id="list" aria-label="专题方向目录">${topics.map((t, i) => `<a href="#s${i}">${String(i + 1).padStart(2, '0')}　${safe(t)}</a>`).join('')}</nav>${rows.length ? '' : highlights}${sections.join('')}</main></body></html>`;
 }

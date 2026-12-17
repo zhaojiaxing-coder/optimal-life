@@ -1,9 +1,11 @@
 ---
 import '../library.css';
+import '../../src/styles/personal-article.css';
 import { readEdition } from '../edition';
 import {read,study} from '../library';
 import {work} from '../../src/storage/read';
 import BaseLayout from '../../src/layouts/BaseLayout.astro';
+import PersonalTopBar from '../../src/components/PersonalTopBar.astro';
 
 const {latest,favorites,progress,failed}=read(db=>{
   const latest=readEdition(db)?.resolved;
@@ -23,7 +25,8 @@ const {latest,favorites,progress,failed}=read(db=>{
 });
 if(!latest) return Astro.redirect('/');
 ---
-<BaseLayout title="书房 · 高品质生活" description="接着上次的位置读，回看收藏" personal issue={latest.issue} currentPath="/study/">
+<BaseLayout title="书房 · 高品质生活" description="接着上次的位置读，回看收藏" personal compactArticle issue={latest.issue} currentPath="/study/">
+  <PersonalTopBar slot="header" currentPath="/study/" />
   <section class="library">
     <span class="kicker">仅保存在本机</span><h1>书房</h1>
     <p><a href="/shelf">选题书架与阅读反馈</a> · 看看接下来值得读什么</p>

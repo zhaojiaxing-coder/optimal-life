@@ -1,8 +1,30 @@
 ---
-import '../src/styles/tokens.css';
-import '../src/styles/base.css';
-const {title}=Astro.props;
+import '../src/styles/personal-article.css';
+import './library.css';
+import BaseLayout from '../src/layouts/BaseLayout.astro';
+import PersonalTopBar from '../src/components/PersonalTopBar.astro';
+
+interface Props {
+  title: string;
+  description?: string;
+  currentPath?: string;
+}
+
+const { title, description = title, currentPath = '/' } = Astro.props;
 ---
-<html lang="zh-Hans"><head><meta charset="utf-8"/><title>{title} · 高品质生活</title></head>
-<body><main class="site-shell" style="padding-block:6rem"><span class="kicker">高品质生活 · 私人阅读版</span>
-<h1>{title}</h1><div><slot /></div><p><a href="/">返回今日</a></p></main></body></html>
+
+<BaseLayout
+  title={`${title} · 高品质生活`}
+  description={description}
+  currentPath={currentPath}
+  personal
+  compactArticle
+>
+  <PersonalTopBar slot="header" currentPath={currentPath} />
+  <section class="library">
+    <span class="kicker">高品质生活 · 私人阅读版</span>
+    <h1>{title}</h1>
+    <div><slot /></div>
+    <p><a href="/">返回今日</a></p>
+  </section>
+</BaseLayout>
