@@ -31,8 +31,8 @@
     "read:today": "pnpm run build:private && tsx scripts/daily.ts startup && pnpm run start:private",
     "test:daily": "tsx scripts/test-daily.ts",
     "library": "tsx scripts/library.ts",
-    "build:private": "astro build --config astro.private.config.mjs",
-    "start:private": "node scripts/start-private.mjs",
+    "build:private": "astro build --config astro.private.config.ts",
+    "start:private": "node scripts/start-private.ts",
     "private": "pnpm run build:private && pnpm run start:private",
     "test:storage": "tsx scripts/test-storage.ts"
   },

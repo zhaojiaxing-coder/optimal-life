@@ -1,5 +1,5 @@
 import { defineConfig } from 'astro/config';
-import { tsconfigAliases } from './scripts/tsconfig-aliases.mjs';
+import { tsconfigAliases } from './scripts/tsconfig-aliases';
 
 export default defineConfig({
   output: 'static',

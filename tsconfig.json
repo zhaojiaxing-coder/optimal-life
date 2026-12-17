@@ -22,7 +22,10 @@
     "shared/**/*",
     "scripts/**/*",
     "tests/**/*",
-    "playwright.config.ts"
+    "playwright.config.ts",
+    "astro.config.ts",
+    "astro.private.config.ts",
+    "astro.shared.config.ts"
   ],
   "exclude": ["dist", "build", "node_modules"]
 }

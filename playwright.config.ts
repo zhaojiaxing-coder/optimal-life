@@ -18,7 +18,7 @@ export default defineConfig({
     ...(preferChromeChannel ? { channel: 'chrome' as const } : {}),
   },
   webServer: {
-    command: 'node scripts/serve-dist.mjs',
+    command: 'node scripts/serve-dist.ts',
     url: 'http://127.0.0.1:4322',
     reuseExistingServer: !process.env.CI,
     timeout: 15_000,

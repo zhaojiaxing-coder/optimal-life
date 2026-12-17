@@ -1,6 +1,8 @@
 import { defineConfig } from 'astro/config';
-import { tsconfigAliases } from './scripts/tsconfig-aliases.mjs';
+import { tsconfigAliases } from './scripts/tsconfig-aliases';
+
 if (!process.env.OL_SHARED_STAGE) throw new Error('请通过 pnpm shared build 生成精选');
+
 export default defineConfig({
   root: './shared',
   srcDir: './shared',

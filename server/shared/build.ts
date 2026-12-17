@@ -38,7 +38,7 @@ export async function buildShared(root: string) {
       delete env.OPTIMAL_LIFE_HOME;
       await promisify(execFile)(
         'pnpm',
-        ['exec', 'astro', 'build', '--config', 'astro.shared.config.mjs'],
+        ['exec', 'astro', 'build', '--config', 'astro.shared.config.ts'],
         { env },
       );
       rmSync(input);

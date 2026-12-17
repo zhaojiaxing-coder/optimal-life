@@ -1,6 +1,6 @@
 import { defineConfig } from 'astro/config';
 import node from '@astrojs/node';
-import { tsconfigAliases } from './scripts/tsconfig-aliases.mjs';
+import { tsconfigAliases } from './scripts/tsconfig-aliases';
 
 export default defineConfig({
   root: './private',

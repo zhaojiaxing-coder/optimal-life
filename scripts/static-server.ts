@@ -1,12 +1,14 @@
 import { createReadStream, existsSync, statSync } from 'node:fs';
-import { createServer } from 'node:http';
+import { createServer, type Server } from 'node:http';
 import path from 'node:path';
 
-/** @param {()=>string} directory */
-export function serve(directory, port = Number(process.env.PREVIEW_PORT ?? 4322)) {
+export function serve(
+  directory: () => string,
+  port = Number(process.env.PREVIEW_PORT ?? 4322),
+): Server {
   const host = '127.0.0.1';
 
-  const MIME_TYPES = {
+  const MIME_TYPES: Record<string, string> = {
     '.html': 'text/html; charset=utf-8',
     '.css': 'text/css; charset=utf-8',
     '.js': 'text/javascript; charset=utf-8',
@@ -22,7 +24,7 @@ export function serve(directory, port = Number(process.env.PREVIEW_PORT ?? 4322)
     '.ico': 'image/x-icon',
   };
 
-  function resolveFile(distDir, urlPathname) {
+  function resolveFile(distDir: string, urlPathname: string): string | null {
     const cleanPath = decodeURIComponent(urlPathname.split('?')[0] ?? '/');
     const candidate = path.resolve(distDir, `.${cleanPath}`);
     if (candidate !== distDir && !candidate.startsWith(distDir + path.sep)) return null;
@@ -44,7 +46,7 @@ export function serve(directory, port = Number(process.env.PREVIEW_PORT ?? 4322)
 
   const server = createServer((req, res) => {
     res.setHeader('Cache-Control', 'no-store');
-    let filePath;
+    let filePath: string | null = null;
     let status = 200;
     try {
       const distDir = directory();

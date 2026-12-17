@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { openLibrary, openStudy } from '@server/storage/database';
 import { importFolder } from '@server/storage/import';
 import { buildShared, currentSite } from '@server/shared/build';
-import { serve } from '@scripts/static-server.mjs';
+import { serve } from '@scripts/static-server';
 
 // docs/system-research D1–D4, synthetic database only.
 test('共享需要本人确认，公开站只读取选中版本，撤回立即停止预览', async ({ page, request }) => {
@@ -20,7 +20,7 @@ test('共享需要本人确认，公开站只读取选中版本，撤回立即�
   const local = 'http://127.0.0.1:14325',
     shared = 'http://127.0.0.1:14326';
   const path = '/works/tomato-chilling-comparison/';
-  const server = spawn(process.execPath, ['scripts/start-private.mjs'], {
+  const server = spawn(process.execPath, ['scripts/start-private.ts'], {
     env: { ...process.env, OPTIMAL_LIFE_HOME: root, PORT: '14325' },
     stdio: 'inherit',
   });

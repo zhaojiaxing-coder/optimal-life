@@ -53,7 +53,7 @@ test('私人选题反馈立即重排、可改选、跨标签冲突、可撤销�
   });
   const port = '14327';
   const base = 'http://127.0.0.1:' + port;
-  const server = spawn(process.execPath, ['scripts/start-private.mjs'], {
+  const server = spawn(process.execPath, ['scripts/start-private.ts'], {
     env: { ...process.env, PORT: port, OPTIMAL_LIFE_HOME: root },
     stdio: 'inherit',
   });

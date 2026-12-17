@@ -172,7 +172,7 @@ flowchart TD
    - `prioritize.ts` 现为 `pnpm run rank` 的可执行入口。保留薄 CLI 解析参数，迁入领域层的代码由显式调用触发。
    - `scripts/editorial/review.ts` → `server/editorial/review.ts`
    - `scripts/shared/build.ts` → `server/shared/build.ts`
-   - `scripts/` 中保留薄 CLI 入口（`daily.ts`、`library.ts`、`sources/index.ts`、`shared/index.ts`、`start-private.mjs`、`serve-dist.mjs`、`validate-content.ts`、`verify.ts`）。
+   - `scripts/` 中保留薄 CLI 入口（`daily.ts`、`library.ts`、`sources/index.ts`、`shared/index.ts`、`start-private.ts`、`serve-dist.ts`、`validate-content.ts`、`verify.ts`）。
 2. **统一 API 契约（`src/lib/api-contracts.ts`）**：
    - 将 `/record`（`RecordUpdateSchema`）、`/share`（`ShareDecisionSchema`）、`/shelf`（`ShelfVoteSchema` + 响应 `{ revision: number }`）的 Zod Schema 与 TypeScript DTO 类型集中在 `src/lib/api-contracts.ts`。
    - 服务端路由（`record.ts`、`share.ts`、`shelf.ts`）与客户端脚本（`StudyTools.astro`、`ShareTools.astro`、`private/static/feedback.js`）共享同一类型契约。保留静态脚本 `/feedback.js` 的加载方式，用类型检查实际覆盖其请求对象和响应读取。

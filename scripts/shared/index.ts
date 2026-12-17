@@ -1,6 +1,6 @@
 import { home, openLibrary } from '@server/storage/database';
 import { buildShared, currentSite } from '@server/shared/build';
-import { serve } from '../static-server.mjs';
+import { serve } from '../static-server';
 
 const root = home();
 const [command = 'list', ...extra] = process.argv.slice(2);

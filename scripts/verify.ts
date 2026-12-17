@@ -40,8 +40,8 @@ const GLOBAL_TRIGGERS = [
   /^package\.json$/,
   /^pnpm-lock\.yaml$/,
   /^tsconfig\.json$/,
-  /^astro(?:\.[^/]+)?\.config\.mjs$/,
-  /^scripts\/tsconfig-aliases\.mjs$/,
+  /^astro(?:\.[^/]+)?\.config\.ts$/,
+  /^scripts\/tsconfig-aliases\.ts$/,
   /^playwright\.config\.ts$/,
   /^src\/lib\/schemas\.ts$/,
   /^src\/lib\/theme-colors\.ts$/,
@@ -95,7 +95,7 @@ function fullTasks(): Task[] {
     },
     {
       id: 'build:private',
-      steps: [pnpm('exec', 'astro', 'build', '--config', 'astro.private.config.mjs')],
+      steps: [pnpm('exec', 'astro', 'build', '--config', 'astro.private.config.ts')],
     },
     ...UNIT_TASKS,
     {
@@ -370,7 +370,7 @@ function changedTasks(): { tasks: Task[]; files: string[]; escalatedBy?: string 
   if (needBuildPrivate) {
     tasks.push({
       id: 'build:private',
-      steps: [pnpm('exec', 'astro', 'build', '--config', 'astro.private.config.mjs')],
+      steps: [pnpm('exec', 'astro', 'build', '--config', 'astro.private.config.ts')],
     });
   }
 

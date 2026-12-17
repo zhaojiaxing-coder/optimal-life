@@ -46,7 +46,7 @@ export async function createPrivateEnv(opts: {
 
   const start = async () => {
     await stop();
-    server = spawn(process.execPath, ['scripts/start-private.mjs'], {
+    server = spawn(process.execPath, ['scripts/start-private.ts'], {
       env: { ...process.env, OPTIMAL_LIFE_HOME: root, PORT: opts.port },
       stdio: 'inherit',
     });
