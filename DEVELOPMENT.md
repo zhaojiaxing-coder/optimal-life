@@ -56,6 +56,14 @@ pnpm run read:today   # 也可一条命令构建私人站、尝试发刊、启�
 
 `editorial/sources/` 保存采集结果，`observations/`、`drafts/`、`reviews/` 是其同级目录。审阅记录表示核对决定，实际入库以阅读库事务成功为准。失败后可以重试相同命令。入库即可以检索，未发作品无期号。采集内容、核对备注、未通过的草稿不进入阅读索引。请按需单独备份采编目录。
 
+#### 私人阅读层换刊编排与回滚
+
+已发期次在 `reading.sqlite` 中保持冻结；若需在不修改数据库与阅读进度的前提下为某一期换用新篇目，可在仓外目录放置可选的私人编排文件：`$OPTIMAL_LIFE_HOME/editorial/editions/<期号>.json`（仅接受常规文件，拒绝符号链接或路径逃逸，仅影响私人阅读层，不影响静态演示站与共享精选）。
+
+- **格式与校验**：结构与期次 JSON（`issueDataSchema`）一致，须与原期拥有相同的 `issueNumber`、`issueCode`、`plannedDate`、`issuedAt` 且 `status` 为 `issued`；`leadWork` 及可选副栏（`knowledgeWork`、`discoveryWork`、`artWork`）均须显式锁定已入库 `slug` 与 `version`，所有篇目互异、状态为 `ready` 且发布日期已到。文件缺失或任一项校验不通过时自动回退显示原刊。
+- **浏览与回看**：生效后，私人首页、往期列表、单期页及文章页同刊导航/上下篇自动切换为新编排，且旧主文修订不会覆盖新版。访问 `/issues/<期号>/?original=1` 可随时回看冻结原刊并切回新版；原稿既有的 `?issue=<期号>` 链接与书房续读进度仍指向原稿与原版本。
+- **回滚**：删除或移走 `$OPTIMAL_LIFE_HOME/editorial/editions/<期号>.json` 后刷新页面即可立即恢复原刊，无需操作数据库或重启服务。
+
 ### 共享精选
 
 只有一个正式内容库。旧阅读库首次写入时自动升级到结构版本 2，原作品默认私人可见。只读旧库也可执行 `pnpm library init` 完成升级。书房仍单独保存在本机。

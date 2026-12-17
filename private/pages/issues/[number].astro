@@ -1,9 +1,14 @@
 ---
 import '../../library.css';
+import { parseIssueNumber, readEdition } from '../../edition';
 import { read } from '../../library';
-import { issue } from '../../../src/storage/read';
 import IssueView from '../../../src/components/IssueView.astro';
-const resolved=read(db=>issue(db,Number(Astro.params.number)));
-if(!resolved) return Astro.rewrite('/404');
+const issueNumber=parseIssueNumber(Astro.params.number);
+const edition=issueNumber===undefined ? undefined : read(db=>readEdition(db,issueNumber));
+if(!edition) return Astro.rewrite('/404');
+const wantsOriginal=Astro.url.searchParams.get('original')==='1';
+const showOriginal=edition.isOverridden && wantsOriginal;
+const resolved=showOriginal ? edition.original : edition.resolved;
+const editionMode=edition.isOverridden ? (showOriginal ? 'original' : 'override') : undefined;
 ---
-<IssueView {resolved} personal archive />
+<IssueView {resolved} {editionMode} personal archive />

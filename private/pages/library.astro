@@ -1,0 +1,602 @@
+---
+import '../../src/styles/personal-article.css';
+import '../library-page.css';
+import BaseLayout from '../../src/layouts/BaseLayout.astro';
+import PersonalTopBar from '../../src/components/PersonalTopBar.astro';
+import { formatChineseDate } from '../../src/lib/content';
+import { read } from '../library';
+import { listLibraryWorks, loadSourceDirectory, type LibraryWork } from '../library-index';
+
+const selectedTopic = (Astro.url.searchParams.get('topic') ?? '').trim();
+const sourceQuery = (Astro.url.searchParams.get('q') ?? '').trim().slice(0, 80);
+const normalizedQuery = sourceQuery.toLowerCase();
+
+let works: LibraryWork[] = [];
+let worksUnavailable = false;
+try {
+  works = read((db) => listLibraryWorks(db));
+} catch {
+  worksUnavailable = true;
+}
+
+const sources = loadSourceDirectory();
+
+const workTopicCounts = new Map<string, number>();
+for (const item of works) {
+  workTopicCounts.set(item.topic, (workTopicCounts.get(item.topic) ?? 0) + 1);
+}
+
+const visibleWorksCount = selectedTopic
+  ? works.filter((w) => w.topic === selectedTopic).length
+  : works.length;
+
+const matchedSourceGroups = sources.groups.map((group) => {
+  const matchedItems = group.items.map((item) => {
+    const searchText = `${group.topic} ${item.guide} ${item.publisher}`.toLowerCase();
+    return {
+      item,
+      searchText,
+      matches: !normalizedQuery || searchText.includes(normalizedQuery),
+    };
+  });
+  const matchedCount = matchedItems.filter((entry) => entry.matches).length;
+  return {
+    topic: group.topic,
+    totalInGroup: group.items.length,
+    matchedCount,
+    items: matchedItems,
+  };
+});
+
+const visibleSourceGroupsCount = matchedSourceGroups.filter((g) => g.matchedCount > 0).length;
+const visibleSourceItemsCount = matchedSourceGroups.reduce((sum, g) => sum + g.matchedCount, 0);
+const autoExpandGroups = Boolean(normalizedQuery) || sources.groups.length <= 3;
+
+const workSummaryText = selectedTopic
+  ? `已筛选「${selectedTopic}」· 显示 ${visibleWorksCount} / ${works.length} 篇`
+  : `共 ${works.length} 篇 · 最近更新在前`;
+
+const sourceSummaryText = !sources.available
+  ? '目录暂不可用'
+  : normalizedQuery
+    ? `筛选「${sourceQuery}」· 命中 ${visibleSourceGroupsCount} 个方向 · ${visibleSourceItemsCount} 条导读`
+    : `共 ${sources.groups.length} 个方向 · ${sources.totalCount} 条中文导读（${sources.offlineCount} 条可离线）`;
+---
+
+<BaseLayout
+  title="文章库 · 高品质生活"
+  description="浏览全部已就绪成稿与按方向整理的专题原文导读"
+  currentPath="/library/"
+  personal
+  compactArticle
+>
+  <PersonalTopBar slot="header" currentPath="/library/" />
+
+  <div class="pa-layout pa-layout--library">
+    <div class="pa-issue-main lib-main">
+      <div class="pa-crumb">
+        <span class="pa-crumb-topic">私人阅读库</span>
+        <span aria-hidden="true">·</span>
+        <span>成稿 {works.length} 篇</span>
+        {sources.available && (
+          <>
+            <span aria-hidden="true">·</span>
+            <span>专题原文 {sources.totalCount} 条</span>
+          </>
+        )}
+      </div>
+
+      <header class="lib-header">
+        <h1 class="lib-title">文章库</h1>
+        <p class="lib-subtitle">
+          喜欢哪个话题，就从哪篇开始。想继续读，可以在下方查找专题原文。
+        </p>
+      </header>
+
+      <section id="works-library" class="lib-section" aria-labelledby="works-heading">
+        <div class="section-heading-row">
+          <h2 id="works-heading" class="section-heading">全部成稿</h2>
+          <p class="section-subnote" data-works-count>{workSummaryText}</p>
+        </div>
+
+        {worksUnavailable ? (
+          <p class="lib-notice" role="alert">
+            阅读库暂不可用，请检查私人数据目录。
+          </p>
+        ) : works.length === 0 ? (
+          <p class="lib-notice">暂未收入已就绪的成稿。</p>
+        ) : (
+          <>
+            <nav class="lib-filter-bar" aria-label="按主题筛选成稿">
+              <a
+                class="lib-chip"
+                href={sourceQuery ? `/library/?q=${encodeURIComponent(sourceQuery)}` : '/library/'}
+                data-work-topic=""
+                aria-current={!selectedTopic ? 'true' : undefined}
+              >
+                全部 ({works.length})
+              </a>
+              {[...workTopicCounts.entries()].map(([topic, count]) => {
+                const params = new URLSearchParams();
+                params.set('topic', topic);
+                if (sourceQuery) params.set('q', sourceQuery);
+                return (
+                  <a
+                    class="lib-chip"
+                    href={`/library/?${params.toString()}`}
+                    data-work-topic={topic}
+                    aria-current={selectedTopic === topic ? 'true' : undefined}
+                  >
+                    {topic} ({count})
+                  </a>
+                );
+              })}
+            </nav>
+
+            <div class="lib-works-grid" data-works-grid>
+              {works.map((item) => (
+                <article
+                  class="lib-work-card"
+                  data-work-card
+                  data-topic={item.topic}
+                  hidden={Boolean(selectedTopic && item.topic !== selectedTopic)}
+                >
+                  <div class="lib-work-body">
+                    <div class="lib-work-meta">
+                      <span class="lib-work-topic">{item.topic}</span>
+                      <span aria-hidden="true">·</span>
+                      <time datetime={item.publishedAt}>
+                        {formatChineseDate(item.publishedAt)}
+                      </time>
+                      <span aria-hidden="true">·</span>
+                      <span>约 {item.readingMinutes} 分钟</span>
+                    </div>
+                    <h3 class="lib-work-title">
+                      <a href={`/works/${item.slug}/`}>{item.title}</a>
+                    </h3>
+                    <p class="lib-work-deck">{item.deck}</p>
+                  </div>
+                  <a class="card-footer-link" href={`/works/${item.slug}/`}>
+                    阅读全文 <span aria-hidden="true">→</span>
+                  </a>
+                </article>
+              ))}
+            </div>
+
+            <p class="lib-notice" data-works-empty hidden={visibleWorksCount > 0}>
+              当前主题下暂无成稿。
+            </p>
+          </>
+        )}
+      </section>
+
+      <section id="sources-directory" class="lib-section" aria-labelledby="sources-heading">
+        <div class="section-heading-row">
+          <h2 id="sources-heading" class="section-heading">专题原文</h2>
+          <div class="lib-section-head-meta">
+            <p class="section-subnote" data-sources-summary>{sourceSummaryText}</p>
+            <a class="lib-shelf-jump" href="/shelf">打开选题书架 ↗</a>
+          </div>
+        </div>
+
+        {!sources.available ? (
+          <p class="lib-notice" role="status">
+            专题原文目录暂不可用，仍可阅读上方文章。
+          </p>
+        ) : sources.groups.length === 0 ? (
+          <p class="lib-notice">暂未收录可用的专题原文导读。</p>
+        ) : (
+          <>
+            <div class="lib-source-controls">
+              <form
+                class="lib-source-search"
+                method="get"
+                action="/library/#sources-directory"
+                role="search"
+                data-source-form
+              >
+                {selectedTopic && (
+                  <input type="hidden" name="topic" value={selectedTopic} data-topic-hidden />
+                )}
+                <label class="sr-only" for="lib-source-query">筛选专题原文</label>
+                <input
+                  id="lib-source-query"
+                  class="lib-search-input"
+                  type="search"
+                  name="q"
+                  value={sourceQuery}
+                  maxlength="80"
+                  placeholder="搜索专题、导读或发布方"
+                  autocomplete="off"
+                  data-source-input
+                />
+                <button class="lib-btn" type="submit">筛选</button>
+                <button
+                  class="lib-btn lib-btn--ghost"
+                  type="button"
+                  data-source-clear
+                  hidden={!sourceQuery}
+                >
+                  清除
+                </button>
+              </form>
+
+              <button
+                class="lib-btn"
+                type="button"
+                data-source-toggle-all
+                data-expanded={autoExpandGroups ? 'true' : 'false'}
+                hidden
+              >
+                {autoExpandGroups ? '收起全部方向' : '展开全部方向'}
+              </button>
+            </div>
+
+            <nav class="lib-source-pills" aria-label="专题方向快速定位">
+              {matchedSourceGroups.map((group, idx) => (
+                <a
+                  class="lib-pill"
+                  href={`#source-topic-${idx}`}
+                  data-source-jump={group.topic}
+                  data-target-group={`source-topic-${idx}`}
+                >
+                  <span>{group.topic}</span>
+                  <span class="lib-pill-count">{group.totalInGroup}</span>
+                </a>
+              ))}
+            </nav>
+
+            <div class="lib-source-groups" data-source-groups>
+              {matchedSourceGroups.map((group, idx) => (
+                <details
+                  class="lib-source-group"
+                  id={`source-topic-${idx}`}
+                  data-source-group
+                  data-topic={group.topic}
+                  open={autoExpandGroups}
+                  hidden={Boolean(normalizedQuery && group.matchedCount === 0)}
+                >
+                  <summary class="lib-source-summary">
+                    <span class="lib-source-summary-title">{group.topic}</span>
+                    <span class="lib-source-summary-meta">
+                      <span data-group-count>
+                        {normalizedQuery && group.matchedCount !== group.totalInGroup
+                          ? `${group.matchedCount} / ${group.totalInGroup} 条`
+                          : `${group.totalInGroup} 条`}
+                      </span>
+                      <svg
+                        class="pa-toc-chevron"
+                        aria-hidden="true"
+                        width="14"
+                        height="14"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        stroke-width="2"
+                      >
+                        <path d="m6 9 6 6 6-6" />
+                      </svg>
+                    </span>
+                  </summary>
+
+                  <ul class="lib-source-list">
+                    {group.items.map(({ item, searchText, matches }) => (
+                      <li
+                        class="lib-source-item"
+                        data-source-item
+                        data-search-text={searchText}
+                        hidden={Boolean(normalizedQuery && !matches)}
+                      >
+                        <a class="lib-source-guide" href={`/shelf#a${item.digest}`}>
+                          {item.guide}
+                        </a>
+                        <div class="lib-source-meta">
+                          <span class="lib-source-publisher">{item.publisher}</span>
+                          <span
+                            class:list={[
+                              'lib-badge',
+                              item.offline ? 'lib-badge--offline' : 'lib-badge--external',
+                            ]}
+                          >
+                            {item.offline ? '可离线' : '原站阅读'}
+                          </span>
+                          {item.language && <span>{item.language}</span>}
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              ))}
+            </div>
+
+            <p class="lib-notice" data-sources-empty hidden={visibleSourceItemsCount > 0}>
+              没有匹配的专题原文，试试「基金」「股票」「AI」或清除筛选条件。
+            </p>
+          </>
+        )}
+      </section>
+    </div>
+
+    <aside class="pa-sidebar" aria-label="文章库导览">
+      <div class="pa-sidepart">
+        <h2 class="pa-side-heading">库内导览</h2>
+        <nav aria-label="文章库区块">
+          <ul class="pa-issue-nav-list">
+            <li>
+              <a class="pa-issue-nav-link" href="#works-library">
+                <span class="pa-issue-nav-kicker">全文阅读</span>
+                <span class="pa-issue-nav-title">全部成稿（{works.length} 篇）</span>
+              </a>
+            </li>
+            <li>
+              <a class="pa-issue-nav-link" href="#sources-directory">
+                <span class="pa-issue-nav-kicker">按方向查找</span>
+                <span class="pa-issue-nav-title">
+                  {sources.available
+                    ? `专题原文（${sources.groups.length} 方向 · ${sources.totalCount} 条）`
+                    : '专题原文（暂不可用）'}
+                </span>
+              </a>
+            </li>
+          </ul>
+        </nav>
+        <div class="pa-issue-meta-links">
+          <a class="pa-all-issues" href="/">← 返回今日日刊</a>
+          <a class="pa-all-issues" href="/shelf">前往选题书架 ↗</a>
+        </div>
+      </div>
+
+      {sources.available && sources.groups.length > 0 && (
+        <div class="pa-sidepart">
+          <h2 class="pa-side-heading">专题方向</h2>
+          <div class="lib-side-topics">
+            {sources.groups.map((group, idx) => (
+              <a
+                class="lib-side-topic"
+                href={`#source-topic-${idx}`}
+                data-source-jump={group.topic}
+                data-target-group={`source-topic-${idx}`}
+              >
+                <span>{group.topic}</span>
+                <span class="lib-pill-count">{group.items.length}</span>
+              </a>
+            ))}
+          </div>
+        </div>
+      )}
+    </aside>
+  </div>
+
+  <script
+    is:inline
+    define:vars={{
+      totalWorks: works.length,
+      totalSources: sources.totalCount,
+      totalGroups: sources.groups.length,
+      offlineSources: sources.offlineCount,
+    }}
+  >
+    (function () {
+      var topicChips = Array.prototype.slice.call(document.querySelectorAll('[data-work-topic]'));
+      var workCards = Array.prototype.slice.call(document.querySelectorAll('[data-work-card]'));
+      var worksCountEl = document.querySelector('[data-works-count]');
+      var worksEmptyEl = document.querySelector('[data-works-empty]');
+
+      function syncUrlParam(key, value) {
+        if (!window.history || typeof window.history.replaceState !== 'function') return;
+        try {
+          var url = new URL(window.location.href);
+          if (value) {
+            url.searchParams.set(key, value);
+          } else {
+            url.searchParams.delete(key);
+          }
+          window.history.replaceState(null, '', url.pathname + url.search + url.hash);
+        } catch (_err) {
+          // Ignore URL sync failures in restricted environments.
+        }
+      }
+
+      function applyWorkTopic(nextTopic) {
+        var visible = 0;
+        for (var i = 0; i < workCards.length; i++) {
+          var card = workCards[i];
+          var cardTopic = card.getAttribute('data-topic') || '';
+          var show = !nextTopic || cardTopic === nextTopic;
+          card.hidden = !show;
+          if (show) visible++;
+        }
+        for (var j = 0; j < topicChips.length; j++) {
+          var chip = topicChips[j];
+          var chipTopic = chip.getAttribute('data-work-topic') || '';
+          if (chipTopic === nextTopic) {
+            chip.setAttribute('aria-current', 'true');
+          } else {
+            chip.removeAttribute('aria-current');
+          }
+        }
+        if (worksCountEl) {
+          worksCountEl.textContent = nextTopic
+            ? '已筛选「' + nextTopic + '」· 显示 ' + visible + ' / ' + totalWorks + ' 篇'
+            : '共 ' + totalWorks + ' 篇 · 最近更新在前';
+        }
+        if (worksEmptyEl) {
+          worksEmptyEl.hidden = visible > 0;
+        }
+        var hiddenTopicInput = document.querySelector('[data-topic-hidden]');
+        if (hiddenTopicInput instanceof HTMLInputElement) {
+          hiddenTopicInput.value = nextTopic;
+        }
+        syncUrlParam('topic', nextTopic);
+      }
+
+      for (var c = 0; c < topicChips.length; c++) {
+        topicChips[c].addEventListener('click', function (ev) {
+          ev.preventDefault();
+          var target = ev.currentTarget;
+          if (!(target instanceof HTMLElement)) return;
+          applyWorkTopic(target.getAttribute('data-work-topic') || '');
+        });
+      }
+
+      var sourceForm = document.querySelector('[data-source-form]');
+      var sourceInput = document.querySelector('[data-source-input]');
+      var sourceClear = document.querySelector('[data-source-clear]');
+      var sourceToggleAll = document.querySelector('[data-source-toggle-all]');
+      var sourceSummaryEl = document.querySelector('[data-sources-summary]');
+      var sourceEmptyEl = document.querySelector('[data-sources-empty]');
+      var sourceGroups = Array.prototype.slice.call(
+        document.querySelectorAll('[data-source-group]')
+      );
+      var sourceJumps = Array.prototype.slice.call(
+        document.querySelectorAll('[data-target-group]')
+      );
+
+      function syncToggleAllLabel() {
+        if (!(sourceToggleAll instanceof HTMLButtonElement)) return;
+        var visibleGroups = sourceGroups.filter(function (g) {
+          return !g.hidden;
+        });
+        var allOpen =
+          visibleGroups.length > 0 &&
+          visibleGroups.every(function (g) {
+            return g.open;
+          });
+        sourceToggleAll.setAttribute('data-expanded', allOpen ? 'true' : 'false');
+        sourceToggleAll.textContent = allOpen ? '收起全部方向' : '展开全部方向';
+      }
+
+      function applySourceQuery(rawQuery, keepCollapseWhenEmpty) {
+        var trimmed = (rawQuery || '').trim();
+        var q = trimmed.toLowerCase();
+        var matchedGroups = 0;
+        var matchedItems = 0;
+
+        for (var i = 0; i < sourceGroups.length; i++) {
+          var group = sourceGroups[i];
+          var items = Array.prototype.slice.call(group.querySelectorAll('[data-source-item]'));
+          var groupTotal = items.length;
+          var groupMatched = 0;
+
+          for (var j = 0; j < items.length; j++) {
+            var item = items[j];
+            var text = item.getAttribute('data-search-text') || '';
+            var match = !q || text.indexOf(q) !== -1;
+            item.hidden = !match;
+            if (match) groupMatched++;
+          }
+
+          group.hidden = Boolean(q && groupMatched === 0);
+          if (q && groupMatched > 0) {
+            group.open = true;
+          } else if (!q && keepCollapseWhenEmpty) {
+            group.open = totalGroups <= 3;
+          }
+
+          var countSpan = group.querySelector('[data-group-count]');
+          if (countSpan) {
+            countSpan.textContent =
+              q && groupMatched !== groupTotal
+                ? groupMatched + ' / ' + groupTotal + ' 条'
+                : groupTotal + ' 条';
+          }
+
+          if (groupMatched > 0) matchedGroups++;
+          matchedItems += groupMatched;
+        }
+
+        if (sourceClear instanceof HTMLElement) {
+          sourceClear.hidden = !trimmed;
+        }
+        if (sourceSummaryEl) {
+          sourceSummaryEl.textContent = trimmed
+            ? '筛选「' +
+              trimmed +
+              '」· 命中 ' +
+              matchedGroups +
+              ' 个方向 · ' +
+              matchedItems +
+              ' 条导读'
+            : '共 ' +
+              totalGroups +
+              ' 个方向 · ' +
+              totalSources +
+              ' 条中文导读（' +
+              offlineSources +
+              ' 条可离线）';
+        }
+        if (sourceEmptyEl) {
+          sourceEmptyEl.hidden = matchedItems > 0;
+        }
+
+        syncUrlParam('q', trimmed);
+        syncToggleAllLabel();
+      }
+
+      if (sourceToggleAll instanceof HTMLButtonElement) {
+        sourceToggleAll.hidden = false;
+        syncToggleAllLabel();
+        sourceToggleAll.addEventListener('click', function () {
+          var expand = sourceToggleAll.getAttribute('data-expanded') !== 'true';
+          for (var i = 0; i < sourceGroups.length; i++) {
+            if (!sourceGroups[i].hidden) {
+              sourceGroups[i].open = expand;
+            }
+          }
+          syncToggleAllLabel();
+        });
+      }
+
+      for (var d = 0; d < sourceGroups.length; d++) {
+        sourceGroups[d].addEventListener('toggle', syncToggleAllLabel);
+      }
+
+      if (sourceInput instanceof HTMLInputElement) {
+        sourceInput.addEventListener('input', function () {
+          applySourceQuery(sourceInput.value, !sourceInput.value.trim());
+        });
+      }
+
+      if (sourceForm instanceof HTMLFormElement && sourceInput instanceof HTMLInputElement) {
+        sourceForm.addEventListener('submit', function (ev) {
+          ev.preventDefault();
+          applySourceQuery(sourceInput.value, !sourceInput.value.trim());
+        });
+      }
+
+      if (sourceClear instanceof HTMLButtonElement && sourceInput instanceof HTMLInputElement) {
+        sourceClear.addEventListener('click', function () {
+          sourceInput.value = '';
+          applySourceQuery('', true);
+          sourceInput.focus();
+        });
+      }
+
+      function openTargetGroup(groupId) {
+        if (!groupId) return;
+        var targetGroup = document.getElementById(groupId);
+        if (!(targetGroup instanceof HTMLDetailsElement)) return;
+        if (targetGroup.hidden && sourceInput instanceof HTMLInputElement && sourceInput.value) {
+          sourceInput.value = '';
+          applySourceQuery('', true);
+        }
+        targetGroup.open = true;
+        syncToggleAllLabel();
+      }
+
+      for (var k = 0; k < sourceJumps.length; k++) {
+        sourceJumps[k].addEventListener('click', function (ev) {
+          var el = ev.currentTarget;
+          if (!(el instanceof HTMLElement)) return;
+          openTargetGroup(el.getAttribute('data-target-group'));
+        });
+      }
+
+      if (window.location.hash && window.location.hash.indexOf('#source-topic-') === 0) {
+        openTargetGroup(window.location.hash.slice(1));
+      }
+    })();
+  </script>
+</BaseLayout>

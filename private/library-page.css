@@ -1,0 +1,460 @@
+/* ==========================================================================
+   Personal Library Page (/library/)
+   Built on top of BaseLayout compactArticle + PersonalTopBar palette tokens.
+   ========================================================================== */
+
+html[data-surface='personal-article'] #works-library,
+html[data-surface='personal-article'] #sources-directory,
+html[data-surface='personal-article'] .lib-source-group {
+  scroll-margin-top: var(--pa-scroll-offset);
+}
+
+html[data-surface='personal-article'] .lib-header {
+  padding-bottom: 20px;
+  border-bottom: 1px solid var(--rule);
+}
+
+html[data-surface='personal-article'] .lib-title {
+  margin: 0 0 8px;
+  font-family: var(--font-sans);
+  font-size: clamp(1.75rem, 2.5vw, 2.375rem);
+  line-height: 1.25;
+  font-weight: 740;
+  letter-spacing: -0.025em;
+  color: var(--ink);
+}
+
+html[data-surface='personal-article'] .lib-subtitle {
+  margin: 0;
+  font-family: var(--font-deck);
+  font-size: 1.0625rem;
+  line-height: 1.7;
+  color: var(--ink-secondary);
+}
+
+html[data-surface='personal-article'] .lib-section {
+  padding-top: 24px;
+}
+
+html[data-surface='personal-article'] .lib-section + .lib-section {
+  margin-top: 34px;
+  padding-top: 28px;
+  border-top: 1px solid var(--rule-strong);
+}
+
+html[data-surface='personal-article'] .lib-section .section-heading-row {
+  margin: 0 0 14px;
+  padding-bottom: 10px;
+}
+
+html[data-surface='personal-article'] .lib-section-head-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+
+html[data-surface='personal-article'] .lib-shelf-jump {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--accent);
+  text-decoration: none;
+}
+
+html[data-surface='personal-article'] .lib-shelf-jump:hover {
+  text-decoration: underline;
+}
+
+html[data-surface='personal-article'] .lib-notice {
+  margin: 12px 0 0;
+  padding: 14px 16px;
+  border: 1px solid var(--rule);
+  border-left: 3px solid var(--accent);
+  border-radius: 8px;
+  background-color: var(--paper-subtle);
+  font-size: 0.9375rem;
+  line-height: 1.65;
+  color: var(--ink-secondary);
+}
+
+html[data-surface='personal-article'] .lib-notice[hidden] {
+  display: none;
+}
+
+/* Topic filter chips for ready works */
+html[data-surface='personal-article'] .lib-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 18px;
+}
+
+html[data-surface='personal-article'] .lib-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 5px 12px;
+  border: 1px solid var(--rule);
+  border-radius: 999px;
+  background-color: var(--paper-subtle);
+  color: var(--ink);
+  font-size: 0.875rem;
+  font-weight: 550;
+  text-decoration: none;
+}
+
+html[data-surface='personal-article'] .lib-chip:hover {
+  border-color: var(--accent);
+  background-color: var(--accent-tint);
+  color: var(--accent);
+}
+
+html[data-surface='personal-article'] .lib-chip[aria-current='true'] {
+  background-color: var(--accent);
+  border-color: var(--accent);
+  color: var(--paper);
+  font-weight: 640;
+}
+
+/* Ready works grid */
+html[data-surface='personal-article'] .lib-works-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+html[data-surface='personal-article'] .lib-work-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+  padding: 18px 20px;
+  border: 1px solid var(--rule);
+  border-left: 3px solid var(--accent);
+  border-radius: 10px;
+  background-color: var(--paper-subtle);
+}
+
+html[data-surface='personal-article'] .lib-work-card[hidden] {
+  display: none;
+}
+
+html[data-surface='personal-article'] .lib-work-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+html[data-surface='personal-article'] .lib-work-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  color: var(--ink-secondary);
+}
+
+html[data-surface='personal-article'] .lib-work-topic {
+  font-weight: 640;
+  color: var(--accent);
+}
+
+html[data-surface='personal-article'] .lib-work-title {
+  margin: 0;
+  font-family: var(--font-sans);
+  font-size: 1.15rem;
+  font-weight: 700;
+  line-height: 1.4;
+  text-wrap: pretty;
+}
+
+html[data-surface='personal-article'] .lib-work-title a {
+  color: var(--ink);
+  text-decoration: none;
+}
+
+html[data-surface='personal-article'] .lib-work-title a:hover {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 0.16em;
+}
+
+html[data-surface='personal-article'] .lib-work-deck {
+  margin: 0;
+  font-family: var(--font-deck);
+  font-size: 0.9875rem;
+  line-height: 1.66;
+  color: var(--ink-secondary);
+}
+
+/* Editorial sources controls & quick jump pills */
+html[data-surface='personal-article'] .lib-source-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 12px;
+  margin-bottom: 14px;
+}
+
+html[data-surface='personal-article'] .lib-source-search {
+  display: flex;
+  flex: 1 1 300px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+html[data-surface='personal-article'] .lib-search-input {
+  flex: 1 1 210px;
+  min-width: 0;
+  min-height: 38px;
+  padding: 6px 12px;
+  border: 1px solid var(--rule-strong);
+  border-radius: 7px;
+  background-color: var(--paper-elevated);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 0.9rem;
+}
+
+html[data-surface='personal-article'] .lib-search-input::placeholder {
+  color: var(--ink-secondary);
+}
+
+html[data-surface='personal-article'] .lib-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 38px;
+  padding: 6px 13px;
+  border: 1px solid var(--rule-strong);
+  border-radius: 7px;
+  background-color: var(--paper-elevated);
+  color: var(--accent);
+  font-family: var(--font-sans);
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+html[data-surface='personal-article'] .lib-btn:hover {
+  background-color: var(--accent-tint);
+  border-color: var(--accent);
+}
+
+html[data-surface='personal-article'] .lib-btn--ghost {
+  border-color: var(--rule);
+  color: var(--ink-secondary);
+}
+
+html[data-surface='personal-article'] .lib-btn[hidden] {
+  display: none;
+}
+
+html[data-surface='personal-article'] .lib-source-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-bottom: 18px;
+}
+
+html[data-surface='personal-article'] .lib-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 32px;
+  padding: 4px 10px;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  background-color: var(--paper);
+  color: var(--ink);
+  font-size: 0.8125rem;
+  font-weight: 550;
+  text-decoration: none;
+}
+
+html[data-surface='personal-article'] .lib-pill:hover {
+  border-color: var(--accent);
+  background-color: var(--accent-tint);
+  color: var(--accent);
+}
+
+html[data-surface='personal-article'] .lib-pill-count {
+  color: var(--ink-secondary);
+  font-size: 0.75rem;
+}
+
+/* Collapsible source groups */
+html[data-surface='personal-article'] .lib-source-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+html[data-surface='personal-article'] .lib-source-group {
+  border: 1px solid var(--rule);
+  border-radius: 9px;
+  background-color: var(--paper-subtle);
+  overflow: hidden;
+}
+
+html[data-surface='personal-article'] .lib-source-group[hidden] {
+  display: none;
+}
+
+html[data-surface='personal-article'] .lib-source-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 46px;
+  padding: 10px 16px;
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+}
+
+html[data-surface='personal-article'] .lib-source-summary::-webkit-details-marker {
+  display: none;
+}
+
+html[data-surface='personal-article'] .lib-source-summary:hover {
+  background-color: var(--accent-tint);
+}
+
+html[data-surface='personal-article'] .lib-source-summary-title {
+  font-size: 1rem;
+  font-weight: 680;
+  color: var(--ink);
+}
+
+html[data-surface='personal-article'] .lib-source-summary-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.8125rem;
+  color: var(--ink-secondary);
+  flex-shrink: 0;
+}
+
+html[data-surface='personal-article'] .lib-source-group[open] .pa-toc-chevron {
+  transform: rotate(180deg);
+}
+
+html[data-surface='personal-article'] .lib-source-list {
+  margin: 0;
+  padding: 0 16px 12px;
+  list-style: none;
+  border-top: 1px solid var(--rule);
+  background-color: var(--paper);
+}
+
+html[data-surface='personal-article'] .lib-source-item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+html[data-surface='personal-article'] .lib-source-item:last-child {
+  border-bottom: 0;
+  padding-bottom: 4px;
+}
+
+html[data-surface='personal-article'] .lib-source-item[hidden] {
+  display: none;
+}
+
+html[data-surface='personal-article'] .lib-source-guide {
+  color: var(--ink);
+  font-size: 0.96875rem;
+  font-weight: 580;
+  line-height: 1.55;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+html[data-surface='personal-article'] .lib-source-guide:hover {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+
+html[data-surface='personal-article'] .lib-source-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  font-size: 0.8125rem;
+  color: var(--ink-secondary);
+}
+
+html[data-surface='personal-article'] .lib-source-publisher {
+  overflow-wrap: anywhere;
+}
+
+html[data-surface='personal-article'] .lib-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 8px;
+  border: 1px solid var(--rule);
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+html[data-surface='personal-article'] .lib-badge--offline {
+  background-color: var(--accent-tint);
+  border-color: color-mix(in srgb, var(--accent) 35%, var(--rule));
+  color: var(--accent);
+}
+
+html[data-surface='personal-article'] .lib-badge--external {
+  background-color: var(--paper-subtle);
+  color: var(--ink-secondary);
+}
+
+/* Sidebar topic quick list */
+html[data-surface='personal-article'] .lib-side-topics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+html[data-surface='personal-article'] .lib-side-topic {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 9px;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  background-color: var(--paper);
+  color: var(--ink);
+  font-size: 0.8rem;
+  text-decoration: none;
+}
+
+html[data-surface='personal-article'] .lib-side-topic:hover {
+  border-color: var(--accent);
+  background-color: var(--accent-tint);
+  color: var(--accent);
+}
+
+@media (max-width: 720px) {
+  html[data-surface='personal-article'] .lib-works-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+html[data-surface='personal-article'] .pa-layout--library .pa-issue-nav-link {
+  transition: none;
+}

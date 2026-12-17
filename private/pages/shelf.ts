@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { z } from 'zod';
 import { home, outside } from '../../src/storage/database';
-import { hash, type Article } from '../../scripts/sources/service';
+import { readShelfIndex } from '../library-index';
 import { reader } from '../../scripts/sources/reader';
 import { feedback, features, changeFeedback, Conflict } from '../../scripts/sources/preferences';
 import { rankedArticles } from '../../scripts/sources/ranking';
@@ -18,28 +18,10 @@ const update = z
   .strict();
 
 function shelf() {
-  const dir = outside(join(home(), 'editorial/sources'));
-  const read = (name: string) => JSON.parse(readFileSync(outside(join(dir, name + '.json')), 'utf8'));
-  const index = read('index');
-  const articles: Article[] = index.articles.map((meta: Article) => {
-    const stored = read(hash(meta.url));
-    const a: Article = stored.article;
-    if (
-      a.url !== meta.url ||
-      a.digest !== meta.digest ||
-      a.title !== meta.title ||
-      !Object.hasOwn(topics, meta.topic)
-    )
-      throw new Error('请刷新书架');
-    return { ...a, topic: meta.topic, guide: meta.guide, stale: !!stored.failure || meta.stale };
-  });
-  const report = existsSync(join(dir, 'ranking.json')) ? read('ranking') : undefined;
-  return {
-    dir,
-    articles,
-    report,
-    latest: index.recent?.flatMap((batch: { urls: string[] }) => batch.urls) ?? [],
-  };
+  const { dir, articles, latest } = readShelfIndex(home());
+  const file = outside(join(dir, 'ranking.json'));
+  const report = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : undefined;
+  return { dir, articles, report, latest };
 }
 
 export const GET: APIRoute = () => {

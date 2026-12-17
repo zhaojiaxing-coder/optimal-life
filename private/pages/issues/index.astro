@@ -1,14 +1,17 @@
 ---
 import '../../library.css';
+import { readEdition } from '../../edition';
 import { read } from '../../library';
-import { issue } from '../../../src/storage/read';
 import BaseLayout from '../../../src/layouts/BaseLayout.astro';
 import type { IssueData } from '../../../src/lib/schemas';
 const page=Math.max(1,Number.parseInt(Astro.url.searchParams.get('page')||'1')||1);
 const {latest,items}=read(db=>({
-  latest:issue(db),
+  latest:readEdition(db)?.resolved,
   items:db.prepare('SELECT data FROM issues ORDER BY number DESC LIMIT 31 OFFSET ?')
-    .all((page-1)*30).map(row=>JSON.parse(String(row.data)) as IssueData)
+    .all((page-1)*30).map(row=>{
+      const base=JSON.parse(String(row.data)) as IssueData;
+      return readEdition(db,base.issueNumber)?.resolved.issue ?? base;
+    })
 }));
 if(!latest) return Astro.redirect('/');
 ---

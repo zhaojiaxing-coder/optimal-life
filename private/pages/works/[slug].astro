@@ -1,8 +1,10 @@
 ---
 import '../../library.css';
+import { parseIssueNumber, readEdition } from '../../edition';
 import { read,study } from '../../library';
-import { isReadableRevision, resolveIssueForWork } from '../../revision';
-import { issue,work } from '../../../src/storage/read';
+import { isReadableRevision, resolveIssueContextForWork } from '../../revision';
+import { work } from '../../../src/storage/read';
+import type { ResolvedIssue, ResolvedIssueSlot } from '../../../src/lib/content';
 import ReadingView from '../../../src/components/ReadingView.astro';
 import ShareTools from '../../ShareTools.astro';
 import { describe } from '../../../src/storage/sharing';
@@ -15,27 +17,55 @@ import { list } from '../../../scripts/editorial/review';
 
 const slug=Astro.params.slug!;
 const number=Astro.url.searchParams.get('issue');
+const originalParam=Astro.url.searchParams.get('original')==='1';
 const version=Astro.url.searchParams.get('v');
 const page=read(db=>{
-  let resolvedIssue=number===null ? undefined : issue(db, Number(number));
   const current=work(db,slug);
   if(!current) return;
-  const pinned=resolvedIssue?.orderedSlots.find(s=>s.work.data.slug===slug);
-  if(number!==null&&!pinned) return;
+  let resolvedIssue: ResolvedIssue | undefined;
+  let isOriginalIssue=false;
+  let pinned: ResolvedIssueSlot | undefined;
+  if(number!==null){
+    const issueNumber=parseIssueNumber(number);
+    if(issueNumber===undefined) return;
+    const edition=readEdition(db,issueNumber);
+    if(!edition) return;
+    if(originalParam){
+      resolvedIssue=edition.original;
+      pinned=resolvedIssue.orderedSlots.find(s=>s.work.data.slug===slug);
+      isOriginalIssue=edition.isOverridden;
+    } else {
+      const activePinned=edition.resolved.orderedSlots.find(s=>s.work.data.slug===slug);
+      if(activePinned){
+        resolvedIssue=edition.resolved;
+        pinned=activePinned;
+      } else if(edition.isOverridden){
+        const origPinned=edition.original.orderedSlots.find(s=>s.work.data.slug===slug);
+        if(origPinned){
+          resolvedIssue=edition.original;
+          pinned=origPinned;
+          isOriginalIssue=true;
+        }
+      }
+    }
+    if(!pinned) return;
+  }
   const entry=number!==null?work(db,slug,pinned!.pinnedVersion):version===null?current:work(db,slug,version);
   if(!entry) return;
   if(number===null){
-    resolvedIssue=resolveIssueForWork(db,slug,entry,version);
+    const ctx=resolveIssueContextForWork(db,slug,entry,version);
+    resolvedIssue=ctx?.resolved;
+    isOriginalIssue=ctx?.isOriginalIssue ?? false;
   }
   const latestRow=resolvedIssue ? db.prepare('SELECT max(number) AS n FROM issues').get() : undefined;
   const latestNumber=latestRow?.n ? Number(latestRow.n) : undefined;
   const allWorks=entry.data.relatedWorks.flatMap(rel=>work(db,rel.slug)??[]);
   let sharing;
   try{sharing=describe(db,slug,entry.data.version);}catch{ /* Older snapshots remain readable. */ }
-  return {entry,current,resolvedIssue,latestNumber,allWorks,sharing};
+  return {entry,current,resolvedIssue,isOriginalIssue,latestNumber,allWorks,sharing};
 });
 if(!page) return Astro.rewrite('/404');
-const {entry,current,resolvedIssue,latestNumber,allWorks}=page;
+const {entry,current,resolvedIssue,isOriginalIssue,latestNumber,allWorks}=page;
 let preference='';
 try {
   const root=home();
@@ -51,12 +81,16 @@ const isPinnedInIssue=Boolean(
   resolvedIssue?.orderedSlots.some(s=>s.work.data.slug===slug && s.pinnedVersion===entry.data.version),
 );
 const showRevisionBanner=isReadableRevision(current,entry.data.version);
-const issueQuery=resolvedIssue?'?issue='+resolvedIssue.issue.issueNumber:'';
+const issueQuery=resolvedIssue
+  ? '?issue='+resolvedIssue.issue.issueNumber+(isOriginalIssue ? '&original=1' : '')
+  : '';
 const returnTo=!resolvedIssue
-  ? '/'
-  : !isPinnedInIssue && resolvedIssue.issue.issueNumber===latestNumber
-    ? '/'
-    : `/issues/${resolvedIssue.issue.issueNumber}/`;
+  ? '/library/'
+  : isOriginalIssue
+    ? `/issues/${resolvedIssue.issue.issueNumber}/?original=1`
+    : !isPinnedInIssue && resolvedIssue.issue.issueNumber===latestNumber
+      ? '/'
+      : `/issues/${resolvedIssue.issue.issueNumber}/`;
 let saved:boolean|undefined;
 try { saved=study(db=>!!db.prepare('SELECT 1 FROM favorites WHERE slug=?').get(slug)); } catch { saved=undefined; }
 ---

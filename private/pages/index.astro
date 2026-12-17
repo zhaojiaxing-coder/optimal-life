@@ -1,24 +1,28 @@
 ---
 import '../library.css';
+import { readEdition } from '../edition';
 import { read, study } from '../library';
 import { resolveRevisedLead } from '../revision';
-import { issue,work } from '../../src/storage/read';
+import { work } from '../../src/storage/read';
 import IssueView from '../../src/components/IssueView.astro';
 import Notice from '../Notice.astro';
 
 let failed=false;
 let resolved;
 let revisedLead;
+let editionMode: 'override' | 'original' | undefined;
 let resume;
 let ready;
 try {
   const result=read(db=>{
-    const resolved=issue(db);
-    if(!resolved) {
+    const edition=readEdition(db);
+    if(!edition) {
       const ready=db.prepare("SELECT slug,json_extract(data,'$.title') AS title FROM current JOIN versions USING(id,slug) ORDER BY id DESC LIMIT 5").all();
       return {ready};
     }
-    const revisedLead=resolveRevisedLead(db,resolved);
+    const {resolved,isOverridden}=edition;
+    const revisedLead=isOverridden ? undefined : resolveRevisedLead(db,resolved);
+    const editionMode: 'override' | undefined = isOverridden ? 'override' : undefined;
     try{
       const pos=study(store=>store.prepare('SELECT * FROM progress ORDER BY updated DESC,rowid DESC LIMIT 1').get());
       if(pos){
@@ -26,17 +30,17 @@ try {
         if(entry){
           const part=entry.html.indexOf('id="'+pos.anchor+'"');
           const section=entry.headings.filter(h=>entry.html.indexOf('id="'+h.slug+'"')<=part).at(-1);
-          return {resolved,revisedLead,resume:{title:entry.data.title,section:section?.text,
+          return {resolved,revisedLead,editionMode,resume:{title:entry.data.title,section:section?.text,
             href:`/works/${entry.data.slug}/?v=${encodeURIComponent(entry.data.version)}#${encodeURIComponent(String(pos.anchor))}`}};
         }
       }
     }catch { /* The issue is still readable when the study is unavailable. */ }
-    return {resolved,revisedLead};
+    return {resolved,revisedLead,editionMode};
   });
-  ({resolved,revisedLead,resume,ready}=result);
+  ({resolved,revisedLead,editionMode,resume,ready}=result);
 } catch {failed=true; Astro.response.status=503;}
 ---
-{resolved ? <IssueView {resolved} {revisedLead} personal>
+{resolved ? <IssueView {resolved} {revisedLead} {editionMode} personal>
   {resume&&<div class="resume-line">
     <span class="kicker">继续阅读</span>
     <a href={resume.href}>{resume.title}{resume.section && ' · '+resume.section}</a>

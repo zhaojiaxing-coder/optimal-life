@@ -1508,6 +1508,26 @@ html[data-surface='personal-article'] .pa-issue-summary-meta {
   color: var(--ink-secondary);
 }
 
+html[data-surface='personal-article'] .pa-issue-meta-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  margin-top: 10px;
+}
+
+html[data-surface='personal-article'] .pa-issue-meta-links .pa-all-issues {
+  margin-top: 0;
+}
+
+html[data-surface='personal-article'] .pa-edition-banner {
+  align-items: center;
+}
+
+html[data-surface='personal-article'] .pa-edition-banner .pa-version-banner-title {
+  margin: 0;
+}
+
 html[data-surface='personal-article'] .pa-issue-resume:not(:has(.resume-line)) {
   display: none;
 }
@@ -1832,6 +1852,11 @@ html[data-surface='personal-article'] .photo-banner {
   border: 1px solid var(--rule);
   border-radius: 10px;
   background-color: var(--paper-subtle);
+}
+
+html[data-surface='personal-article'] .photo-banner.photo-banner--text-only {
+  display: block;
+  border-left: 3px solid var(--accent);
 }
 
 html[data-surface='personal-article'] .photo-banner-media {

@@ -1,11 +1,12 @@
 ---
 import '../library.css';
+import { readEdition } from '../edition';
 import {read,study} from '../library';
-import {issue,work} from '../../src/storage/read';
+import {work} from '../../src/storage/read';
 import BaseLayout from '../../src/layouts/BaseLayout.astro';
 
 const {latest,favorites,progress,failed}=read(db=>{
-  const latest=issue(db);
+  const latest=readEdition(db)?.resolved;
   try {
     const items=study(store=>{
       const favorites=store.prepare('SELECT slug FROM favorites ORDER BY saved DESC,rowid DESC').all()

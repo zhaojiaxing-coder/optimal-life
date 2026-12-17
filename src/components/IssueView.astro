@@ -15,9 +15,13 @@ interface Props {
   personal?: boolean;
   archive?: boolean;
   revisedLead?: WorkEntry;
+  editionMode?: 'override' | 'original';
 }
-const { resolved, personal = false, archive = false, revisedLead } = Astro.props;
-const href = (slug:string) => `/works/${slug}/` + (personal ? '?issue='+resolved.issue.issueNumber : '');
+const { resolved, personal = false, archive = false, revisedLead, editionMode } = Astro.props;
+const issueQuery = personal
+  ? '?issue=' + resolved.issue.issueNumber + (editionMode === 'original' ? '&original=1' : '')
+  : '';
+const href = (slug: string) => `/works/${slug}/${issueQuery}`;
 const { issue, lead, secondarySlots } = resolved;
 const leadData = lead.work.data;
 const activeRevision = personal && !archive ? revisedLead : undefined;
@@ -62,6 +66,19 @@ const photoSlot = secondarySlots.find((s) => s.slotKey === 'artWork');
             <time datetime={issue.issuedAt}>{formatChineseDate(issue.issuedAt)}</time>
             {archive && <a class="pa-crumb-archive" href="/issues/">← 全部往期</a>}
           </div>
+
+          {editionMode === 'original' && (
+            <aside class="pa-version-banner pa-edition-banner" aria-label="期次版本提示">
+              <div class="pa-version-banner-body">
+                <p class="pa-version-banner-title">
+                  正在回看 {issue.issueCode} 发刊原版，本期已有新版编排
+                </p>
+              </div>
+              <a class="pa-version-banner-cta" href={`/issues/${issue.issueNumber}/`}>
+                返回新版 <span aria-hidden="true">→</span>
+              </a>
+            </aside>
+          )}
 
           <article
             id="lead-article"
@@ -197,54 +214,96 @@ const photoSlot = secondarySlots.find((s) => s.slotKey === 'artWork');
                   {guideSlot && (
                     <article
                       id={`card-${guideSlot.work.data.slug}`}
-                      class="editorial-card"
+                      class:list={[
+                        'editorial-card',
+                        !guideSlot.work.data.cover && 'editorial-card--text-only',
+                      ]}
                       data-issue-card={guideSlot.work.data.slug}
                     >
-                      {guideSlot.work.data.cover && (
-                        <a
-                          class="card-thumb-link"
-                          href={href(guideSlot.work.data.slug)}
-                          aria-label={`阅读：${guideSlot.work.data.title}`}
-                        >
-                          <img
-                            src={guideSlot.work.data.cover.src}
-                            width={guideSlot.work.data.cover.width}
-                            height={guideSlot.work.data.cover.height}
-                            alt={guideSlot.work.data.cover.alt}
-                            style={`object-position: ${guideSlot.work.data.cover.focalPoint};`}
-                            loading="eager"
-                            decoding="async"
-                          />
-                        </a>
+                      {guideSlot.work.data.cover ? (
+                        <>
+                          <a
+                            class="card-thumb-link"
+                            href={href(guideSlot.work.data.slug)}
+                            aria-label={`阅读：${guideSlot.work.data.title}`}
+                          >
+                            <img
+                              src={guideSlot.work.data.cover.src}
+                              width={guideSlot.work.data.cover.width}
+                              height={guideSlot.work.data.cover.height}
+                              alt={guideSlot.work.data.cover.alt}
+                              style={`object-position: ${guideSlot.work.data.cover.focalPoint};`}
+                              loading="eager"
+                              decoding="async"
+                            />
+                          </a>
+
+                          <div class="kicker">
+                            <span>{guideSlot.sectionLabel}</span>
+                            <span aria-hidden="true">·</span>
+                            <span>{guideSlot.work.data.topic}</span>
+                          </div>
+
+                          <h3 class="card-title">
+                            <a href={href(guideSlot.work.data.slug)}>
+                              {guideSlot.work.data.title}
+                            </a>
+                          </h3>
+
+                          {guideSlot.work.data.subtitle && (
+                            <p class="meta-line">{guideSlot.work.data.subtitle}</p>
+                          )}
+
+                          <p class="card-deck">{guideSlot.work.data.deck}</p>
+
+                          <div class="meta-line">
+                            <span>{formatCreditsLine(guideSlot.work.data)}</span>
+                            <span aria-hidden="true">·</span>
+                            <span>约 {guideSlot.work.data.readingMinutes} 分钟</span>
+                          </div>
+
+                          <a class="card-footer-link" href={href(guideSlot.work.data.slug)}>
+                            阅读全文 <span aria-hidden="true">→</span>
+                          </a>
+                        </>
+                      ) : (
+                        <>
+                          <div>
+                            <div class="kicker">
+                              <span>{guideSlot.sectionLabel}</span>
+                              <span aria-hidden="true">·</span>
+                              <span>{guideSlot.work.data.topic}</span>
+                            </div>
+
+                            <h3 class="card-title" style="margin-block-start: 0.55rem;">
+                              <a href={href(guideSlot.work.data.slug)}>
+                                {guideSlot.work.data.title}
+                              </a>
+                            </h3>
+
+                            {guideSlot.work.data.subtitle && (
+                              <p class="meta-line" style="margin-block: 0.35rem 0.65rem;">
+                                {guideSlot.work.data.subtitle}
+                              </p>
+                            )}
+
+                            <p class="card-deck" style="margin-block-start: 0.55rem;">
+                              {guideSlot.work.data.deck}
+                            </p>
+                          </div>
+
+                          <div>
+                            <div class="meta-line" style="margin-block-end: 0.35rem;">
+                              <span>{formatCreditsLine(guideSlot.work.data)}</span>
+                              <span aria-hidden="true">·</span>
+                              <span>约 {guideSlot.work.data.readingMinutes} 分钟</span>
+                            </div>
+                            <a class="card-footer-link" href={href(guideSlot.work.data.slug)}>
+                              阅读全文 <span aria-hidden="true">→</span>
+                            </a>
+                          </div>
+                        </>
                       )}
-
-                      <div class="kicker">
-                        <span>{guideSlot.sectionLabel}</span>
-                        <span aria-hidden="true">·</span>
-                        <span>{guideSlot.work.data.topic}</span>
-                      </div>
-
-                      <h3 class="card-title">
-                        <a href={href(guideSlot.work.data.slug)}>
-                          {guideSlot.work.data.title}
-                        </a>
-                      </h3>
-
-                      {guideSlot.work.data.subtitle && (
-                        <p class="meta-line">{guideSlot.work.data.subtitle}</p>
-                      )}
-
-                      <p class="card-deck">{guideSlot.work.data.deck}</p>
-
-                      <div class="meta-line">
-                        <span>{formatCreditsLine(guideSlot.work.data)}</span>
-                        <span aria-hidden="true">·</span>
-                        <span>约 {guideSlot.work.data.readingMinutes} 分钟</span>
-                      </div>
-
-                      <a class="card-footer-link" href={href(guideSlot.work.data.slug)}>
-                        阅读全文 <span aria-hidden="true">→</span>
-                      </a>
                     </article>
                   )}
                 </div>
@@ -253,7 +312,10 @@ const photoSlot = secondarySlots.find((s) => s.slotKey === 'artWork');
               {photoSlot && (
                 <article
                   id={`card-${photoSlot.work.data.slug}`}
-                  class="photo-banner"
+                  class:list={[
+                    'photo-banner',
+                    !photoSlot.work.data.cover && 'photo-banner--text-only',
+                  ]}
                   data-issue-card={photoSlot.work.data.slug}
                 >
                   {photoSlot.work.data.cover && (
@@ -275,12 +337,18 @@ const photoSlot = secondarySlots.find((s) => s.slotKey === 'artWork');
                   )}
 
                   <div class="photo-banner-copy">
-                    <div class="card-badge-row">
-                      <span class="kicker">{photoSlot.sectionLabel}</span>
-                      {photoSlot.work.data.photos.length > 0 && (
+                    {photoSlot.work.data.photos.length > 0 ? (
+                      <div class="card-badge-row">
+                        <span class="kicker">{photoSlot.sectionLabel}</span>
                         <span class="badge">{photoSlot.work.data.photos.length} 幅图版</span>
-                      )}
-                    </div>
+                      </div>
+                    ) : (
+                      <div class="kicker">
+                        <span>{photoSlot.sectionLabel}</span>
+                        <span aria-hidden="true">·</span>
+                        <span>{photoSlot.work.data.topic}</span>
+                      </div>
+                    )}
 
                     <h3 class="card-title">
                       <a href={href(photoSlot.work.data.slug)}>
@@ -288,12 +356,20 @@ const photoSlot = secondarySlots.find((s) => s.slotKey === 'artWork');
                       </a>
                     </h3>
 
+                    {photoSlot.work.data.subtitle && (
+                      <p class="meta-line">{photoSlot.work.data.subtitle}</p>
+                    )}
+
                     <p class="card-deck">{photoSlot.work.data.deck}</p>
 
                     <div class="meta-line">
                       <span>{formatCreditsLine(photoSlot.work.data)}</span>
                       <span aria-hidden="true">·</span>
-                      <span>{photoSlot.work.data.topic}</span>
+                      <span>
+                        {photoSlot.work.data.photos.length > 0
+                          ? photoSlot.work.data.topic
+                          : `约 ${photoSlot.work.data.readingMinutes} 分钟`}
+                      </span>
                     </div>
 
                     <a class="card-footer-link" href={href(photoSlot.work.data.slug)}>
@@ -317,7 +393,20 @@ const photoSlot = secondarySlots.find((s) => s.slotKey === 'artWork');
             {displayThemeTitle && <p class="pa-issue-theme">{displayThemeTitle}</p>}
             {showEditorialNote && <p class="pa-issue-note">{rawEditorialNote}</p>}
             <p class="pa-issue-summary-meta">本期共 {resolved.orderedSlots.length} 篇</p>
-            <a class="pa-all-issues" href="/issues/">查看全部往期 ↗</a>
+            <div class="pa-issue-meta-links">
+              <a class="pa-all-issues" href="/library/">浏览文章库 →</a>
+              <a class="pa-all-issues" href="/issues/">查看全部往期 ↗</a>
+              {editionMode === 'override' && (
+                <a class="pa-all-issues" href={`/issues/${issue.issueNumber}/?original=1`}>
+                  回看发刊原版
+                </a>
+              )}
+              {editionMode === 'original' && (
+                <a class="pa-all-issues" href={`/issues/${issue.issueNumber}/`}>
+                  返回新版编排
+                </a>
+              )}
+            </div>
           </div>
 
           <div class="pa-sidepart pa-issue-toc">

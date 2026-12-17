@@ -1,17 +1,33 @@
 ---
 import '../library.css';
+import { listOverriddenEditions, readEdition } from '../edition';
 import { read } from '../library';
-import { issue,search } from '../../src/storage/read';
+import { search } from '../../src/storage/read';
 import BaseLayout from '../../src/layouts/BaseLayout.astro';
 import type {IssueData} from '../../src/lib/schemas';
 
 const q=(Astro.url.searchParams.get('q')??'').trim().slice(0,120);
 const {latest,results,issues,failed}=read(db=>{
-  const latest=issue(db);
+  const latest=readEdition(db)?.resolved;
   try {
     const results=search(db,q);
-    const issues=q ? db.prepare("SELECT data FROM issues WHERE instr(json_extract(data,'$.issueCode')||' '||day||' '||json_extract(data,'$.themeTitle'),?)>0 ORDER BY number DESC LIMIT 20").all(q)
-      .map(row=>JSON.parse(String(row.data)) as IssueData):[];
+    let issues: IssueData[]=[];
+    if(q){
+      const byNumber=new Map<number,IssueData>();
+      for(const row of db.prepare("SELECT data FROM issues WHERE instr(json_extract(data,'$.issueCode')||' '||day||' '||json_extract(data,'$.themeTitle'),?)>0 ORDER BY number DESC LIMIT 20").all(q)){
+        const base=JSON.parse(String(row.data)) as IssueData;
+        const effective=readEdition(db,base.issueNumber)?.resolved.issue ?? base;
+        if (`${effective.issueCode} ${effective.issuedAt} ${effective.themeTitle}`.includes(q))
+          byNumber.set(effective.issueNumber,effective);
+      }
+      for(const ed of listOverriddenEditions(db)){
+        const item=ed.resolved.issue;
+        if(`${item.issueCode} ${item.issuedAt} ${item.themeTitle}`.includes(q)){
+          byNumber.set(item.issueNumber,item);
+        }
+      }
+      issues=[...byNumber.values()].sort((a,b)=>b.issueNumber-a.issueNumber).slice(0,20);
+    }
     return {latest,results,issues,failed:false};
   } catch { return {latest,results:[],issues:[],failed:true}; }
 });

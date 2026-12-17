@@ -1,7 +1,17 @@
 import { type ResolvedIssue } from '../src/lib/content';
 import { localDay } from '../src/storage/daily';
 import { type DB } from '../src/storage/database';
-import { issue, work, type StoredWork } from '../src/storage/read';
+import { work, type StoredWork } from '../src/storage/read';
+import {
+  listOverriddenEditions,
+  readEdition,
+  type EditionOptions,
+} from './edition';
+
+export interface WorkIssueContext {
+  resolved: ResolvedIssue;
+  isOriginalIssue: boolean;
+}
 
 /**
  * Returns the active current version of an issue's lead work when it qualifies
@@ -45,10 +55,93 @@ export function isReadableRevision(
 
 /**
  * Resolves the issue context for a work page when no ?issue= parameter is given.
- * Prefers the latest issue pinning the exact version being viewed; when viewing
- * the current version without ?v=, falls back to the latest issue containing the
- * slug so issue peer navigation remains available without faking pinnedVersion.
+ * Prefers the latest active issue (including valid private editorial overrides)
+ * pinning the exact version being viewed; falls back to an overridden original
+ * issue if that exact version was pinned there; when viewing the current version
+ * without ?v=, falls back to the latest issue containing the slug so issue peer
+ * navigation remains available without faking pinnedVersion.
  */
+export function resolveIssueContextForWork(
+  db: DB,
+  slug: string,
+  entry: StoredWork,
+  explicitVersion: string | null,
+  options?: EditionOptions,
+): WorkIssueContext | undefined {
+  const day = options?.day ?? localDay();
+  const overrides = listOverriddenEditions(db, { ...options, day });
+
+  const pickHigherActive = (
+    a: ResolvedIssue | undefined,
+    b: ResolvedIssue | undefined,
+  ): WorkIssueContext | undefined => {
+    if (a && b) {
+      return {
+        resolved: a.issue.issueNumber >= b.issue.issueNumber ? a : b,
+        isOriginalIssue: false,
+      };
+    }
+    if (a) return { resolved: a, isOriginalIssue: false };
+    if (b) return { resolved: b, isOriginalIssue: false };
+    return undefined;
+  };
+
+  const overrideExact = overrides.find((ed) =>
+    ed.resolved.orderedSlots.some(
+      (s) => s.work.data.slug === slug && s.pinnedVersion === entry.data.version,
+    ),
+  )?.resolved;
+
+  const exactRow = db
+    .prepare(
+      `SELECT number FROM slots JOIN versions USING(id)
+       WHERE slug=? AND version=? ORDER BY number DESC LIMIT 1`,
+    )
+    .get(slug, entry.data.version);
+  let originalExactFallback: WorkIssueContext | undefined;
+  if (exactRow) {
+    const dbEd = readEdition(db, Number(exactRow.number), { ...options, day });
+    if (dbEd) {
+      if (!dbEd.isOverridden) {
+        return pickHigherActive(dbEd.resolved, overrideExact);
+      }
+      if (overrideExact) return { resolved: overrideExact, isOriginalIssue: false };
+      originalExactFallback = { resolved: dbEd.original, isOriginalIssue: true };
+    }
+  }
+  if (overrideExact) return { resolved: overrideExact, isOriginalIssue: false };
+  if (originalExactFallback) return originalExactFallback;
+
+  if (
+    explicitVersion === null &&
+    entry.data.status === 'ready' &&
+    entry.data.publishedAt <= day
+  ) {
+    const overrideSlug = overrides.find((ed) =>
+      ed.resolved.orderedSlots.some((s) => s.work.data.slug === slug),
+    )?.resolved;
+
+    const slugRow = db
+      .prepare(
+        `SELECT number FROM slots JOIN versions USING(id)
+         WHERE slug=? ORDER BY number DESC LIMIT 1`,
+      )
+      .get(slug);
+    if (slugRow) {
+      const dbEd = readEdition(db, Number(slugRow.number), { ...options, day });
+      if (dbEd) {
+        if (!dbEd.isOverridden) {
+          return pickHigherActive(dbEd.resolved, overrideSlug);
+        }
+        if (overrideSlug) return { resolved: overrideSlug, isOriginalIssue: false };
+        return { resolved: dbEd.original, isOriginalIssue: true };
+      }
+    }
+    if (overrideSlug) return { resolved: overrideSlug, isOriginalIssue: false };
+  }
+  return undefined;
+}
+
 export function resolveIssueForWork(
   db: DB,
   slug: string,
@@ -56,26 +149,5 @@ export function resolveIssueForWork(
   explicitVersion: string | null,
   day = localDay(),
 ): ResolvedIssue | undefined {
-  const exactRow = db
-    .prepare(
-      `SELECT number FROM slots JOIN versions USING(id)
-       WHERE slug=? AND version=? ORDER BY number DESC LIMIT 1`,
-    )
-    .get(slug, entry.data.version);
-  if (exactRow) return issue(db, Number(exactRow.number));
-
-  if (
-    explicitVersion === null &&
-    entry.data.status === 'ready' &&
-    entry.data.publishedAt <= day
-  ) {
-    const slugRow = db
-      .prepare(
-        `SELECT number FROM slots JOIN versions USING(id)
-         WHERE slug=? ORDER BY number DESC LIMIT 1`,
-      )
-      .get(slug);
-    if (slugRow) return issue(db, Number(slugRow.number));
-  }
-  return undefined;
+  return resolveIssueContextForWork(db, slug, entry, explicitVersion, { day })?.resolved;
 }
