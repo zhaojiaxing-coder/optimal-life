@@ -1,13 +1,9 @@
-import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
-import { spawn, type ChildProcess } from 'node:child_process';
-import { once } from 'node:events';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { openLibrary, openStudy } from '../src/storage/database';
 import { importFolder } from '../src/storage/import';
 import { hash } from '../scripts/sources/service';
+import { assertNoAxeViolations, buildWorkMarkdown, createPrivateEnv } from './helpers/private-env';
 
 const port = '14328';
 const baseURL = 'http://127.0.0.1:' + port;
@@ -19,11 +15,11 @@ test('私人文章页左栏目录与信息、右栏宽正文对齐、1440/1024�
   request,
 }) => {
   test.setTimeout(90000);
-  const temp = mkdtempSync(join(tmpdir(), 'optimal-article-layout-'));
-  const root = join(temp, 'data');
-  const db = openLibrary(root, true);
-  openStudy(root, true).close();
-  await importFolder(db, root, process.cwd(), true);
+  const { temp, root, db, start, cleanup } = await createPrivateEnv({
+    prefix: 'optimal-article-layout-',
+    port,
+    request,
+  });
 
   // Seed a synthetic single-source editorial item and matching work in temp dir so feedback controls render.
   const sourcesDir = join(root, 'editorial/sources');
@@ -50,56 +46,35 @@ test('私人文章页左栏目录与信息、右栏宽正文对齐、1440/1024�
   mkdirSync(join(synthDir, 'works'), { recursive: true });
   writeFileSync(
     join(synthDir, 'works/feedback-sample.md'),
-    `---
-slug: feedback-sample
-version: "1.0"
-status: ready
-title: "周三的排练室还需要预约吗？"
-deck: "合唱团的排练时间改了。负责人翻出签到记录，想弄清还有多少人能在周三晚上赶来。"
-kind: essay
-processingMode: original
-topic: "认知偏差与决策"
-publishedAt: "2026-12-17"
-readingMinutes: 3
-sourceDigest: "${digest}"
-authors:
-  - name: "高品质生活 · AI 撰稿"
-sources:
-  - title: "Faulty Decision Making"
-    publisher: "Synthetic Academy"
-    url: "${sampleUrl}"
-    language: "英文"
-    accessNote: "公开网页"
-    verifiedAt: "2026-12-17"
-relatedWorks: []
-aliases: []
-questions:
-  - "签到记录能说明大家更喜欢哪个时间段吗？"
-revisionLog:
-  - version: "1.0"
-    date: "2026-12-17"
-    summary: "测试样稿"
----
-
-第一段正文用于验证首段位置与左对齐宽排效果，确认在 1440 桌面视口下无需滚动即可顺畅进入阅读。
-
-## 排练室的签到记录
-
-第二段正文展开具体观察，配合左侧常驻目录进行章节定位与高亮验证。
-`,
+    buildWorkMarkdown({
+      slug: 'feedback-sample',
+      version: '1.0',
+      title: '周三的排练室还需要预约吗？',
+      deck: '合唱团的排练时间改了。负责人翻出签到记录，想弄清还有多少人能在周三晚上赶来。',
+      author: '高品质生活 · AI 撰稿',
+      topic: '认知偏差与决策',
+      publishedAt: '2026-12-17',
+      readingMinutes: 3,
+      padChars: 0,
+      sourceDigest: digest,
+      sources: [
+        {
+          title: 'Faulty Decision Making',
+          publisher: 'Synthetic Academy',
+          url: sampleUrl,
+          language: '英文',
+          accessNote: '公开网页',
+          verifiedAt: '2026-12-17',
+        },
+      ],
+      body: `第一段正文用于验证首段位置与左对齐宽排效果，确认在 1440 桌面视口下无需滚动即可顺畅进入阅读。\n\n## 排练室的签到记录\n\n第二段正文展开具体观察，配合左侧常驻目录进行章节定位与高亮验证。`,
+    }),
   );
   await importFolder(db, root, synthDir);
   db.close();
 
-  const server: ChildProcess = spawn(process.execPath, ['scripts/start-private.mjs'], {
-    env: { ...process.env, OPTIMAL_LIFE_HOME: root, PORT: port },
-    stdio: 'inherit',
-  });
-
+  await start();
   try {
-    await expect
-      .poll(async () => (await request.get('/').catch(() => null))?.status())
-      .toBe(200);
 
     // 1. 1440×900 text-only essay: swapped A layout geometry, y < 390, prose width 850–920px, left alignment.
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -234,10 +209,7 @@ revisionLog:
     ).toBe('rgb(21, 33, 38)');
 
     // Axe accessibility check in dark mode on text-only essay (including WCAG 2.1 A/AA)
-    const darkEssayAxe = await new AxeBuilder({ page })
-      .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
-      .analyze();
-    expect(darkEssayAxe.violations).toEqual([]);
+    await assertNoAxeViolations(page, 'article dark essay');
 
     // Switch back to light mode and verify Axe + sources sidebar entry on sourced research work
     await page.locator('details.pa-prefs > summary').click();
@@ -286,13 +258,7 @@ revisionLog:
       '/works/paris-chairs-in-four-seasons/?issue=1',
     ]) {
       await page.goto(route);
-      const axeLight = await new AxeBuilder({ page })
-        .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
-        .analyze();
-      expect(
-        axeLight.violations,
-        `Axe light violations on ${route}: ${JSON.stringify(axeLight.violations.map((v) => v.id))}`,
-      ).toEqual([]);
+      await assertNoAxeViolations(page, `light ${route}`);
       const overflow = await page.evaluate(() => ({
         sw: document.documentElement.scrollWidth,
         iw: window.innerWidth,
@@ -309,10 +275,7 @@ revisionLog:
       'aria-pressed',
       'true',
     );
-    const feedbackAxe = await new AxeBuilder({ page })
-      .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
-      .analyze();
-    expect(feedbackAxe.violations).toEqual([]);
+    await assertNoAxeViolations(page, 'article feedback');
 
     // Share action reload auto-open still works alongside Esc & outside-click dismissal
     await page.locator('.pa-share-trigger').click();
@@ -382,13 +345,7 @@ revisionLog:
     expect(metrics1920.firstPY).toBeLessThan(390);
     expect(metrics1920.scrollWidth).toBeLessThanOrEqual(metrics1920.innerWidth + 1);
 
-    const wideAxe = await new AxeBuilder({ page })
-      .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
-      .analyze();
-    expect(
-      wideAxe.violations,
-      `Axe 1920 violations: ${JSON.stringify(wideAxe.violations.map((v) => v.id))}`,
-    ).toEqual([]);
+    await assertNoAxeViolations(page, 'article 1920');
 
     const prefs1920 = page.locator('details.pa-prefs');
     await prefs1920.locator('summary').click();
@@ -477,13 +434,7 @@ revisionLog:
       expect(jumpMetrics.headingTop).toBeGreaterThanOrEqual(jumpMetrics.barBottom + 8);
       expect(jumpMetrics.headingBottom).toBeLessThanOrEqual(jumpMetrics.innerHeight);
 
-      const narrowAxe = await new AxeBuilder({ page })
-        .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
-        .analyze();
-      expect(
-        narrowAxe.violations,
-        `Axe narrow (${vp.width}) violations: ${JSON.stringify(narrowAxe.violations.map((v) => v.id))}`,
-      ).toEqual([]);
+      await assertNoAxeViolations(page, `narrow ${vp.width}`);
     }
 
     // 7. No-JS readability: prose, sidebar TOC, native details (cite, prefs, share, mobile TOC) all work without JS
@@ -603,10 +554,7 @@ revisionLog:
     }));
     expect(Math.abs(fbCollapsed.titleX - fbCollapsed.fbX)).toBeLessThanOrEqual(2);
     expect(fbCollapsed.scrollWidth).toBeLessThanOrEqual(fbCollapsed.innerWidth + 1);
-    expect(
-      (await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze())
-        .violations,
-    ).toEqual([]);
+    await assertNoAxeViolations(page, 'collapsed feedback');
 
     // Preference persists across reload & cross-article navigation; home (/) & /issues/1/ unaffected
     await page.goto('/works/tomato-chilling-comparison/?issue=1');
@@ -621,10 +569,7 @@ revisionLog:
     await collapsedPrefs.locator('summary').click();
     await collapsedPrefs.locator('[data-pref-key="theme"][data-pref-value="dark"]').click();
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-    expect(
-      (await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze())
-        .violations,
-    ).toEqual([]);
+    await assertNoAxeViolations(page, 'collapsed dark tomato');
     await collapsedPrefs.locator('[data-pref-key="theme"][data-pref-value="light"]').click();
     await page.keyboard.press('Escape');
 
@@ -682,10 +627,7 @@ revisionLog:
     }));
     expect(c1024.articleWidth).toBeGreaterThan(900);
     expect(c1024.scrollWidth).toBeLessThanOrEqual(c1024.innerWidth + 1);
-    expect(
-      (await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze())
-        .violations,
-    ).toEqual([]);
+    await assertNoAxeViolations(page, 'collapsed 1024');
 
     // 1920x1080 collapsed: avoids ultra-long lines (1080-1140px), centered, 32/36 centered, Axe pass
     await page.setViewportSize({ width: 1920, height: 1080 });
@@ -816,7 +758,6 @@ revisionLog:
       await page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor),
     ).toBe('rgb(249, 247, 241)');
   } finally {
-    if (server.exitCode === null && server.kill()) await once(server, 'exit');
-    rmSync(temp, { recursive: true, force: true });
+    await cleanup();
   }
 });

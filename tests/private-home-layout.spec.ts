@@ -1,13 +1,10 @@
-import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
-import { spawn, type ChildProcess } from 'node:child_process';
-import { once } from 'node:events';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { openLibrary, openStudy } from '../src/storage/database';
 import { importFolder } from '../src/storage/import';
 import { issue } from '../src/storage/read';
+import { assertNoAxeViolations, createPrivateEnv, padProse } from './helpers/private-env';
 
 const port = '14329';
 const baseURL = 'http://127.0.0.1:' + port;
@@ -19,29 +16,14 @@ test('私人首页与单期共用白底松绿紧凑横栏、无图主文左对�
   request,
 }) => {
   test.setTimeout(90000);
-  const temp = mkdtempSync(join(tmpdir(), 'optimal-home-layout-'));
-  const root = join(temp, 'data');
-  const db = openLibrary(root, true);
-  const studyDb = openStudy(root, true);
-  await importFolder(db, root, process.cwd(), true);
-  studyDb.close();
+  const { temp, root, db, start, stop, cleanup } = await createPrivateEnv({
+    prefix: 'optimal-home-layout-',
+    port,
+    request,
+  });
   db.close();
 
-  const startServer = async () => {
-    const proc = spawn(process.execPath, ['scripts/start-private.mjs'], {
-      env: { ...process.env, OPTIMAL_LIFE_HOME: root, PORT: port },
-      stdio: 'inherit',
-    });
-    await expect
-      .poll(async () => (await request.get('/').catch(() => null))?.status())
-      .toBe(200);
-    return proc;
-  };
-  const stopServer = async (proc: ChildProcess) => {
-    if (proc.exitCode === null && proc.kill()) await once(proc, 'exit');
-  };
-
-  let server = await startServer();
+  await start();
 
   try {
     // 1. Private home (/) multi-work issue shares compact bar, white/pine-green palette, nav, and distinct deck font
@@ -109,10 +91,7 @@ test('私人首页与单期共用白底松绿紧凑横栏、无图主文左对�
     await expect(page.locator('.pa-issue-summary-meta')).toHaveText('本期共 4 篇');
 
     // Light Axe check on multi-work home
-    const homeAxeLight = await new AxeBuilder({ page })
-      .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
-      .analyze();
-    expect(homeAxeLight.violations).toEqual([]);
+    await assertNoAxeViolations(page, 'home light');
 
     // Day/Night toggle on home persists across reload and navigation to /issues/1/ and /works/*
     await page.locator('details.pa-prefs > summary').click();
@@ -129,10 +108,7 @@ test('私人首页与单期共用白底松绿紧凑横栏、无图主文左对�
       await page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor),
     ).toBe('rgb(21, 33, 38)');
 
-    const homeAxeDark = await new AxeBuilder({ page })
-      .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
-      .analyze();
-    expect(homeAxeDark.violations).toEqual([]);
+    await assertNoAxeViolations(page, 'home dark');
 
     // Navigate to single issue page (/issues/1/) -> dark mode persists, archive backlink present, active nav '往期'
     await page.goto('/issues/1/');
@@ -248,7 +224,7 @@ test('私人首页与单期共用白底松绿紧凑横栏、无图主文左对�
     await noJsContext.close();
 
     // 3. Seed a single-work NO-COVER daily issue (with editorialNote == deck) + historical v1.0 & resume progress
-    await stopServer(server);
+    await stop();
     const db2 = openLibrary(root);
     const study2 = openStudy(root);
     const baseIssue = issue(db2)!.issue;
@@ -274,7 +250,7 @@ test('私人首页与单期共用白底松绿紧凑横栏、无图主文左对�
       .replace('version: "1.0"', 'version: "2.0"')
       .replace(/^deck: .+$/m, `deck: "${deckLine}"`)
       .replace(/relatedWorks:[\s\S]*?(?=^[a-zA-Z])/m, 'relatedWorks: []\n');
-    writeFileSync(join(synthDir, 'works/morning-v2.md'), essayMd);
+    writeFileSync(join(synthDir, 'works/morning-v2.md'), essayMd + '\n\n' + padProse());
     writeFileSync(join(synthDir, 'issues/2.json'), JSON.stringify(baseIssue));
     await importFolder(db2, root, synthDir);
 
@@ -284,7 +260,7 @@ test('私人首页与单期共用白底松绿紧凑横栏、无图主文左对�
     study2.close();
     db2.close();
 
-    server = await startServer();
+    await start();
 
     // Verify no-cover single-work home layout on 1440×900, 1024×768, 768×1024, 390×844, 320×720
     for (const vp of [
@@ -329,13 +305,7 @@ test('私人首页与单期共用白底松绿紧凑横栏、无图主文左对�
       expect(textOnlyMetrics.bodyText.split(deckLine).length - 1).toBe(1);
       expect(textOnlyMetrics.bodyText).not.toMatch(/\b散文\b|\b原作\b|\bv2\.0\b|本期独篇/);
 
-      const vpAxe = await new AxeBuilder({ page })
-        .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
-        .analyze();
-      expect(
-        vpAxe.violations,
-        `Axe violations at ${vp.width}×${vp.height}: ${JSON.stringify(vpAxe.violations.map((v) => v.id))}`,
-      ).toEqual([]);
+      await assertNoAxeViolations(page, `${vp.width}x${vp.height}`);
     }
 
     // Historical version audit banner preserved when visiting v1.0 of morning-route-two-streets
@@ -352,7 +322,6 @@ test('私人首页与单期共用白底松绿紧凑横栏、无图主文左对�
     await expect(v1Banner.locator('.pa-version-details')).toHaveAttribute('open', '');
     await expect(v1Banner.locator('.pa-version-banner-meta')).toBeVisible();
   } finally {
-    await stopServer(server);
-    rmSync(temp, { recursive: true, force: true });
+    await cleanup();
   }
 });

@@ -1,12 +1,9 @@
 import { expect, test } from '@playwright/test';
-import { spawn, type ChildProcess } from 'node:child_process';
-import { once } from 'node:events';
-import { mkdtempSync, rmSync, mkdirSync, readFileSync, writeFileSync, renameSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { openLibrary, openStudy } from '../src/storage/database';
 import { importFolder } from '../src/storage/import';
 import { issue } from '../src/storage/read';
+import { assertNoAxeViolations, createPrivateEnv, padProse } from './helpers/private-env';
 
 const slug = 'tomato-chilling-comparison';
 const port = '14323';
@@ -20,22 +17,12 @@ test('私人阅读库与书房跨期、跨进程保持独立，默认站不含�
   request,
 }) => {
   test.setTimeout(60000);
-  const temp = mkdtempSync(join(tmpdir(), 'optimal-web-'));
-  const root = join(temp, 'data');
-  const db = openLibrary(root, true);
-  openStudy(root, true).close();
-  let server: ChildProcess;
-  async function start() {
-    server = spawn(process.execPath, ['scripts/start-private.mjs'], {
-      env: { ...process.env, OPTIMAL_LIFE_HOME: root, PORT: port },
-      stdio: 'inherit',
-    });
-    await expect.poll(async () => (await request.get('/').catch(() => null))?.status()).toBe(200);
-    expect(server.exitCode).toBeNull();
-  }
-  async function stop() {
-    if (server?.exitCode === null && server.kill()) await once(server, 'exit');
-  }
+  const { temp, root, db, start, stop, cleanup } = await createPrivateEnv({
+    prefix: 'optimal-web-',
+    port,
+    request,
+    seed: false,
+  });
   try {
     await start();
     await page.goto('/');
@@ -45,7 +32,8 @@ test('私人阅读库与书房跨期、跨进程保持独立，默认站不含�
     const essay=readFileSync('src/content/works/morning-route-two-streets.md','utf8')
       .replace('slug: morning-route-two-streets','slug: reserve')
       .replace(/relatedWorks:[\s\S]*?(?=^[a-zA-Z])/m,'relatedWorks: []\n');
-    writeFileSync(join(reserve,'works/reserve.md'),essay);
+    writeFileSync(join(reserve,'works/reserve.md'),essay + '\n\n' +
+      Array.from({length: 100}, (_, i) => `第${i}次记录街区尺度、通行时间与步行选择，并对比实际付出的代价。`).join('\n\n'));
     await importFolder(db,root,reserve);
     await page.reload();
     await page.locator('a[href="/works/reserve/"]').click();
@@ -58,7 +46,18 @@ test('私人阅读库与书房跨期、跨进程保持独立，默认站不含�
       'src',
       /^\/media\/[a-f0-9]{64}$/,
     );
+    const mediaSrc = await page.locator('.lead-figure img').getAttribute('src');
+    expect(mediaSrc).toBeTruthy();
+    const mediaRes = await request.get(mediaSrc!);
+    expect(mediaRes.status()).toBe(200);
+    expect(mediaRes.headers()['cache-control']).toBe('private, max-age=31536000, immutable');
+    const etag = mediaRes.headers()['etag'];
+    expect(etag).toMatch(/^"[a-f0-9]{64}"$/);
+    const media304 = await request.get(mediaSrc!, { headers: { 'if-none-match': etag! } });
+    expect(media304.status()).toBe(304);
     await page.getByRole('link',{name:'检索'}).click();
+    await expect(page.locator('.pa-nav a', { hasText: '文章库' })).toBeVisible();
+    await expect(page.locator('.pa-nav a', { hasText: '选题书架' })).toBeVisible();
     await page.getByRole('searchbox').fill('西红柿');
     await page.getByRole('button',{name:'查找'}).click();
     await expect(page.locator('.library article .kicker')).toHaveText('别称命中');
@@ -99,14 +98,18 @@ test('私人阅读库与书房跨期、跨进程保持独立，默认站不含�
       .replace('version: "1.0"', 'version: "2.0"')
       .replace(/^title: .+$/m, 'title: 仓外特有标题')
       .replace(/relatedWorks:[\s\S]*?(?=^[a-zA-Z])/m, 'relatedWorks: []\n');
-    writeFileSync(join(temp, 'works/v2.md'), md + '\n\n## 第四章\n\n仓外独有章节\n');
+    writeFileSync(
+      join(temp, 'works/v2.md'),
+      md + '\n\n' + padProse() + '\n\n## 第四章\n\n仓外独有章节\n',
+    );
     writeFileSync(join(temp, 'issues/2.json'), JSON.stringify(next));
     await importFolder(db, root, temp);
     const demo = await request.get('http://127.0.0.1:4322/works/' + slug + '/');
     expect(await demo.text()).not.toContain('仓外独有章节');
     expect((await request.get('http://127.0.0.1:4322/study/')).status()).toBe(404);
     await start();
-    const tab = await browser.newPage({ baseURL, viewport: { width: 1024, height: 768 } });
+    const tabContext = await browser.newContext({ baseURL, viewport: { width: 1024, height: 768 } });
+    const tab = await tabContext.newPage();
     await tab.goto('/');
     await expect(tab.locator('h1')).toHaveText('仓外特有标题');
     await tab.goto('/works/reserve/');
@@ -163,7 +166,24 @@ test('私人阅读库与书房跨期、跨进程保持独立，默认站不含�
     await expect(tab.getByText(/进度未保存/)).toBeAttached();
     expect((await request.get('/works/absent/')).status()).toBe(404);
     expect((await request.get('/reading.sqlite')).status()).toBe(404);
-    await tab.close();
+    expect((await request.get('/issues/?page=99999999999999999999')).status()).toBe(200);
+    for (const route of ['/', '/library/', '/issues/', '/search/', '/study/', '/404', '/shelf']) {
+      await tab.goto(route);
+      if (route === '/404') {
+        await expect(tab.locator('meta[name="viewport"]')).toHaveCount(1);
+      }
+      if (route !== '/shelf') {
+        await expect(tab.locator('.pa-nav a', { hasText: '文章库' })).toBeVisible();
+        await expect(tab.locator('.pa-nav a', { hasText: '选题书架' })).toBeVisible();
+      } else {
+        await tab.evaluate(() => localStorage.setItem('ol:theme', 'dark'));
+        await tab.reload();
+        await expect(tab.locator('html')).toHaveAttribute('data-theme', 'dark');
+        await tab.evaluate(() => localStorage.removeItem('ol:theme'));
+      }
+      await assertNoAxeViolations(tab, `private ${route}`);
+    }
+    await tabContext.close();
     const plain = await browser.newPage({ baseURL, javaScriptEnabled: false });
     await plain.goto('/issues/');
     await plain.getByRole('link', { name: next.themeTitle }).last().click();
@@ -174,8 +194,6 @@ test('私人阅读库与书房跨期、跨进程保持独立，默认站不含�
     await expect(plain.locator('.prose')).not.toContainText('仓外独有章节');
     await plain.close();
   } finally {
-    await stop();
-    db.close();
-    rmSync(temp, { recursive: true, force: true });
+    await cleanup();
   }
 });

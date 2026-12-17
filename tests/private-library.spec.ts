@@ -1,62 +1,16 @@
-import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
-import { spawn, type ChildProcess } from 'node:child_process';
-import { once } from 'node:events';
-import {
-  mkdirSync,
-  mkdtempSync,
-  rmSync,
-  symlinkSync,
-  writeFileSync,
-} from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { listLibraryWorks, loadSourceDirectory } from '../private/library-index';
 import { hash } from '../scripts/sources/service';
 import { localDay } from '../src/storage/daily';
-import { openLibrary, openStudy } from '../src/storage/database';
+import { openLibrary } from '../src/storage/database';
 import { importFolder } from '../src/storage/import';
+import { assertNoAxeViolations, buildWorkMarkdown, createPrivateEnv } from './helpers/private-env';
 
 const port = '14332';
 const baseURL = 'http://127.0.0.1:' + port;
 test.use({ baseURL });
-
-function makeWorkMd(opts: {
-  slug: string;
-  version: string;
-  title: string;
-  deck: string;
-  topic: string;
-  publishedAt: string;
-  readingMinutes: number;
-  body: string;
-}) {
-  return `---
-slug: ${opts.slug}
-version: "${opts.version}"
-status: ready
-title: "${opts.title}"
-deck: "${opts.deck}"
-kind: essay
-processingMode: original
-topic: "${opts.topic}"
-publishedAt: "${opts.publishedAt}"
-readingMinutes: ${opts.readingMinutes}
-authors:
-  - name: "文章库测试作者"
-relatedWorks: []
-aliases: []
-questions:
-  - "核心问题是什么？"
-revisionLog:
-  - version: "${opts.version}"
-    date: "${opts.publishedAt}"
-    summary: "版本 ${opts.version}"
----
-
-${opts.body}
-`;
-}
 
 test('私人站 /library/ 文章库：成稿全量排序与筛选、专题原文折叠检索、缺源降级、版本与未来稿隔离、双主题与响应式无障碍', async ({
   page,
@@ -64,11 +18,11 @@ test('私人站 /library/ 文章库：成稿全量排序与筛选、专题原文
   request,
 }) => {
   test.setTimeout(90000);
-  const temp = mkdtempSync(join(tmpdir(), 'optimal-library-'));
-  const root = join(temp, 'data');
-  const db = openLibrary(root, true);
-  openStudy(root, true).close();
-  await importFolder(db, root, process.cwd(), true);
+  const { temp, root, db, start, stop, cleanup } = await createPrivateEnv({
+    prefix: 'optimal-library-',
+    port,
+    request,
+  });
 
   const today = localDay();
 
@@ -79,7 +33,7 @@ test('私人站 /library/ 文章库：成稿全量排序与筛选、专题原文
   // 1) Reserve work A (older date, same topic as another work)
   writeFileSync(
     join(extraDir, 'works/reserve-alpha.md'),
-    makeWorkMd({
+    buildWorkMarkdown({
       slug: 'reserve-alpha',
       version: '1.0',
       title: '未入刊成稿甲：旧日记录',
@@ -94,7 +48,7 @@ test('私人站 /library/ 文章库：成稿全量排序与筛选、专题原文
   // 2) Reserve work B (today, earlier id)
   writeFileSync(
     join(extraDir, 'works/reserve-beta.md'),
-    makeWorkMd({
+    buildWorkMarkdown({
       slug: 'reserve-beta',
       version: '1.0',
       title: '未入刊成稿乙：同日较早入库',
@@ -109,7 +63,7 @@ test('私人站 /library/ 文章库：成稿全量排序与筛选、专题原文
   // 3) Reserve work C (today, higher id than B -> should sort before B)
   writeFileSync(
     join(extraDir, 'works/reserve-gamma.md'),
-    makeWorkMd({
+    buildWorkMarkdown({
       slug: 'reserve-gamma',
       version: '1.0',
       title: '未入刊成稿丙：同日最新入库',
@@ -124,7 +78,7 @@ test('私人站 /library/ 文章库：成稿全量排序与筛选、专题原文
   // 4) Revised work: v1.0 imported first, then v2.0 becomes current
   writeFileSync(
     join(extraDir, 'works/revised-work-v1.md'),
-    makeWorkMd({
+    buildWorkMarkdown({
       slug: 'revised-library-item',
       version: '1.0',
       title: '历史初版旧题不应出现',
@@ -139,7 +93,7 @@ test('私人站 /library/ 文章库：成稿全量排序与筛选、专题原文
   // 5) Future-dated work -> must be excluded
   writeFileSync(
     join(extraDir, 'works/future-work.md'),
-    makeWorkMd({
+    buildWorkMarkdown({
       slug: 'future-library-item',
       version: '1.0',
       title: '未来日期预排稿件不可见',
@@ -154,7 +108,7 @@ test('私人站 /library/ 文章库：成稿全量排序与筛选、专题原文
   // 6) Work whose status will be flipped to draft -> must be excluded
   writeFileSync(
     join(extraDir, 'works/draft-work.md'),
-    makeWorkMd({
+    buildWorkMarkdown({
       slug: 'draft-library-item',
       version: '1.0',
       title: '非就绪草稿不可见',
@@ -166,6 +120,21 @@ test('私人站 /library/ 文章库：成稿全量排序与筛选、专题原文
     }),
   );
 
+  // A historical ready item with inflated metadata must not reach the library.
+  writeFileSync(
+    join(extraDir, 'works/old-short.md'),
+    buildWorkMarkdown({
+      slug: 'old-short',
+      version: '1.0',
+      title: '历史短稿虚报时长',
+      topic: '旧稿',
+      deck: '旧稿导语',
+      publishedAt: today,
+      readingMinutes: 15,
+      padChars: 0,
+      body: '这篇历史短稿内容非常有限。'.repeat(6),
+    }),
+  );
   await importFolder(db, root, extraDir);
 
   // Import v2.0 of revised-library-item so v1.0 is strictly historical
@@ -173,7 +142,7 @@ test('私人站 /library/ 文章库：成稿全量排序与筛选、专题原文
   mkdirSync(join(revDir, 'works'), { recursive: true });
   writeFileSync(
     join(revDir, 'works/revised-work-v2.md'),
-    makeWorkMd({
+    buildWorkMarkdown({
       slug: 'revised-library-item',
       version: '2.0',
       title: '修订新版唯一成稿',
@@ -199,6 +168,8 @@ test('私人站 /library/ 文章库：成稿全量排序与筛选、专题原文
   const listedSlugs = listed.map((w) => w.slug);
   // The seed issue stays readable in archives, outside the main library.
   expect(listedSlugs).toHaveLength(4);
+  expect(listedSlugs).not.toContain('old-short');
+  expect(listed.every(w => w.readingMinutes >= 7)).toBe(true);
   expect(listedSlugs).not.toContain('tomato-chilling-comparison');
   expect(listedSlugs).toContain('reserve-alpha');
   expect(listedSlugs).toContain('reserve-beta');
@@ -401,21 +372,7 @@ test('私人站 /library/ 文章库：成稿全量排序与筛选、专题原文
   const beforeVersions = db.prepare('SELECT id, slug, version FROM versions ORDER BY id').all();
   db.close();
 
-  const startServer = async () => {
-    const proc = spawn(process.execPath, ['scripts/start-private.mjs'], {
-      env: { ...process.env, OPTIMAL_LIFE_HOME: root, PORT: port },
-      stdio: 'inherit',
-    });
-    await expect
-      .poll(async () => (await request.get('/').catch(() => null))?.status())
-      .toBe(200);
-    return proc;
-  };
-  const stopServer = async (proc: ChildProcess) => {
-    if (proc.exitCode === null && proc.kill()) await once(proc, 'exit');
-  };
-
-  let server = await startServer();
+  await start();
   try {
     // 1. Homepage PersonalTopBar & private sidebar direct entry to /library/
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -510,10 +467,7 @@ test('私人站 /library/ 文章库：成稿全量排序与筛选、专题原文
 
     // 4. Light & Dark theme + Axe checks + Responsive viewports with zero horizontal overflow
     await page.goto('/library/');
-    const lightAxe = await new AxeBuilder({ page })
-      .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
-      .analyze();
-    expect(lightAxe.violations).toEqual([]);
+    await assertNoAxeViolations(page, 'library light');
 
     await page.locator('details.pa-prefs > summary').click();
     await page.locator('details.pa-prefs [data-pref-key="theme"][data-pref-value="dark"]').click();
@@ -521,10 +475,7 @@ test('私人站 /library/ 文章库：成稿全量排序与筛选、专题原文
     expect(
       await page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor),
     ).toBe('rgb(21, 33, 38)');
-    const darkAxe = await new AxeBuilder({ page })
-      .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
-      .analyze();
-    expect(darkAxe.violations).toEqual([]);
+    await assertNoAxeViolations(page, 'library dark');
 
     // Switch back to light for responsive checks
     await page.locator('details.pa-prefs [data-pref-key="theme"][data-pref-value="light"]').click();
@@ -547,10 +498,7 @@ test('私人站 /library/ 文章库：成稿全量排序与筛选、专题原文
       );
     }
 
-    const narrowAxe = await new AxeBuilder({ page })
-      .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
-      .analyze();
-    expect(narrowAxe.violations).toEqual([]);
+    await assertNoAxeViolations(page, 'library narrow');
 
     // 5. No-JS SSR filtering & native <details> expand
     const noJsCtx = await browser.newContext({
@@ -572,12 +520,9 @@ test('私人站 /library/ 文章库：成稿全量排序与筛选、专题原文
     await page.goto('/library/');
     await expect(page.locator('[data-work-card]')).toHaveCount(listed.length);
     await expect(page.locator('#sources-directory')).toContainText('专题原文目录暂不可用');
-    const missingSourceAxe = await new AxeBuilder({ page })
-      .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
-      .analyze();
-    expect(missingSourceAxe.violations).toEqual([]);
+    await assertNoAxeViolations(page, 'library missing sources');
   } finally {
-    await stopServer(server);
+    await stop();
     const dbCheck = openLibrary(root, false, true);
     try {
       expect(dbCheck.prepare('SELECT slug, id FROM current ORDER BY slug').all()).toEqual(
@@ -589,6 +534,6 @@ test('私人站 /library/ 文章库：成稿全量排序与筛选、专题原文
     } finally {
       dbCheck.close();
     }
-    rmSync(temp, { recursive: true, force: true });
+    await cleanup();
   }
 });

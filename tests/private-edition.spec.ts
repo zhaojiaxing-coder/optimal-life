@@ -1,92 +1,28 @@
-import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
-import { spawn, type ChildProcess } from 'node:child_process';
-import { once } from 'node:events';
-import {
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  symlinkSync,
-  writeFileSync,
-} from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseIssueNumber, readEdition, resolveEdition } from '../private/edition';
 import { localDay } from '../src/storage/daily';
-import { openLibrary, openStudy } from '../src/storage/database';
+import { openStudy } from '../src/storage/database';
 import { importFolder } from '../src/storage/import';
 import { issue } from '../src/storage/read';
+import { assertNoAxeViolations, buildWorkMarkdown, createPrivateEnv } from './helpers/private-env';
 
 const port = '14331';
 const baseURL = 'http://127.0.0.1:' + port;
 test.use({ baseURL });
-
-function makeTextWork(opts: {
-  slug: string;
-  version: string;
-  title: string;
-  subtitle?: string;
-  deck: string;
-  author: string;
-  topic: string;
-  publishedAt: string;
-  readingMinutes: number;
-  dailyIntro?: string;
-  coverSrc?: string;
-  body: string;
-}) {
-  const subtitleLine = opts.subtitle ? `subtitle: "${opts.subtitle}"\n` : '';
-  const introLine = opts.dailyIntro ? `dailyIntro: "${opts.dailyIntro}"\n` : '';
-  const coverBlock = opts.coverSrc
-    ? `cover:
-  src: "${opts.coverSrc}"
-  width: 1024
-  height: 768
-  alt: "初版封面图"
-  caption: "测试封面图注"
-  credit: "摄影／测试供图"
-  license: "CC BY 4.0"
-  sourceUrl: "https://example.org/cover"
-`
-    : '';
-  return `---
-slug: ${opts.slug}
-version: "${opts.version}"
-status: ready
-title: "${opts.title}"
-${subtitleLine}deck: "${opts.deck}"
-kind: essay
-processingMode: original
-topic: "${opts.topic}"
-publishedAt: "${opts.publishedAt}"
-readingMinutes: ${opts.readingMinutes}
-${introLine}authors:
-  - name: "${opts.author}"
-${coverBlock}relatedWorks: []
-aliases: []
-questions:
-  - "核心问题是什么？"
-revisionLog:
-  - version: "${opts.version}"
-    date: "${opts.publishedAt}"
-    summary: "版本 ${opts.version} 合成测试稿"
----
-
-${opts.body}
-`;
-}
 
 test('私人阅读层通用换刊：校验回退、防路径逃逸、四篇纯文字排版、全站导航与原刊回看', async ({
   page,
   request,
 }) => {
   test.setTimeout(90000);
-  const temp = mkdtempSync(join(tmpdir(), 'optimal-edition-'));
-  const root = join(temp, 'data');
-  const db = openLibrary(root, true);
-  const studyDb = openStudy(root, true);
-  await importFolder(db, root, process.cwd(), true);
+  const { temp, root, db, start, cleanup } = await createPrivateEnv({
+    prefix: 'optimal-edition-',
+    port,
+    request,
+  });
+  const studyDb = openStudy(root);
 
   const today = localDay();
   const oldLeadSlug = 'orig-issue2-lead';
@@ -115,7 +51,7 @@ test('私人阅读层通用换刊：校验回退、防路径逃逸、四篇纯�
 
   writeFileSync(
     join(origDir, 'works/old-lead.md'),
-    makeTextWork({
+    buildWorkMarkdown({
       slug: oldLeadSlug,
       version: '1.0',
       title: oldLeadTitle,
@@ -124,13 +60,13 @@ test('私人阅读层通用换刊：校验回退、防路径逃逸、四篇纯�
       topic: oldTheme,
       publishedAt: today,
       readingMinutes: 4,
-      coverSrc: '/images/orig-cover.jpg',
+      cover: { src: '/images/orig-cover.jpg' },
       body: '原刊主文初版正文第一段，用于验证冻结原刊、旧链接与续读进度。\n\n## 原刊章节\n\n原刊章节正文，确保旧进度锚点始终有效。',
     }),
   );
   writeFileSync(
     join(origDir, 'works/old-side.md'),
-    makeTextWork({
+    buildWorkMarkdown({
       slug: oldSideSlug,
       version: '1.0',
       title: '原刊第二期旧副栏',
@@ -163,7 +99,7 @@ test('私人阅读层通用换刊：校验回退、防路径逃逸、四篇纯�
   const oldRevIntro = '旧主文修订导语：绝不应盖过换刊后的新版卷首语。';
   writeFileSync(
     join(oldRevDir, 'works/old-lead-v2.md'),
-    makeTextWork({
+    buildWorkMarkdown({
       slug: oldLeadSlug,
       version: '2.0',
       title: oldRevTitle,
@@ -237,12 +173,12 @@ test('私人阅读层通用换刊：校验回退、防路径逃逸、四篇纯�
   for (const w of newWorks) {
     writeFileSync(
       join(newWorksDir, `works/${w.slug}.md`),
-      makeTextWork({ ...w, publishedAt: today }),
+      buildWorkMarkdown({ ...w, publishedAt: today }),
     );
   }
   writeFileSync(
     join(newWorksDir, `works/${futureSlug}.md`),
-    makeTextWork({
+    buildWorkMarkdown({
       slug: futureSlug,
       version: '1.0',
       title: '未到期预排新稿',
@@ -256,7 +192,7 @@ test('私人阅读层通用换刊：校验回退、防路径逃逸、四篇纯�
   );
   writeFileSync(
     join(newWorksDir, `works/${draftSlug}.md`),
-    makeTextWork({
+    buildWorkMarkdown({
       slug: draftSlug,
       version: '1.0',
       title: '非就绪草稿测试',
@@ -398,23 +334,8 @@ test('私人阅读层通用换刊：校验回退、防路径逃逸、四篇纯�
   expect(okEdition.original.lead.work.data.slug).toBe(oldLeadSlug);
 
   // 4. Start isolated private server and verify end-to-end pages, layout, navigation, original view & fallback
-  const startServer = async () => {
-    const proc = spawn(process.execPath, ['scripts/start-private.mjs'], {
-      env: { ...process.env, OPTIMAL_LIFE_HOME: root, PORT: port },
-      stdio: 'inherit',
-    });
-    await expect
-      .poll(async () => (await request.get('/').catch(() => null))?.status())
-      .toBe(200);
-    return proc;
-  };
-  const stopServer = async (proc: ChildProcess) => {
-    if (proc.exitCode === null && proc.kill()) await once(proc, 'exit');
-  };
-
-  let server: ChildProcess | undefined;
   try {
-    server = await startServer();
+    await start();
 
     // 4a. Private homepage (/) uses new 4-work text-only edition, NOT old lead revision or old note
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -473,10 +394,7 @@ test('私人阅读层通用换刊：校验回退、防路径逃逸、四篇纯�
     expect(desktopLayout.copyFillRatio).toBeGreaterThanOrEqual(0.88);
     expect(desktopLayout.scrollWidth).toBeLessThanOrEqual(desktopLayout.innerWidth + 1);
 
-    const homeAxeLight = await new AxeBuilder({ page })
-      .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
-      .analyze();
-    expect(homeAxeLight.violations).toEqual([]);
+    await assertNoAxeViolations(page, 'edition home light');
 
     // Narrow viewport (390x844) overflow check
     await page.setViewportSize({ width: 390, height: 844 });
@@ -513,10 +431,7 @@ test('私人阅读层通用换刊：校验回退、防路径逃逸、四篇纯�
     await expect(editionBanner).toContainText('发刊原版');
     await expect(editionBanner.locator('a')).toHaveAttribute('href', '/issues/2/');
 
-    const origAxe = await new AxeBuilder({ page })
-      .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
-      .analyze();
-    expect(origAxe.violations).toEqual([]);
+    await assertNoAxeViolations(page, 'edition original issue');
 
     // Clicking original article from /issues/2/?original=1 stays in original context
     await page.locator('.lead-cta').click();
@@ -650,8 +565,6 @@ test('私人阅读层通用换刊：校验回退、防路径逃逸、四篇纯�
       studyCheck.close();
     }
   } finally {
-    if (server) await stopServer(server);
-    db.close();
-    rmSync(temp, { recursive: true, force: true });
+    await cleanup();
   }
 });

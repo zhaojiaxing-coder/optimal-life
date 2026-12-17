@@ -1,75 +1,16 @@
-import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
-import { spawn, type ChildProcess } from 'node:child_process';
-import { once } from 'node:events';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { resolveRevisedLead } from '../private/revision';
 import { localDay } from '../src/storage/daily';
-import { openLibrary, openStudy } from '../src/storage/database';
+import { openStudy } from '../src/storage/database';
 import { importFolder } from '../src/storage/import';
 import { issue } from '../src/storage/read';
+import { assertNoAxeViolations, buildWorkMarkdown, createPrivateEnv } from './helpers/private-env';
 
 const port = '14330';
 const baseURL = 'http://127.0.0.1:' + port;
 test.use({ baseURL });
-
-function makeWorkMarkdown(opts: {
-  slug: string;
-  version: string;
-  title: string;
-  deck: string;
-  author: string;
-  topic: string;
-  publishedAt: string;
-  readingMinutes: number;
-  dailyIntro?: string;
-  coverSrc?: string;
-  coverWidth?: number;
-  coverHeight?: number;
-  coverAlt?: string;
-  body: string;
-}) {
-  const introLine = opts.dailyIntro ? `dailyIntro: "${opts.dailyIntro}"\n` : '';
-  const coverBlock = opts.coverSrc
-    ? `cover:
-  src: "${opts.coverSrc}"
-  width: ${opts.coverWidth}
-  height: ${opts.coverHeight}
-  alt: "${opts.coverAlt ?? '封面图'}"
-  caption: "测试封面图注"
-  credit: "摄影／测试供图"
-  license: "CC BY 4.0"
-  sourceUrl: "https://example.org/cover"
-`
-    : '';
-  return `---
-slug: ${opts.slug}
-version: "${opts.version}"
-status: ready
-title: "${opts.title}"
-deck: "${opts.deck}"
-kind: essay
-processingMode: original
-topic: "${opts.topic}"
-publishedAt: "${opts.publishedAt}"
-readingMinutes: ${opts.readingMinutes}
-${introLine}authors:
-  - name: "${opts.author}"
-${coverBlock}relatedWorks: []
-aliases: []
-questions:
-  - "核心观察是什么？"
-revisionLog:
-  - version: "${opts.version}"
-    date: "${opts.publishedAt}"
-    summary: "版本 ${opts.version} 修订说明"
----
-
-${opts.body}
-`;
-}
 
 test('私人首页修订版展示与归档隔离、旧链接、旧进度及文章页导航', async ({
   page,
@@ -77,11 +18,11 @@ test('私人首页修订版展示与归档隔离、旧链接、旧进度及文�
   request,
 }) => {
   test.setTimeout(90000);
-  const temp = mkdtempSync(join(tmpdir(), 'optimal-revision-'));
-  const root = join(temp, 'data');
-  const db = openLibrary(root, true);
-  const studyDb = openStudy(root, true);
-  await importFolder(db, root, process.cwd(), true);
+  const { temp, root, db, start, stop, cleanup } = await createPrivateEnv({
+    prefix: 'optimal-revision-',
+    port,
+    request,
+  });
 
   const today = localDay();
   const leadSlug = 'field-notes-revision-demo';
@@ -106,7 +47,7 @@ test('私人首页修订版展示与归档隔离、旧链接、旧进度及文�
 
   writeFileSync(
     join(issue2Dir, 'works/lead-v1.md'),
-    makeWorkMarkdown({
+    buildWorkMarkdown({
       slug: leadSlug,
       version: '1.0',
       title: oldTitle,
@@ -115,17 +56,20 @@ test('私人首页修订版展示与归档隔离、旧链接、旧进度及文�
       topic: '城市观察',
       publishedAt: today,
       readingMinutes: 2,
-      coverSrc: '/images/v1-cover.jpg',
-      coverWidth: 1024,
-      coverHeight: 768,
-      coverAlt: '初版横幅封面',
+      padChars: 0,
+      cover: {
+        src: '/images/v1-cover.jpg',
+        width: 1024,
+        height: 768,
+        alt: '初版横幅封面',
+      },
       body: `初版第一段正文，长度较短且尚未展开核对，用于记录当时发刊的原始版本状态。\n\n## 初版小节\n\n初版小节正文，用于验证旧阅读进度回跳以及历史归档回看链接行为是否保持不变。`,
     }),
   );
 
   writeFileSync(
     join(issue2Dir, 'works/unrelated.md'),
-    makeWorkMarkdown({
+    buildWorkMarkdown({
       slug: unrelatedSlug,
       version: '1.0',
       title: '无关储备稿件标题',
@@ -134,8 +78,9 @@ test('私人首页修订版展示与归档隔离、旧链接、旧进度及文�
       topic: '储备专题',
       publishedAt: today,
       readingMinutes: 6,
+      dailySlot: 'leadWork',
       body: '这是一篇独立储备稿件的正文内容，用于确认首页不会把无关或未发布稿件带入今日首页展示区域，也不应影响现有主文修订版逻辑。',
-    }).replace('relatedWorks: []', 'dailySlot: leadWork\nrelatedWorks: []'),
+    }),
   );
 
   const issue2 = {
@@ -163,6 +108,7 @@ test('私人首页修订版展示与归档隔离、旧链接、旧进度及文�
     .prepare('SELECT headings FROM versions WHERE slug=? AND version=?')
     .get(leadSlug, '1.0') as { headings: string };
   const v1Anchor = (JSON.parse(v1Row.headings) as Array<{ slug: string }>)[0]!.slug;
+  const studyDb = openStudy(root);
   studyDb
     .prepare('INSERT INTO progress(slug,version,anchor,updated) VALUES(?,?,?,?)')
     .run(leadSlug, '1.0', v1Anchor, 100);
@@ -173,7 +119,7 @@ test('私人首页修订版展示与归档隔离、旧链接、旧进度及文�
   mkdirSync(join(futureDir, 'works'), { recursive: true });
   writeFileSync(
     join(futureDir, 'works/lead-future.md'),
-    makeWorkMarkdown({
+    buildWorkMarkdown({
       slug: leadSlug,
       version: '1.5',
       title: '未到期预排标题',
@@ -188,32 +134,16 @@ test('私人首页修订版展示与归档隔离、旧链接、旧进度及文�
   await importFolder(db, root, futureDir);
   expect(resolveRevisedLead(db, resolvedIssue2, today)).toBeUndefined();
 
-  const startServer = async () => {
-    const proc = spawn(process.execPath, ['scripts/start-private.mjs'], {
-      env: { ...process.env, OPTIMAL_LIFE_HOME: root, PORT: port },
-      stdio: 'inherit',
-    });
-    await expect
-      .poll(async () => (await request.get('/').catch(() => null))?.status())
-      .toBe(200);
-    return proc;
-  };
-  const stopServer = async (proc: ChildProcess) => {
-    if (proc.exitCode === null && proc.kill()) await once(proc, 'exit');
-  };
-
-  let server: ChildProcess | undefined;
   try {
     // Verify future-dated revision (2099-01-01) does NOT appear on / or trigger ?issue=2 banner over HTTP
-    server = await startServer();
+    await start();
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/');
     await expect(page.locator('#lead-article-title')).toHaveText(oldTitle);
     await expect(page.locator('.pa-revised-badge')).toHaveCount(0);
     await page.goto(`/works/${leadSlug}/?issue=2`);
     await expect(page.locator('.pa-version-banner')).toHaveCount(0);
-    await stopServer(server);
-    server = undefined;
+    await stop();
 
     // Also test non-ready status in DB (simulating a draft row in current) -> must NOT activate
     const draftId = db
@@ -236,7 +166,7 @@ test('私人首页修订版展示与归档隔离、旧链接、旧进度及文�
     mkdirSync(join(laterIssueDir, 'works'), { recursive: true });
     writeFileSync(
       join(laterIssueDir, 'works/issued-elsewhere.md'),
-      makeWorkMarkdown({
+      buildWorkMarkdown({
         slug: issue1Lead.slug,
         version: '9.0',
         title: '已发到别期的版本',
@@ -270,7 +200,7 @@ test('私人首页修订版展示与归档隔离、旧链接、旧进度及文�
     const v2Author = '修订作者乙';
     writeFileSync(
       join(rev2Dir, 'works/lead-v2.md'),
-      makeWorkMarkdown({
+      buildWorkMarkdown({
         slug: leadSlug,
         version: '2.0',
         title: v2Title,
@@ -278,7 +208,7 @@ test('私人首页修订版展示与归档隔离、旧链接、旧进度及文�
         author: v2Author,
         topic: '公共空间',
         publishedAt: today,
-        readingMinutes: 7,
+        readingMinutes: 8,
         body: `核对一手田野笔记后重写的第一段正文，纠正文风与细节，并补充必要的观察语境与具体比较对象。\n\n## 修订后的第二章\n\n展开连续三周的实地观测结果与适用条件，说明为何此前导语判断失真。`,
       }),
     );
@@ -287,7 +217,7 @@ test('私人首页修订版展示与归档隔离、旧链接、旧进度及文�
     // Verify pinnedVersion in Issue 2 remains untouched at 1.0
     expect(issue(db, 2)!.lead.pinnedVersion).toBe('1.0');
 
-    server = await startServer();
+    await start();
 
     // 1. Homepage (/) with v2.0 (no dailyIntro, no cover):
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -296,7 +226,7 @@ test('私人首页修订版展示与归档隔离、旧链接、旧进度及文�
     await expect(page.locator('#lead-article-title')).toHaveText(v2Title);
     await expect(page.locator('.lead-deck')).toHaveText(v2Deck);
     await expect(page.locator('#lead-article .meta-line')).toContainText(v2Author);
-    await expect(page.locator('#lead-article .meta-line')).toContainText('约 7 分钟');
+    await expect(page.locator('#lead-article .meta-line')).toContainText('约 8 分钟');
     await expect(page.locator('#lead-article .lead-figure')).toHaveCount(0);
     await expect(page.locator('#lead-article.pa-lead-spread--text-only')).toBeVisible();
     await expect(page.locator('#lead-article .pa-revised-badge')).toHaveText('修订版');
@@ -326,7 +256,7 @@ test('私人首页修订版展示与归档隔离、旧链接、旧进度及文�
     await expect(page.locator('.resume-line a')).toContainText(oldTitle);
 
     // 2. Import v3.0 WITH dailyIntro AND new cover -> verify homepage updates cover + sidebar dailyIntro
-    await stopServer(server);
+    await stop();
     const rev3Dir = join(temp, 'rev3');
     mkdirSync(join(rev3Dir, 'works'), { recursive: true });
     mkdirSync(join(rev3Dir, 'images'), { recursive: true });
@@ -340,7 +270,7 @@ test('私人首页修订版展示与归档隔离、旧链接、旧进度及文�
     const v3Author = '修订作者丙';
     writeFileSync(
       join(rev3Dir, 'works/lead-v3.md'),
-      makeWorkMarkdown({
+      buildWorkMarkdown({
         slug: leadSlug,
         version: '3.0',
         title: v3Title,
@@ -350,15 +280,17 @@ test('私人首页修订版展示与归档隔离、旧链接、旧进度及文�
         publishedAt: today,
         readingMinutes: 8,
         dailyIntro: v3Intro,
-        coverSrc: '/images/v3-cover.jpg',
-        coverWidth: 1024,
-        coverHeight: 733,
-        coverAlt: '修订版春日长椅封面',
+        cover: {
+          src: '/images/v3-cover.jpg',
+          width: 1024,
+          height: 733,
+          alt: '修订版春日长椅封面',
+        },
         body: `终定修订版第一段正文，包含完整依据与比较条件，适合读者独立阅读并据此核对相关观察记录。\n\n## 复核记录\n\n详细列出四次复核的条件与误差范围，保留完整来源与边界说明供进一步查证。`,
       }),
     );
     await importFolder(db, root, rev3Dir);
-    server = await startServer();
+    await start();
 
     await page.goto('/');
     await expect(page.locator('#lead-article-title')).toHaveText(v3Title);
@@ -373,10 +305,7 @@ test('私人首页修订版展示与归档隔离、旧链接、旧进度及文�
     await expect(page.locator('.pa-issue-theme')).toHaveText('公共空间改造');
     await expect(page.locator('.pa-issue-toc')).toContainText(v3Title);
 
-    const homeAxe = await new AxeBuilder({ page })
-      .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
-      .analyze();
-    expect(homeAxe.violations).toEqual([]);
+    await assertNoAxeViolations(page, 'revision home');
 
     // 3. Enter revised article from homepage -> /works/<slug>/
     await page.locator('.lead-cta').click();
@@ -404,10 +333,7 @@ test('私人首页修订版展示与归档隔离、旧链接、旧进度及文�
       `/works/${sideSlugA}/?issue=2`,
     );
 
-    const articleAxe = await new AxeBuilder({ page })
-      .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
-      .analyze();
-    expect(articleAxe.violations).toEqual([]);
+    await assertNoAxeViolations(page, 'revision article');
 
     // Navigate to secondary work via sidebar, then click lead in sidebar (?issue=2)
     await peerLinks.nth(0).click();
@@ -447,10 +373,7 @@ test('私人首页修订版展示与归档隔离、旧链接、旧进度及文�
     await expect(details).not.toHaveAttribute('open', '');
     await expect(banner.locator('.pa-version-banner-meta')).toBeHidden();
 
-    const oldIssueAxe = await new AxeBuilder({ page })
-      .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
-      .analyze();
-    expect(oldIssueAxe.violations).toEqual([]);
+    await assertNoAxeViolations(page, 'revision old issue');
 
     // Dark-mode Axe check on historical banner (including expanded details)
     await page.locator('details.pa-prefs > summary').click();
@@ -460,10 +383,7 @@ test('私人首页修订版展示与归档隔离、旧链接、旧进度及文�
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
     await details.locator('> summary').click();
     await expect(details).toHaveAttribute('open', '');
-    const darkBannerAxe = await new AxeBuilder({ page })
-      .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
-      .analyze();
-    expect(darkBannerAxe.violations).toEqual([]);
+    await assertNoAxeViolations(page, 'revision dark banner');
     await page.locator('details.pa-prefs > summary').click();
     await page.locator('details.pa-prefs [data-pref-key="theme"][data-pref-value="light"]').click();
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
@@ -547,8 +467,6 @@ test('私人首页修订版展示与归档隔离、旧链接、旧进度及文�
     await expect(noJsPage.locator('.pa-title')).toHaveText(v3Title);
     await noJsCtx.close();
   } finally {
-    if (server) await stopServer(server);
-    db.close();
-    rmSync(temp, { recursive: true, force: true });
+    await cleanup();
   }
 });
