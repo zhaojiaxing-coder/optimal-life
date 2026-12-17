@@ -168,8 +168,8 @@ flowchart TD
 
 1. **搬迁后端领域代码到 `server/`**：
    - `src/storage/*` → `server/storage/*`
-   - `scripts/sources/{catalog,channels,discovery,feedback-view,local-model,preferences,prioritize,ranking,reader,screen,service,sync}.ts` 及 `infer.py`、`qwen3-4b.sha256` → `server/sources/`
-   - `prioritize.ts` 现为 `pnpm run rank` 的可执行入口。保留薄 CLI 解析参数，迁入领域层的代码由显式调用触发。同步核对相邻的推理脚本与校验清单路径。
+   - `scripts/sources/{catalog,channels,discovery,feedback-view,preferences,prioritize,ranking,reader,screen,service,sync}.ts` 及新增 `llm-client.ts` → `server/sources/`
+   - `prioritize.ts` 现为 `pnpm run rank` 的可执行入口。保留薄 CLI 解析参数，迁入领域层的代码由显式调用触发。
    - `scripts/editorial/review.ts` → `server/editorial/review.ts`
    - `scripts/shared/build.ts` → `server/shared/build.ts`
    - `scripts/` 中保留薄 CLI 入口（`daily.ts`、`library.ts`、`sources/index.ts`、`shared/index.ts`、`start-private.mjs`、`serve-dist.mjs`、`validate-content.ts`、`verify.ts`）。

@@ -26,7 +26,8 @@ function note(row?: Ranked) {
     r.anchor && row.article.license
       ? ` · <a href="#p${safe(row.article.digest)}">跳到依据段落</a> “${safe(r.anchor)}…”`
       : ' · 请回原站核对';
-  return `<details class="review"><summary>AI 初审 · ${score} 分${personal(row)} · ${r.verification ? '需专项核实' : '待编审核对'}</summary>
+  const label = r.source === 'rules' ? '规则初筛' : 'AI 初审';
+  return `<details class="review"><summary>${label} · ${score} 分${personal(row)} · ${r.verification ? '需专项核实' : '待编审核对'}</summary>
     <p>${r.verification ? '专项核对时请回看原文中的适用条件、市场或人群、数据时间与例外。' : safe(question(row.article, r))}</p>
     ${r.verification ? '' : '<p><b>再想一步</b>　' + safe(r.limit) + '</p>'}
     <small>从 ${r.sampled} 个片段中选取 · 抽取文本第 ${r.paragraph} 段${anchor}<br>
@@ -38,7 +39,7 @@ function recommendations(rows: Ranked[]) {
   if (!picks.length)
     return '<section id="priority"><h2>值得先读</h2><p>暂无新的合适材料，仍可从目录回看。</p></section>';
   return `<section id="priority"><h2>值得先读</h2>
-  <p>本机 AI 抽读了 ${rows.length} 篇，从中挑出 ${picks.length} 个不同方向。分数只表示阅读优先级，重要判断仍需另核。</p>
+  <p>共初审了 ${rows.length} 篇（挑出 ${picks.length} 个不同方向）。分数只表示阅读优先级，重要判断仍需另核。</p>
   <details><summary>怎么选的</summary><p>可迁移性占 36 分，认知增量和论据各占 28 分，七个偏好方向另加 8 分。得分至少 60 分且论据至少 2 分才入选。初审过线后，按初审分加个人偏好调整值排序。每个方向最多一篇，同一站点最多两篇。展开文章下的初审记录，可以核对段落和局限。</p></details>
   <ol>${picks
     .map((row) => {

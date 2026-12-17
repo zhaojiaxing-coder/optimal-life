@@ -30,9 +30,9 @@
 
 ### AI 初审和阅读价值排序
 
-采集后单独执行 `pnpm run rank`，再打开本机书架。新材料或采用状态改变时重跑即可。只想处理离线材料和已有结果，用 `pnpm run rank --offline`。两条命令都不审批、不建稿、不发刊。来源同步与排序依次运行，避免同时写书架。只运行 `sources` 不会启动模型。
+采集后单独执行 `pnpm run rank`，再打开本机书架。新材料或采用状态改变时重跑即可。只想处理离线材料和已有结果，用 `pnpm run rank --offline`；只想跑纯 TypeScript 确定性规则不调外部 API，用 `pnpm run rank --rules-only`。两条命令都不审批、不建稿、不发刊。来源同步与排序依次运行，避免同时写书架。只运行 `sources` 不会调用模型。
 
-- **从问题开始读。** “值得先读”最多列 7 篇。点击问题后展开“AI 初审”，能看到评分、抽读范围和选中段落。离线材料可点“跳到依据段落”查看上下文。仅链接材料需点原题回原站，段号按采集器抽出的文字计，可能与网页不同。普通问题含数字或不成问句时，书架改用原有导读。重要判断仅展示导读与专项提示。
+- **从问题开始读。** “值得先读”最多列 7 篇。点击问题后展开“AI 初审”或“规则初筛”，能看到评分、抽读范围和选中段落。离线材料可点“跳到依据段落”查看上下文。仅链接材料需点原题回原站，段号按采集器抽出的文字计，可能与网页不同。普通问题含数字或不成问句时，书架改用原有导读。重要判断仅展示导读与专项提示。
 - **读什么。** [排序入口](../server/sources/prioritize.ts)只读现有编审状态，排除已采用、已有草稿、待复查和最近核查失败的候选。[初审流程](../server/sources/screen.ts)优先用已许可的本地正文。仅有链接且没有缓存时，按清单回原站，核对题名与正文摘要值。原作变更就暂缓，运行 `pnpm run sources --refresh` 后再评。拒绝访问或限流时暂缓同站，继续其他站。不会根据题名猜分。
 - **凭什么评。** [抽样与评分](../server/sources/ranking.ts)把长文分区，含汉字的材料最多取 7 段，其他最多 12 段，每段最多 750 字符。模型只接收题名、方向、导读和编号片段，返回中文问题、局限、评分、风险和原文定位。程序核对段号与逐字短语，拒绝非法结构、越界评分和明显推介措辞。失败后缩短片段重试一次，仍失败就留空。模型标为推广的候选不推荐。段落存在只能证明定位成功，无法保证模型正确理解整篇文章。
 - **怎样排。** 三项各评 0–4 级，可迁移性乘 9、认知增量乘 7、论据乘 7。金融、股票、基金、AI、养生健身、人情世故、世界与社会运行规则加 8 分。总分至少 60 且论据至少 2 才能入选。每方向最多一篇、每主机名最多两篇，按标题或概念相近程度抑制重复。限制只作用于推荐区，目录里仍保留原有材料。规则和权重是首版编辑选择，尚未按读者反馈训练。
@@ -61,28 +61,21 @@
 
 回归入口为 `pnpm run test:sources` 和 `pnpm run verify`。2026-12-17 对真实来源库的隔离副本进行模拟，选择 FINRA 的基金文章「已经知道」后，另一篇基金收费文章减 8，基金估值材料保持原分。撤销后先读区恢复此前顺序。该实验验证排序响应，未测量长期满意度。
 
-#### 本机推理环境
+#### 初审与外部推理配置
 
-当前 Mac 已配置。[本机进程](../server/sources/local-model.ts)通过标准输入输出与 [MLX 推理脚本](../server/sources/infer.py)交互。每次运行按需加载一次模型，使用离线模式，无需外部 AI 密钥。未安装模型时仍可阅读和复用有效缓存。下列命令供新的 Apple 芯片 Mac 从项目根目录首次安装，需有 uv，环境和权重实测共约 2.5 GB。模型来自 [ModelScope 上的 MLX Community 量化版](https://modelscope.cn/models/mlx-community/Qwen3-4B-Instruct-2507-4bit)，逐文件核对[本次实测的 SHA-256](../server/sources/qwen3-4b.sha256)。上游文件有变化时先核查版本。
+初审采用「**纯 TypeScript 确定性规则 + 外部 OpenAI 兼容 API**」两层架构，不依赖本地 Python 或大体积权重：
 
-```sh
-(
-  set -eu
-  base="${OPTIMAL_LIFE_HOME:-$HOME/Library/Application Support/Optimal Life}/models"
-  dir="$base/qwen3-4b"
-  test ! -e "$base/runtime" && test ! -e "$dir" || exit 1
-  mkdir -p "$dir"
-  uv venv --python 3.12 "$base/runtime"
-  uv pip install --python "$base/runtime/bin/python" mlx-lm==0.32.2 mlx==0.32.5 transformers==5.27.1
-  source_url="https://modelscope.cn/models/mlx-community/Qwen3-4B-Instruct-2507-4bit/resolve/master"
-  while read -r digest name
-  do
-    curl -fLsS --retry 2 "$source_url/$name" -o "$dir/$name.tmp"
-    printf '%s  %s\n' "$digest" "$dir/$name.tmp" | shasum -a 256 -c -
-    mv "$dir/$name.tmp" "$dir/$name"
-  done < server/sources/qwen3-4b.sha256
-)
-```
+1. **确定性规则层（`ts-rules-v1`）**：在 [排序器](../server/sources/ranking.ts) 中基于段落内的数值、对照、示例、方法线索及推介拦截词做零成本规则初筛。未配置外部 API 密钥或传入 `--rules-only` 时自动降级使用该层，书架始终可用。
+2. **外部模型层**：[API 客户端](../server/sources/llm-client.ts) 通过原生 `fetch` 调用 OpenAI 兼容接口，默认使用 DeepSeek (`https://api.deepseek.com/v1`，模型 `deepseek-flash`，推理档位 `reasoning_effort: low`，开启 `response_format: { type: 'json_object' }`)。仅向外部接口发送公开候选的标题、方向、导读与抽样段落，不发送阅读记录、偏好反馈等私人数据。
+
+凭据存放在仓外 `$OPTIMAL_LIFE_HOME/ai.env`（默认 `~/Library/Application Support/Optimal Life/ai.env`，权限 `600`，拒绝符号链接），也可通过环境变量覆盖（环境变量优先级高于 `ai.env`）：
+
+| 变量名 | 默认值 | 说明 |
+| :--- | :--- | :--- |
+| `OPTIMAL_LIFE_AI_API_KEY`（或 `DEEPSEEK_API_KEY`） | 无 | 外部 API 密钥；未配置时自动降级到纯 TS 规则层 |
+| `OPTIMAL_LIFE_AI_BASE_URL`（或 `DEEPSEEK_BASE_URL`） | `https://api.deepseek.com/v1` | OpenAI 兼容接口根地址（仅接受 `https://` 或本机回环地址） |
+| `OPTIMAL_LIFE_AI_MODEL`（或 `DEEPSEEK_MODEL`） | `deepseek-flash` | 模型名，会计入缓存键，切换模型后按需重评 |
+| `OPTIMAL_LIFE_AI_EFFORT` | `low` | 推理档位：`none` / `low` / `medium` / `high` / `max` |
 
 ## 一、先选值得留下的材料
 

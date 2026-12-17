@@ -8,6 +8,7 @@ import { question } from './reader';
 
 export interface PrioritizeOptions {
   offline?: boolean;
+  rulesOnly?: boolean;
 }
 
 export async function prioritizeSources(root: string, options: PrioritizeOptions = {}) {
@@ -27,15 +28,12 @@ export async function prioritizeSources(root: string, options: PrioritizeOptions
     db?.close();
   }
   const { articles, paused } = await sync(dir, { offline: true });
-  const report = await screen(
-    dir,
-    articles,
-    excluded,
-    join(root, 'models'),
-    options.offline ?? false,
-    undefined,
+  const report = await screen(dir, articles, excluded, {
+    root,
+    offline: options.offline ?? false,
+    rulesOnly: options.rulesOnly ?? false,
     paused,
-  );
+  });
   await sync(dir, { offline: true });
   const current = new Map(articles.map((a) => [a.digest, a]));
   const picks = report.ranked

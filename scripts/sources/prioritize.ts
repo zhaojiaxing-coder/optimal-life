@@ -2,17 +2,23 @@ import { home } from '@server/storage/database';
 import { prioritizeSources } from '@server/sources/prioritize';
 
 const args = process.argv.slice(2);
-if (args.length > 1 || args.some((a) => a !== '--offline'))
-  throw new Error('用法 pnpm run rank [--offline]');
+const allowed = new Set(['--offline', '--rules-only']);
+if (args.some((a) => !allowed.has(a)))
+  throw new Error('用法 pnpm run rank [--offline] [--rules-only]');
 
 const { report, picks } = await prioritizeSources(home(), {
   offline: args.includes('--offline'),
+  rulesOnly: args.includes('--rules-only'),
 });
 console.log(
+  '模型',
+  report.model,
   '已初审',
   report.ranked.length,
-  '模型调用',
+  'AI调用',
   report.calls,
+  '规则初筛',
+  report.ruled,
   '复用',
   report.cached,
   '原站请求',
