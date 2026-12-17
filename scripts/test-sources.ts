@@ -44,6 +44,16 @@ assert.throws(() => parseArticle(job('https://a.test'), '<title>Example</title><
 assert.throws(() => parseArticle(job('https://a.test'), html.replace('Example', 'Catalog')));
 const sample = parseArticle(job('https://a.test'), html);
 assert.equal(sample.body, undefined);
+const illustrated = parseArticle(job('https://a.test/story'), html.replace('</article>', `
+  <figure><img src="/chart.png"><figcaption>费用图</figcaption></figure>
+  <iframe src="https://www.youtube.com/embed/SNJduzbAzdY" title="股票"></iframe>
+  <img src="data:,no"><iframe src="https://ads.test/frame"></iframe>
+  <aside><img src="https://ads.test/banner"></aside></article>`));
+assert.deepEqual(illustrated.media, [
+  { kind:'image', url:'https://a.test/chart.png', label:'费用图' },
+  { kind:'video', url:'https://www.youtube.com/embed/SNJduzbAzdY', label:'股票' },
+]);
+assert.equal(illustrated.digest, sample.digest);
 assert.equal(unique([sample, { ...sample, url: 'https://b.test', topic: '基金' }]).length, 1);
 assert.equal(Object.keys(topics).length, 18);
 for (const items of Object.values(topics)) {

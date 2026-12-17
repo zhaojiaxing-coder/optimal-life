@@ -28,6 +28,7 @@ export const needsReview = (topic: string) => /金融|股票|基金|法律|养�
 export interface Article {
   discovery?: Discovery;
   stale?: boolean;
+  media?: { kind: 'image' | 'video' | 'table'; url: string; label: string }[];
   topic: string;
   publisher: string;
   url: string;
@@ -64,6 +65,24 @@ export function extract(job: Job, raw: string, permission = '') {
           .text(),
   );
   if (!job.titleMatch.test(title)) throw new Error('题名不符：' + title.slice(0, 100));
+  // Collect references before dropping figures from the text digest. No asset fetch or embed.
+  const media: NonNullable<Article['media']> = [];
+  const seenMedia = new Set<string>();
+  $(job.selector).first().find('img,video,iframe,table').each((_, el) => {
+    const node = $(el);
+    if (node.closest('nav,footer,aside,form,.sidebar,.navbar').length) return;
+    const table = node.is('table');
+    const raw = table ? url : node.attr('src') || node.attr('data-src') || node.find('source').first().attr('src');
+    if (!raw || !URL.canParse(raw, url)) return;
+    const link = new URL(raw, url);
+    if (link.protocol !== 'https:' || link.username || link.password) return;
+    if (node.is('iframe') && !/^(?:www\.)?(?:youtube(?:-nocookie)?\.com|player\.vimeo\.com)$/.test(link.hostname)) return;
+    if (!table && seenMedia.has(link.href)) return;
+    seenMedia.add(link.href);
+    const caption = node.closest('figure,.figure,.table').find('figcaption,.title').first().text();
+    const label = clean(caption || node.attr('alt') || node.attr('title') || node.find('caption').text()).slice(0, 160);
+    media.push({ kind: table ? 'table' : node.is('img') ? 'image' : 'video', url: link.href, label });
+  });
   $(
     'script,template,style,nav,footer,form,aside,button,figure,.sidebar,.navbar,.references,.footnote,.copyright',
   ).remove();
@@ -110,6 +129,7 @@ export function extract(job: Job, raw: string, permission = '') {
     author: $('meta[name=author]').attr('content') || undefined,
     published: $('meta[property="article:published_time"]').attr('content') || job.discovery?.published,
   };
+  if (media.length) article.media = media;
   // Retain only allowlisted educational text after verifying its specific license.
   const cc = 'https://creativecommons.org/licenses/by-nc-sa/3.0/';
   if (

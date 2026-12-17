@@ -319,6 +319,28 @@ const slotVariant = (slotKey: string, idx: number) => {
             <slot />
           </div>
 
+          <script>
+            // Only a reader action may contact the video host. Keep both original links intact.
+            for (const link of document.querySelectorAll<HTMLAnchorElement>('.pa-article .prose a.editorial-video')) {
+              const match = /^https:\/\/www\.youtube\.com\/watch\?v=([A-Za-z0-9_-]{11})$/.exec(link.href);
+              if (!match) continue;
+              const button = document.createElement('button');
+              button.type = 'button';
+              button.className = 'pa-play-video';
+              button.textContent = '▶  在本页播放';
+              button.addEventListener('click', () => {
+                const frame = document.createElement('iframe');
+                frame.title = link.textContent || '配套视频';
+                frame.src = 'https://www.youtube-nocookie.com/embed/' + match[1];
+                frame.referrerPolicy = 'strict-origin';
+                frame.allowFullscreen = true;
+                frame.className = 'pa-inline-video';
+                button.replaceWith(frame);
+                frame.focus();
+              }, { once: true });
+              link.before(button);
+            }
+          </script>
           <slot name="after-prose" />
 
           <SourcesColophon

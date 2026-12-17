@@ -1887,3 +1887,36 @@ html[data-surface='personal-article'] .photo-banner-copy {
     gap: 16px;
   }
 }
+
+/* Keep diagrams intact and limit the height of portrait originals. */
+html[data-surface='personal-article'] .prose .editorial-figure {
+  max-width: 840px;
+  margin: 2em auto;
+}
+html[data-surface='personal-article'] .prose .editorial-figure img {
+  display: block;
+  max-width: 100%;
+  width: auto;
+  height: auto;
+  max-height: 620px;
+  margin: auto;
+  object-fit: contain;
+}
+html[data-surface='personal-article'] .pa-inline-video {
+  display: block;
+  width: min(100%, 840px);
+  aspect-ratio: 16 / 9;
+  border: 0;
+  margin: 1.5em auto 0.5em;
+}
+html[data-surface='personal-article'] .pa-play-video {
+  background: var(--accent);
+  color: var(--paper);
+  font: inherit;
+  font-size: 0.9em;
+  padding: 0.35em 1em;
+  margin-right: 0.8em;
+  border: 0;
+  border-radius: 6px;
+  cursor: pointer;
+}
