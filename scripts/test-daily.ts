@@ -217,6 +217,10 @@ try {
     else assert.throws(() => review(root, id), /待扩写|需精简/);
   }
   edit();
+  // A media-only upstream change must prevent a stale text-only approval.
+  cache({ ...article, media: [{kind: 'image', url:'https://example.org/chart.png', label:'原图'}] });
+  assert.throws(() => review(root, id), /图文导入/);
+  cache(article);
   assert.equal(draft(root, id), path);
   const check = review(root, id);
   assert.equal(search(db, '芦苇田').length, 0);

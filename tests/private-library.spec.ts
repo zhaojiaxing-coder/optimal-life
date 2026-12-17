@@ -71,7 +71,8 @@ test('私人站 /library/ 文章库：成稿全量排序与筛选、专题原文
       topic: '家居观察',
       publishedAt: today,
       readingMinutes: 5,
-      body: '未入刊成稿丙的正文内容，用于验证最新入库且同主题的成稿排序在最前，并支持主题筛选。',
+      body: '未入刊成稿丙的正文内容，用于验证最新入库且同主题的成稿排序在最前，并支持主题筛选。' +
+        '\n\n<a class="editorial-video" href="https://www.youtube.com/watch?v=SNJduzbAzdY">原片</a>',
     }),
   );
 
@@ -426,6 +427,14 @@ test('私人站 /library/ 文章库：成稿全量排序与筛选、专题原文
     // Direct navigation to reserve work /works/reserve-gamma/
     await page.locator('.lib-work-title a[href="/works/reserve-gamma/"]').click();
     await expect(page).toHaveURL('/works/reserve-gamma/');
+    // Desktop reader must not load the player before an explicit request.
+    await expect(page.locator('.pa-inline-video')).toHaveCount(0);
+    await page.route('https://www.youtube-nocookie.com/**', route => route.abort());
+    await page.locator('.pa-play-video').click();
+    await expect(page.locator('.pa-inline-video')).toHaveAttribute(
+      'src', 'https://www.youtube-nocookie.com/embed/SNJduzbAzdY',
+    );
+    await expect(page.locator('a.editorial-video')).toBeVisible();
     await expect(page.locator('.pa-title')).toHaveText('未入刊成稿丙：同日最新入库');
     await page.locator('.pa-crumb-issue').click();
     await expect(page).toHaveURL('/library/');
