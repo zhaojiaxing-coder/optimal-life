@@ -8,7 +8,10 @@ import {
 import { type DB, transaction, checkMedia } from './database';
 import { insertIssue, renderSanitizedHtml } from './import';
 
-export const LEAD_MIN_EFFECTIVE_CHARS = 1800;
+const CHARS_PER_MINUTE = 400;
+export const LEAD_MIN_EFFECTIVE_CHARS = 7 * CHARS_PER_MINUTE;
+const MIN_CHARS = 5 * CHARS_PER_MINUTE;
+const MAX_CHARS = 20 * CHARS_PER_MINUTE;
 
 const BLOCK_TAGS = new Set([
   'address',
@@ -52,7 +55,7 @@ export function extractMarkdownBody(md: string) {
 
 function extractVisibleBlocks(html: string) {
   const $ = load(html, null, false);
-  $('h1, h2, h3, h4, h5, h6, script, style, noscript, template').remove();
+  $('h1, h2, h3, h4, h5, h6, figure, figcaption, script, style, noscript, template').remove();
   $('br').replaceWith('\n');
 
   const blocks: string[] = [];
@@ -130,37 +133,25 @@ export function effectiveVisibleChars(body: string) {
   return effectiveVisibleCharsFromHtml(renderSanitizedHtml(body));
 }
 
-export interface LeadDepthResult {
-  ok: boolean;
-  effectiveChars: number;
-  minChars: number;
-  reason?: string;
-}
-
-function buildLeadDepth(effectiveChars: number, minChars: number): LeadDepthResult {
-  if (effectiveChars >= minChars) return { ok: true, effectiveChars, minChars };
+// Compare before rounding. A 4.9-minute piece must not qualify as a five-minute read.
+export function assessReading(chars: number, lead = false) {
+  const minimum = lead ? LEAD_MIN_EFFECTIVE_CHARS : MIN_CHARS;
+  const reason = chars < minimum
+    ? `${lead ? '主文' : '文章'}待扩写：正文 ${chars} 字，至少 ${minimum} 字，建议补充证据、反例和实际推演。`
+    : chars > MAX_CHARS ? `需精简：正文 ${chars} 字，超过 ${MAX_CHARS} 字。` : undefined;
   return {
-    ok: false,
-    effectiveChars,
-    minChars,
-    reason:
-      `主文待扩写：有效可见正文约 ${effectiveChars} 字（已去标题、标记、空白与重复段落），低于下限 ${minChars} 字；` +
-      '建议对照原文补足具体问题、证据与边界、替代选择及日常迁移推演后重新核对，或改设为副栏（knowledgeWork/discoveryWork/artWork）。',
+    reason,
+    minutes: Math.max(1, Math.ceil(chars / CHARS_PER_MINUTE)),
+    short: chars < LEAD_MIN_EFFECTIVE_CHARS,
   };
 }
 
-export function assessLeadDepth(
-  body: string,
-  minChars = LEAD_MIN_EFFECTIVE_CHARS,
-): LeadDepthResult {
-  return buildLeadDepth(effectiveVisibleChars(body), minChars);
-}
-
-export function assessLeadDepthFromHtml(
-  html: string,
-  minChars = LEAD_MIN_EFFECTIVE_CHARS,
-): LeadDepthResult {
-  return buildLeadDepth(effectiveVisibleCharsFromHtml(html), minChars);
+export function assessWork(data: WorkFrontmatter, html: string, lead = data.dailySlot === 'leadWork') {
+  // The duration of a gallery or an external article cannot be inferred from its local caption.
+  const chars = data.kind === 'photo_story' || data.kind === 'external_curated'
+    ? data.readingMinutes * CHARS_PER_MINUTE
+    : effectiveVisibleCharsFromHtml(html);
+  return assessReading(chars, lead);
 }
 
 export function localDay(date = new Date()) {
@@ -182,6 +173,7 @@ function slot(key: Slot, work?: WorkFrontmatter) {
 function select(db: DB, root: string, day: string) {
   const picks: Partial<Record<Slot, WorkFrontmatter>> = {};
   const skipped: string[] = [];
+  const shorts = new Map<Slot, WorkFrontmatter>();
   let leads = 0;
   // An updated version of an issued work does not count as a new article.
   const rows = db.prepare(`
@@ -201,13 +193,11 @@ function select(db: DB, root: string, day: string) {
       const counts = indexed.get(row.id!);
       if (!counts?.total || counts.total !== counts.indexed) throw new Error('索引不完整');
       checkMedia(db, root, Number(row.id));
-      if (key === 'leadWork' && data.reviewDigest && data.kind === 'essay') {
-        const html =
-          row.html != null
-            ? String(row.html)
-            : renderSanitizedHtml(extractMarkdownBody(String(row.md)));
-        const depth = assessLeadDepthFromHtml(html);
-        if (!depth.ok) throw new Error(depth.reason);
+      const depth = assessWork(data, String(row.html));
+      if (depth.reason) throw new Error(depth.reason);
+      if (depth.short) {
+        if (!shorts.has(key)) shorts.set(key, data);
+        continue;
       }
       if (key === 'leadWork') leads++;
       picks[key] ??= data;
@@ -216,6 +206,12 @@ function select(db: DB, root: string, day: string) {
         String(row.slug) + ' · ' + (error instanceof Error ? error.message : String(error)),
       );
     }
+  }
+  // Fill at most one vacant secondary slot after all full-length candidates.
+  for (const [key, data] of shorts) {
+    if (picks[key]) continue;
+    picks[key] = data;
+    break;
   }
   return { picks, leads, skipped };
 }

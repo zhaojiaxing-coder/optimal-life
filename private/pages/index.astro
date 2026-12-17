@@ -1,5 +1,6 @@
 ---
 import '../library.css';
+import { listLibraryWorks } from '../library-index';
 import { readEdition } from '../edition';
 import { read, study } from '../library';
 import { resolveRevisedLead } from '../revision';
@@ -17,7 +18,7 @@ try {
   const result=read(db=>{
     const edition=readEdition(db);
     if(!edition) {
-      const ready=db.prepare("SELECT slug,json_extract(data,'$.title') AS title FROM current JOIN versions USING(id,slug) ORDER BY id DESC LIMIT 5").all();
+      const ready=listLibraryWorks(db).slice(0,5);
       return {ready};
     }
     const {resolved,isOverridden}=edition;

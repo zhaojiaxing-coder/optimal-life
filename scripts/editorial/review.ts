@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { z } from 'zod';
 import { type DB, digest, outside } from '../../src/storage/database';
 import { addReviewedText, install } from '../../src/storage/import';
-import { assessLeadDepth, effectiveVisibleChars, localDay } from '../../src/storage/daily';
+import { assessReading, effectiveVisibleChars, localDay } from '../../src/storage/daily';
 import { jobs } from '../sources/catalog';
 import { trustedChapter } from '../sources/discovery';
 import { needsReview, type Article } from '../sources/service';
@@ -117,6 +117,7 @@ export function draft(root: string, id: string) {
     keep(path, {
       observation,
       source: article.url,
+      media: article.media ?? [],
       slug: '',
       version: '1.0',
       dailySlot: 'leadWork',
@@ -169,12 +170,12 @@ export function review(root: string, id: string) {
   if (!data.body.includes(data.claim)) throw new Error('稿件中找不到所核对的句子');
   if (!/\p{Script=Han}/u.test(data.body) || data.body.trim() === article.body!.trim())
     throw new Error('只接收独立撰写的中文稿件');
-  if (data.dailySlot === 'leadWork') {
-    const depth = assessLeadDepth(data.body);
-    if (!depth.ok) throw new Error(depth.reason);
-  }
+  const depth = assessReading(effectiveVisibleChars(data.body), data.dailySlot === 'leadWork');
+  if (depth.reason) throw new Error(depth.reason);
+  if (article.media?.length)
+    throw new Error('原文含图表或视频，请逐项核实授权，配图或注明原站入口后走图文导入。');
   const hash = digest(JSON.stringify([observation, digest(raw)]));
-  return { hash, data, article };
+  return { hash, data, article, minutes: depth.minutes };
 }
 
 export async function approve(
@@ -202,7 +203,7 @@ export async function approve(
     processingMode: 'original',
     topic: a.topic,
     publishedAt: day,
-    readingMinutes: Math.max(1, Math.ceil(effectiveVisibleChars(d.body) / 400)),
+    readingMinutes: checked.minutes,
     dailySlot: d.dailySlot,
     dailyIntro: d.intro || undefined,
     reviewDigest: hash,

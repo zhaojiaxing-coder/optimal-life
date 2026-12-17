@@ -2,7 +2,7 @@ import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync } from '
 import path from 'node:path';
 import { resolveIssue, type ResolvedIssue, type WorkEntry } from '../src/lib/content';
 import { issueDataSchema, type IssueSlot } from '../src/lib/schemas';
-import { localDay } from '../src/storage/daily';
+import { assessWork, localDay } from '../src/storage/daily';
 import { type DB, home, outside } from '../src/storage/database';
 import { issue, work } from '../src/storage/read';
 
@@ -107,6 +107,7 @@ export function resolveEdition(
 
     const seenSlugs = new Set<string>();
     const entries: WorkEntry[] = [];
+    let shorts = 0;
     for (const slot of slots) {
       if (!slot.slug.trim() || !slot.version.trim() || !slot.sectionLabel.trim()) {
         return fallback;
@@ -124,6 +125,9 @@ export function resolveEdition(
       ) {
         return fallback;
       }
+      const depth = assessWork(loaded.data, loaded.html, slot === candidate.leadWork);
+      if (depth.reason || (depth.short && ++shorts > 1)) return fallback;
+      loaded.data.readingMinutes = depth.minutes;
       entries.push(loaded);
     }
 

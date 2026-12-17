@@ -1,5 +1,5 @@
 import { type ResolvedIssue } from '../src/lib/content';
-import { localDay } from '../src/storage/daily';
+import { assessWork, localDay } from '../src/storage/daily';
 import { type DB } from '../src/storage/database';
 import { work, type StoredWork } from '../src/storage/read';
 import {
@@ -34,6 +34,9 @@ export function resolveRevisedLead(
     .prepare('SELECT 1 FROM slots JOIN versions USING(id) WHERE slug=? AND version=?')
     .get(leadSlug, version);
   if (issuedElsewhere) return undefined;
+  const depth = assessWork(current.data, current.html, true);
+  if (depth.reason) return undefined;
+  current.data.readingMinutes = depth.minutes;
   return current;
 }
 
@@ -49,7 +52,8 @@ export function isReadableRevision(
   return (
     current.data.version !== viewingVersion &&
     current.data.status === 'ready' &&
-    current.data.publishedAt <= day
+    current.data.publishedAt <= day &&
+    !assessWork(current.data, current.html).reason
   );
 }
 

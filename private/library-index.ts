@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { hash, type Article } from '../scripts/sources/service';
 import { topics as catalogTopics } from '../scripts/sources/catalog';
 import { workFrontmatterSchema } from '../src/lib/schemas';
-import { localDay } from '../src/storage/daily';
+import { assessWork, localDay } from '../src/storage/daily';
 import { type DB, home, outside } from '../src/storage/database';
 import { issue, work } from '../src/storage/read';
 import sample from '../src/content/issues/issue-01.json' with { type: 'json' };
@@ -118,12 +118,14 @@ export function listLibraryWorks(db: DB, day = localDay(), root = home()): Libra
     const data = parsed.data;
     if (data.status !== 'ready' || data.publishedAt > day) continue;
 
+    const depth = assessWork(data, entry.html);
+    if (depth.reason) continue;
     items.push({
       id,
       slug: data.slug,
       title: data.title,
       topic: data.topic,
-      readingMinutes: data.readingMinutes,
+      readingMinutes: depth.minutes,
       deck: data.deck,
       publishedAt: data.publishedAt,
     });

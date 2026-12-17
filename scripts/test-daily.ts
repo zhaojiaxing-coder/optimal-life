@@ -49,7 +49,7 @@ const id = article.digest.slice(0, 10);
 function buildDeepBody(leadClaim: string, label: string) {
   const paragraphs = [leadClaim, '## 新的起点', '仓外芦苇田，从新的起点重算下一步的时间。'];
   const scenes = ['地铁站口', '菜市场摊位', '社区图书馆', '医院挂号处', '老街修车铺', '轮渡码头'];
-  for (let i = 1; i <= 24; i++) {
+  for (let i = 1; i <= 38; i++) {
     const scene = scenes[i % scenes.length];
     paragraphs.push(
       `${label}第${i}节观察：在${scene}记下第${i}组具体对照数据、停留分钟数与天气变化，` +
@@ -166,8 +166,8 @@ try {
   assert.throws(() => review(root, id), /原文/);
   edit({ claim: '稿中不存在的句子' });
   assert.throws(() => review(root, id), /稿件/);
-  // Short leadWork (>= 80 chars so it passes basic schema, but < 1800 effective chars),
-  // markup/whitespace/duplicate-paragraph padding, and secondary slot exemption.
+  // Short leadWork (>= 80 chars so it passes basic schema, but < 2800 effective chars),
+  // markup/whitespace/duplicate-paragraph padding, and secondary slot minimum.
   edit({
     body:
       claim +
@@ -203,9 +203,19 @@ try {
   assert.throws(() => review(root, id), /待扩写/);
   edit({
     dailySlot: 'knowledgeWork',
-    body: claim + '\n\n' + '副栏短稿只要满足基础字数要求即可通过审核。'.repeat(3),
+    body: claim + '\n\n' + '副栏短稿同样需要达到最低正文时长才可通过。'.repeat(3),
   });
-  assert.ok(review(root, id).hash);
+  assert.throws(() => review(root, id), /待扩写/);
+  // The personal edition requires five full minutes, seven for a lead, and caps text at twenty.
+  for (const [slot, n, ok] of [
+    ['knowledgeWork', 1999, false], ['knowledgeWork', 2000, true],
+    ['leadWork', 2799, false], ['leadWork', 2800, true],
+    ['leadWork', 8000, true], ['knowledgeWork', 8001, false],
+  ] as const) {
+    edit({dailySlot: slot, body: claim + '文'.repeat(n - effectiveVisibleChars(claim))});
+    if (ok) assert.ok(review(root, id).hash);
+    else assert.throws(() => review(root, id), /待扩写|需精简/);
+  }
   edit();
   assert.equal(draft(root, id), path);
   const check = review(root, id);
@@ -225,7 +235,7 @@ try {
   edit({ version: '2.0', body: '<script>' + data.body + '</script>' });
   assert.throws(() => review(root, id), /待扩写/);
   edit({ version: '2.0', dailySlot: 'knowledgeWork', body: '<script>' + data.body + '</script>' });
-  await assert.rejects(approve(db, root, id, review(root, id).hash, 'machine'), /可见正文/);
+  assert.throws(() => review(root, id), /待扩写/);
   edit({ slug: 'clone' });
   await assert.rejects(approve(db, root, id, review(root, id).hash, 'machine'), /重复/);
   renameSync(dir, join(root, 'offline'));
@@ -313,8 +323,8 @@ try {
     reviewedMd({
       slug: 'hist-side',
       slot: 'artWork',
-      readingMinutes: 1,
-      body: claim + '\n\n副栏欣赏短稿不受主文深度下限影响，可以正常入选副栏。',
+      readingMinutes: 6,
+      body: claim + '文'.repeat(2150),
       url: 'https://example.com/hist-side',
       sourceDigest: digest('hist-side-src'),
       reviewDigest: digest('hist-side-rev'),
@@ -359,7 +369,7 @@ try {
   assert.equal(issue2.issue.artWork?.slug, 'hist-side');
   assert.deepEqual(issue(db, 1), original);
   // Missing media in a lead and secondary slot, revision of an already used slug, no repeat,
-  // and manual import lead (< 1800 chars, no reviewDigest) remains eligible.
+  // and manual imports without reviewDigest must pass the same length check.
   const dayAfter = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 2);
   const folder = join(root, 'input');
   mkdirSync(join(folder, 'works'), { recursive: true });
@@ -376,12 +386,14 @@ try {
     ['weekend', 'leadWork', false],
     ['bad', 'leadWork', true],
     ['side', 'discoveryWork', true],
+    ['too-short', 'leadWork', false],
     ['good', 'leadWork', false],
     ['spare', 'knowledgeWork', false],
   ] as const) {
     writeFileSync(
       join(folder, 'works', slug + '.md'),
       essay.replace('slug: morning-route-two-streets', 'slug: ' + slug + '\ndailySlot: ' + slot) +
+        (slug === 'too-short' ? '' : '\n\n' + deepBody) +
         (photo ? '\n\n![照片](/images/photo.jpg)' : ''),
     );
   }
@@ -393,7 +405,8 @@ try {
   assert.deepEqual(issue(db, 2), issue2);
   rebuild(db, indexWork);
   const result = daily(db, root, dayAfter);
-  assert.equal(result.skipped.length, 5);
+  assert.equal(result.skipped.length, 6);
+  assert.ok(result.skipped.some((s) => s.startsWith('too-short · ')));
   assert.ok(result.skipped.some((s) => s.startsWith('bad · ')));
   assert.ok(result.skipped.some((s) => s.startsWith('side · ')));
   assert.equal(daily(db, root, dayAfter).leads, 0);
@@ -404,7 +417,7 @@ try {
   assert.deepEqual(issue(db, 2), issue2);
   assert.equal(existsSync(join(root, 'study.sqlite')), false);
   console.log(
-    '通过 · 审核隔离、主文深度下限与去重防伪、历史短稿跳过与候补接替、来源变更、去重、离线发刊、回滚、同日并发、缺稿和缺图回退、旧期与副栏及手动导入冻结',
+    '通过 · 审核隔离、主文深度下限与去重防伪、历史短稿跳过与候补接替、来源变更、去重、离线发刊、回滚、同日并发、缺稿和缺图回退、旧期冻结、副栏与手动稿统一检查',
   );
 } finally {
   db.close();
