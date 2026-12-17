@@ -20,7 +20,7 @@ import {
   workFrontmatterSchema,
   type WorkFrontmatter,
   type IssueData,
-} from '../lib/schemas';
+} from '@/lib/schemas';
 import { type DB, digest, objectFile, transaction, checkMedia } from './database';
 import { tokens, type StoredWork } from './read';
 

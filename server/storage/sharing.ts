@@ -1,22 +1,15 @@
 import { load } from 'cheerio';
-import { z } from 'zod';
 import { digest, transaction, type DB, checkMedia, outside } from './database';
 import { join } from 'node:path';
 import { readFileSync, rmSync } from 'node:fs';
-import { workFrontmatterSchema } from '../lib/schemas';
+import { ShareDecisionSchema, type ShareDecision } from '@/lib/api-contracts';
+import { workFrontmatterSchema } from '@/lib/schemas';
 import type { StoredWork } from './read';
 
 export class ShareConflictError extends Error {}
 
-export const decision = z.object({
-  action: z.enum(['queue', 'approve', 'withdraw']),
-  slug: z.string(),
-  version: z.string(),
-  token: z.string(),
-  confirmed: z.boolean(),
-  assets: z.array(z.string()),
-});
-export type Decision = z.infer<typeof decision>;
+export const decision = ShareDecisionSchema;
+export type Decision = ShareDecision;
 
 function details(db: DB, slug: string, version: string) {
   const row = db.prepare('SELECT * FROM versions WHERE slug=? AND version=?').get(slug, version);

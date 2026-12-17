@@ -1,8 +1,8 @@
 ---
 import {selected} from '../content';
-import BaseLayout from '../../src/layouts/BaseLayout.astro';
-import { formatCreditsLine } from '../../src/lib/content';
-import '../../private/library.css';
+import BaseLayout from '@/layouts/BaseLayout.astro';
+import { formatCreditsLine } from '@/lib/content';
+import '@private/pages-common.css';
 const works=selected();
 ---
 <BaseLayout shared title="精选 · 高品质生活" description="高品质生活的公开精选作品" currentPath="/">

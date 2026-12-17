@@ -12,11 +12,11 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { digest, openLibrary, objectFile } from '../src/storage/database';
-import { addReviewedText, importFolder, indexWork } from '../src/storage/import';
-import { issue, search, rebuild, work } from '../src/storage/read';
-import { jobs } from './sources/catalog';
-import { draft, review, approve, candidates } from './editorial/review';
+import { digest, openLibrary, objectFile } from '@server/storage/database';
+import { addReviewedText, importFolder, indexWork } from '@server/storage/import';
+import { issue, search, rebuild, work } from '@server/storage/read';
+import { jobs } from '@server/sources/catalog';
+import { draft, review, approve, candidates } from '@server/editorial/review';
 import {
   daily,
   localDay,
@@ -24,7 +24,7 @@ import {
   effectiveVisibleChars,
   effectiveVisibleCharsFromHtml,
   extractMarkdownBody,
-} from '../src/storage/daily';
+} from '@server/storage/daily';
 
 // docs/system-research B3 and docs/content-sourcing-research §3: use an isolated, offline cache.
 // There is intentionally no study.sqlite and no network client.

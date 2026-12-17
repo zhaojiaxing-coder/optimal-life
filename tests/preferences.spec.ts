@@ -4,9 +4,9 @@ import { once } from 'node:events';
 import { existsSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { hash } from '../scripts/sources/service';
-import { feedback } from '../scripts/sources/preferences';
-import { assess, cacheKey, sample } from '../scripts/sources/ranking';
+import { hash } from '@server/sources/service';
+import { feedback } from '@server/sources/preferences';
+import { assess, cacheKey, sample } from '@server/sources/ranking';
 
 // User contract: live reordering, independent private feedback and no implicit
 // record from browsing. Never change the user's actual workspace or study.

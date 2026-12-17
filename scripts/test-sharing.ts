@@ -10,11 +10,11 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { openStudy, openLibrary, objectFile } from '../src/storage/database';
-import { importFolder } from '../src/storage/import';
-import { snapshot, restore } from '../src/storage/archive';
-import { activate, change, describe, selection, ShareConflictError } from '../src/storage/sharing';
-import { buildShared, currentSite } from './shared/build';
+import { openStudy, openLibrary, objectFile } from '@server/storage/database';
+import { importFolder } from '@server/storage/import';
+import { snapshot, restore } from '@server/storage/archive';
+import { activate, change, describe, selection, ShareConflictError } from '@server/storage/sharing';
+import { buildShared, currentSite } from '@server/shared/build';
 
 // docs/system-research D1–D4: no ambient bookcase, old version pinned, no mixed release.
 const tmp = mkdtempSync(join(tmpdir(), 'optimal-selection-'));

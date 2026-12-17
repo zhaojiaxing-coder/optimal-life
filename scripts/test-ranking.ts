@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { jobs } from './sources/catalog';
-import { hash, type Article, parseArticle } from './sources/service';
+import { jobs } from '@server/sources/catalog';
+import { hash, type Article, parseArticle } from '@server/sources/service';
 import {
   assess,
   cacheKey,
@@ -12,9 +12,9 @@ import {
   type Assessment,
   rankedArticles,
   modelInput,
-} from './sources/ranking';
-import { screen } from './sources/screen';
-import { reader } from './sources/reader';
+} from '@server/sources/ranking';
+import { screen } from '@server/sources/screen';
+import { reader } from '@server/sources/reader';
 
 // Reader requirements: the model may suggest a reading priority, never release a
 // draft, invent evidence or convert promotional advice into stock education.

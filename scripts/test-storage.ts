@@ -4,10 +4,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { openLibrary, objectFile, outside, digest, openStudy } from '../src/storage/database';
-import { importFolder, indexWork } from '../src/storage/import';
-import { issue, work, search, rebuild, findExcerptStart } from '../src/storage/read';
-import { snapshot, restore, verify, exportLibrary, exportStudy } from '../src/storage/archive';
+import { openLibrary, objectFile, outside, digest, openStudy } from '@server/storage/database';
+import { importFolder, indexWork } from '@server/storage/import';
+import { issue, work, search, rebuild, findExcerptStart } from '@server/storage/read';
+import { snapshot, restore, verify, exportLibrary, exportStudy } from '@server/storage/archive';
 
 // system-research B1–B4 and storage-research §5
 const tmp = mkdtempSync(join(tmpdir(), 'optimal-test-'));

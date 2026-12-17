@@ -1,8 +1,8 @@
 import { realpathSync, existsSync, mkdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, relative, resolve, sep } from 'node:path';
-import { topics } from './catalog';
-import { sync } from './sync';
+import { topics } from '@server/sources/catalog';
+import { sync } from '@server/sources/sync';
 
 const args = process.argv.slice(2);
 const selected = args[0] === '--topic';

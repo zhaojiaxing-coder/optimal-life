@@ -4,7 +4,7 @@ import {
   workFrontmatterSchema,
   type IssueData,
   type WorkFrontmatter,
-} from '../lib/schemas';
+} from '@/lib/schemas';
 import { type DB, transaction, checkMedia } from './database';
 import { insertIssue, renderSanitizedHtml } from './import';
 

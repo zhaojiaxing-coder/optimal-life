@@ -1,6 +1,13 @@
 {
   "extends": "astro/tsconfigs/strict",
   "compilerOptions": {
+    "baseUrl": ".",
+    "paths": {
+      "@/*": ["src/*"],
+      "@server/*": ["server/*"],
+      "@private/*": ["private/*"],
+      "@scripts/*": ["scripts/*"]
+    },
     "noUncheckedIndexedAccess": true,
     "exactOptionalPropertyTypes": false,
     "noImplicitOverride": true,
@@ -10,11 +17,12 @@
   "include": [
     ".astro/types.d.ts",
     "src/**/*",
+    "server/**/*",
     "private/**/*",
     "shared/**/*",
     "scripts/**/*",
     "tests/**/*",
     "playwright.config.ts"
   ],
-  "exclude": ["dist", "node_modules"]
+  "exclude": ["dist", "build", "node_modules"]
 }

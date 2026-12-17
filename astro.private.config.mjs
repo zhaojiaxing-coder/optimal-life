@@ -1,5 +1,6 @@
 import { defineConfig } from 'astro/config';
 import node from '@astrojs/node';
+import { tsconfigAliases } from './scripts/tsconfig-aliases.mjs';
 
 export default defineConfig({
   root: './private',
@@ -10,4 +11,9 @@ export default defineConfig({
   output: 'server',
   adapter: node({ mode: 'standalone' }),
   server: { host: '127.0.0.1', port: 4323 },
+  vite: {
+    resolve: {
+      alias: tsconfigAliases(),
+    },
+  },
 });

@@ -1,12 +1,10 @@
 import { expect, test } from '@playwright/test';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { resolveRevisedLead } from '../private/revision';
-import { localDay } from '../src/storage/daily';
-import { openStudy } from '../src/storage/database';
-import { importFolder } from '../src/storage/import';
-import { issue } from '../src/storage/read';
+import { localDay } from '@server/storage/daily';
+import { importFolder } from '@server/storage/import';
 import { assertNoAxeViolations, buildWorkMarkdown, createPrivateEnv } from './helpers/private-env';
+import { seedFutureRevision, seedRevisionIssue2 } from './helpers/private-fixtures';
 
 const port = '14330';
 const baseURL = 'http://127.0.0.1:' + port;
@@ -25,116 +23,11 @@ test('私人首页修订版展示与归档隔离、旧链接、旧进度及文�
   });
 
   const today = localDay();
-  const leadSlug = 'field-notes-revision-demo';
-  const sideSlugA = 'morning-route-two-streets';
-  const sideSlugB = 'paris-movable-seating';
-  const unrelatedSlug = 'unrelated-reserve-draft';
-
-  // Seed Issue 2 with a flawed v1.0 lead (cover + short body + erroneous editorialNote) + secondary works
-  const issue2Dir = join(temp, 'issue2');
-  mkdirSync(join(issue2Dir, 'works'), { recursive: true });
-  mkdirSync(join(issue2Dir, 'issues'), { recursive: true });
-  mkdirSync(join(issue2Dir, 'images'), { recursive: true });
-  writeFileSync(
-    join(issue2Dir, 'images/v1-cover.jpg'),
-    readFileSync('public/images/tomato-vine-wood.jpg'),
-  );
-
-  const oldTitle = '街角短稿初版标题';
-  const oldDeck = '初版错误导语：这里记录了未核实的时间与数字。';
-  const oldNote = '旧卷首语：初版事实有误的编记说明。';
-  const oldAuthor = '初版作者甲';
-
-  writeFileSync(
-    join(issue2Dir, 'works/lead-v1.md'),
-    buildWorkMarkdown({
-      slug: leadSlug,
-      version: '1.0',
-      title: oldTitle,
-      deck: oldDeck,
-      author: oldAuthor,
-      topic: '城市观察',
-      publishedAt: today,
-      readingMinutes: 2,
-      padChars: 0,
-      cover: {
-        src: '/images/v1-cover.jpg',
-        width: 1024,
-        height: 768,
-        alt: '初版横幅封面',
-      },
-      body: `初版第一段正文，长度较短且尚未展开核对，用于记录当时发刊的原始版本状态。\n\n## 初版小节\n\n初版小节正文，用于验证旧阅读进度回跳以及历史归档回看链接行为是否保持不变。`,
-    }),
-  );
-
-  writeFileSync(
-    join(issue2Dir, 'works/unrelated.md'),
-    buildWorkMarkdown({
-      slug: unrelatedSlug,
-      version: '1.0',
-      title: '无关储备稿件标题',
-      deck: '这篇储备稿件尚未发刊，不应出现在今日首页。',
-      author: '储备作者',
-      topic: '储备专题',
-      publishedAt: today,
-      readingMinutes: 6,
-      dailySlot: 'leadWork',
-      body: '这是一篇独立储备稿件的正文内容，用于确认首页不会把无关或未发布稿件带入今日首页展示区域，也不应影响现有主文修订版逻辑。',
-    }),
-  );
-
-  const issue2 = {
-    issueNumber: 2,
-    issueCode: '第 02 期',
-    plannedDate: today,
-    issuedAt: today,
-    status: 'issued' as const,
-    themeTitle: '城市观察',
-    editorialNote: oldNote,
-    leadWork: { slug: leadSlug, version: '1.0', sectionLabel: '本期主文' },
-    knowledgeWork: { slug: sideSlugA, version: '1.0', sectionLabel: '生活' },
-    discoveryWork: { slug: sideSlugB, version: '1.0', sectionLabel: '见闻' },
-  };
-  writeFileSync(join(issue2Dir, 'issues/2.json'), JSON.stringify(issue2));
-  await importFolder(db, root, issue2Dir);
-
-  // Check unit-level invariants on resolveRevisedLead
-  const resolvedIssue2 = issue(db, 2)!;
-  // Same version as pinned -> undefined
-  expect(resolveRevisedLead(db, resolvedIssue2, today)).toBeUndefined();
-
-  // Save Continue Reading progress on frozen v1.0 of leadSlug
-  const v1Row = db
-    .prepare('SELECT headings FROM versions WHERE slug=? AND version=?')
-    .get(leadSlug, '1.0') as { headings: string };
-  const v1Anchor = (JSON.parse(v1Row.headings) as Array<{ slug: string }>)[0]!.slug;
-  const studyDb = openStudy(root);
-  studyDb
-    .prepare('INSERT INTO progress(slug,version,anchor,updated) VALUES(?,?,?,?)')
-    .run(leadSlug, '1.0', v1Anchor, 100);
-  studyDb.close();
-
-  // Import a future-dated revision (2099-01-01): must NOT activate on today's home or banner
-  const futureDir = join(temp, 'future');
-  mkdirSync(join(futureDir, 'works'), { recursive: true });
-  writeFileSync(
-    join(futureDir, 'works/lead-future.md'),
-    buildWorkMarkdown({
-      slug: leadSlug,
-      version: '1.5',
-      title: '未到期预排标题',
-      deck: '未到期导语不应提前出现在首页。',
-      author: '未来作者',
-      topic: '城市观察',
-      publishedAt: '2099-01-01',
-      readingMinutes: 9,
-      body: '未到期修订版正文内容，发布日期尚未到来，不应在今天被提前展示出来，也不应在旧期次页面或首页中被链接出来。',
-    }),
-  );
-  await importFolder(db, root, futureDir);
-  expect(resolveRevisedLead(db, resolvedIssue2, today)).toBeUndefined();
+  const { leadSlug, sideSlugA, sideSlugB, oldTitle, oldDeck, oldNote, oldAuthor, v1Anchor } =
+    await seedRevisionIssue2(temp, root, db, today);
 
   try {
+    await seedFutureRevision(temp, root, db, leadSlug);
     // Verify future-dated revision (2099-01-01) does NOT appear on / or trigger ?issue=2 banner over HTTP
     await start();
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -144,53 +37,6 @@ test('私人首页修订版展示与归档隔离、旧链接、旧进度及文�
     await page.goto(`/works/${leadSlug}/?issue=2`);
     await expect(page.locator('.pa-version-banner')).toHaveCount(0);
     await stop();
-
-    // Also test non-ready status in DB (simulating a draft row in current) -> must NOT activate
-    const draftId = db
-      .prepare('SELECT id FROM versions WHERE slug=? AND version=?')
-      .get(leadSlug, '1.5') as { id: number };
-    const draftData = JSON.parse(
-      String(
-        (db.prepare('SELECT data FROM versions WHERE id=?').get(draftId.id) as { data: string })
-          .data,
-      ),
-    );
-    draftData.publishedAt = today;
-    draftData.status = 'draft';
-    db.prepare('UPDATE versions SET data=? WHERE id=?').run(JSON.stringify(draftData), draftId.id);
-    expect(resolveRevisedLead(db, resolvedIssue2, today)).toBeUndefined();
-
-    // Also test "非后期另一期的已发版": if Issue 1's lead has a new version pinned in another issue, resolveRevisedLead(issue1) must ignore it
-    const issue1Lead = issue(db, 1)!.lead.work.data;
-    const laterIssueDir = join(temp, 'later-check');
-    mkdirSync(join(laterIssueDir, 'works'), { recursive: true });
-    writeFileSync(
-      join(laterIssueDir, 'works/issued-elsewhere.md'),
-      buildWorkMarkdown({
-        slug: issue1Lead.slug,
-        version: '9.0',
-        title: '已发到别期的版本',
-        deck: '此版本将模拟已发到另一期 slots 中。',
-        author: '测试作者',
-        topic: issue1Lead.topic,
-        publishedAt: today,
-        readingMinutes: 5,
-        body: '一段满足最小字数要求的正文内容，用于验证已发到其他期次的版本不会冒充当期未发修订版。',
-      }),
-    );
-    await importFolder(db, root, laterIssueDir);
-    const tempCheckVersionId = (
-      db
-        .prepare('SELECT id FROM versions WHERE slug=? AND version=?')
-        .get(issue1Lead.slug, '9.0') as { id: number }
-    ).id;
-    db.prepare('INSERT INTO slots(number, position, id) VALUES(?,?,?)').run(
-      2,
-      'artWork',
-      tempCheckVersionId,
-    );
-    expect(resolveRevisedLead(db, issue(db, 1)!, today)).toBeUndefined();
-    db.prepare('DELETE FROM slots WHERE number=2 AND position=?').run('artWork');
 
     // Now import v2.0 of leadSlug WITHOUT dailyIntro and WITHOUT cover (text-only revision)
     const rev2Dir = join(temp, 'rev2');
@@ -213,9 +59,6 @@ test('私人首页修订版展示与归档隔离、旧链接、旧进度及文�
       }),
     );
     await importFolder(db, root, rev2Dir);
-    expect(resolveRevisedLead(db, resolvedIssue2, today)?.data.version).toBe('2.0');
-    // Verify pinnedVersion in Issue 2 remains untouched at 1.0
-    expect(issue(db, 2)!.lead.pinnedVersion).toBe('1.0');
 
     await start();
 

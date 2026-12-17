@@ -1,5 +1,5 @@
 ---
-import type { describe } from '../src/storage/sharing';
+import type { describe } from '@server/storage/sharing';
 interface Props {
   slug: string;
   version: string;
@@ -75,6 +75,10 @@ const labels: Record<string, string> = {
   </div>
 </details>
 <script>
+  import type { ShareAction, ShareDecision } from '@/lib/api-contracts';
+  function isShareAction(value: string | undefined): value is ShareAction {
+    return value === 'queue' || value === 'approve' || value === 'withdraw';
+  }
   const tools=document.querySelector<HTMLElement>('.share-tools');
   if(tools){
     const actions=tools.querySelector<HTMLElement>('.share-actions')!;
@@ -84,6 +88,7 @@ const labels: Record<string, string> = {
     const buttons=actions.querySelectorAll('button');
     for(const button of buttons)button.addEventListener('click',async()=>{
       const action=button.dataset.action;
+      if(!isShareAction(action))return;
       const checks=tools.querySelectorAll<HTMLInputElement>('input');
       if(action==='approve' && !Array.from(checks).every(c=>c.checked)){
         status.textContent='请核对正文并逐张确认图片。';
@@ -94,8 +99,16 @@ const labels: Record<string, string> = {
       for(const b of buttons)b.disabled=true;
       status.textContent='正在保存…';
       try{
+        const payload:ShareDecision={
+          slug:tools.dataset.slug??'',
+          version:tools.dataset.version??'',
+          token:tools.dataset.token??'',
+          action,
+          assets,
+          confirmed:action!=='queue',
+        };
         const response=await fetch('/share',{method:'POST',headers:{'Content-Type':'application/json'},
-          body:JSON.stringify({...tools.dataset,action,assets,confirmed:action!=='queue'})});
+          body:JSON.stringify(payload)});
         if(response.status!==204){
           status.textContent=response.status===409?await response.text():'共享设置未保存，请重试';
         }else{

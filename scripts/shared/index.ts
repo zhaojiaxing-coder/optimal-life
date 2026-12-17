@@ -1,5 +1,5 @@
-import { home, openLibrary } from '../../src/storage/database';
-import { buildShared, currentSite } from './build';
+import { home, openLibrary } from '@server/storage/database';
+import { buildShared, currentSite } from '@server/shared/build';
 import { serve } from '../static-server.mjs';
 
 const root = home();

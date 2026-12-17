@@ -4,10 +4,10 @@ import { once } from 'node:events';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { openLibrary, openStudy } from '../src/storage/database';
-import { importFolder } from '../src/storage/import';
-import { buildShared, currentSite } from '../scripts/shared/build';
-import { serve } from '../scripts/static-server.mjs';
+import { openLibrary, openStudy } from '@server/storage/database';
+import { importFolder } from '@server/storage/import';
+import { buildShared, currentSite } from '@server/shared/build';
+import { serve } from '@scripts/static-server.mjs';
 
 // docs/system-research D1–D4, synthetic database only.
 test('共享需要本人确认，公开站只读取选中版本，撤回立即停止预览', async ({ page, request }) => {

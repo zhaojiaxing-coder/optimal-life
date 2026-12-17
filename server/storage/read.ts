@@ -1,5 +1,5 @@
-import { resolveIssue } from '../lib/content';
-import type { IssueData, WorkFrontmatter } from '../lib/schemas';
+import { resolveIssue } from '@/lib/content';
+import type { IssueData, WorkFrontmatter } from '@/lib/schemas';
 import { type DB, indexSchema, transaction } from './database';
 
 export interface StoredWork {

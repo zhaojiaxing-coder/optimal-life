@@ -1,12 +1,12 @@
 ---
-import '../library.css';
-import '../../src/styles/personal-article.css';
+import '../pages-common.css';
+import '@/styles/personal-article.css';
 import { listOverriddenEditions, readEdition } from '../edition';
-import { read } from '../library';
-import { search } from '../../src/storage/read';
-import BaseLayout from '../../src/layouts/BaseLayout.astro';
-import PersonalTopBar from '../../src/components/PersonalTopBar.astro';
-import type {IssueData} from '../../src/lib/schemas';
+import { read } from '../db';
+import { search } from '@server/storage/read';
+import BaseLayout from '@/layouts/BaseLayout.astro';
+import PersonalTopBar from '@/components/PersonalTopBar.astro';
+import type {IssueData} from '@/lib/schemas';
 
 const q=(Astro.url.searchParams.get('q')??'').trim().slice(0,120);
 const {latest,results,issues,failed}=read(db=>{

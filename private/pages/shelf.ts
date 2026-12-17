@@ -1,21 +1,13 @@
 import type { APIRoute } from 'astro';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { z } from 'zod';
-import { home, outside } from '../../src/storage/database';
-import { readShelfIndex } from '../library-index';
-import { reader } from '../../scripts/sources/reader';
-import { feedback, features, changeFeedback, Conflict } from '../../scripts/sources/preferences';
-import { rankedArticles } from '../../scripts/sources/ranking';
-import { topics } from '../../scripts/sources/catalog';
-
-const update = z
-  .object({
-    digest: z.string().regex(/^[a-f0-9]{64}$/),
-    revision: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
-    vote: z.enum(['useful', 'save', 'known', 'shallow', 'later']).nullable(),
-  })
-  .strict();
+import { ShelfVoteSchema, type ShelfVoteResponse } from '@/lib/api-contracts';
+import { home, outside } from '@server/storage/database';
+import { readShelfIndex } from '../catalog-query';
+import { reader } from '@server/sources/reader';
+import { feedback, features, changeFeedback, Conflict } from '@server/sources/preferences';
+import { rankedArticles } from '@server/sources/ranking';
+import { topics } from '@server/sources/catalog';
 
 function shelf() {
   const { dir, articles, latest } = readShelfIndex(home());
@@ -44,7 +36,7 @@ export const GET: APIRoute = () => {
 };
 
 export const POST: APIRoute = async ({ request }) => {
-  const parsed = update.safeParse(await request.json().catch(() => null));
+  const parsed = ShelfVoteSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return new Response(null, { status: 400 });
   const { digest, vote, revision } = parsed.data;
   try {
@@ -55,7 +47,8 @@ export const POST: APIRoute = async ({ request }) => {
     if (article?.stale && vote !== null) return new Response(null, { status: 409 });
     const input = article ? features(article, rankedArticles([article], report)[0]?.review) : previous!;
     const next = changeFeedback(dir, input, vote, revision);
-    return new Response(JSON.stringify({ revision: next }), {
+    const responseBody: ShelfVoteResponse = { revision: next };
+    return new Response(JSON.stringify(responseBody), {
       headers: { 'Content-Type': 'application/json' },
     });
   } catch (error) {

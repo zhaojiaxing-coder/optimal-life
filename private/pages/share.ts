@@ -1,9 +1,10 @@
 import type { APIRoute } from 'astro';
-import { home, openLibrary } from '../../src/storage/database';
-import { change, decision, ShareConflictError } from '../../src/storage/sharing';
+import { ShareDecisionSchema } from '@/lib/api-contracts';
+import { home, openLibrary } from '@server/storage/database';
+import { change, ShareConflictError } from '@server/storage/sharing';
 
 export const POST: APIRoute = async ({ request }) => {
-  const parsed = decision.safeParse(await request.json().catch(() => null));
+  const parsed = ShareDecisionSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return new Response('请选择有效的作品版本', { status: 400 });
   try {
     const root = home();

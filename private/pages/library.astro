@@ -1,11 +1,11 @@
 ---
-import '../../src/styles/personal-article.css';
+import '@/styles/personal-article.css';
 import '../library-page.css';
-import BaseLayout from '../../src/layouts/BaseLayout.astro';
-import PersonalTopBar from '../../src/components/PersonalTopBar.astro';
-import { formatChineseDate } from '../../src/lib/content';
-import { read } from '../library';
-import { listLibraryWorks, loadSourceDirectory, type LibraryWork } from '../library-index';
+import BaseLayout from '@/layouts/BaseLayout.astro';
+import PersonalTopBar from '@/components/PersonalTopBar.astro';
+import { formatChineseDate } from '@/lib/content';
+import { read } from '../db';
+import { listLibraryWorks, loadSourceDirectory, type LibraryWork } from '../catalog-query';
 
 const selectedTopic = (Astro.url.searchParams.get('topic') ?? '').trim();
 const sourceQuery = (Astro.url.searchParams.get('q') ?? '').trim().slice(0, 80);

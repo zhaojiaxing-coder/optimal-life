@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
-import { hash, type Article } from '../scripts/sources/service';
-import { assess, rank, sample } from '../scripts/sources/ranking';
-import { reader } from '../scripts/sources/reader';
+import { hash, type Article } from '@server/sources/service';
+import { assess, rank, sample } from '@server/sources/ranking';
+import { reader } from '@server/sources/reader';
 
 // Acceptance from the private reading flow: follow the question, inspect the
 // evidence in context and get back to the directory, including on narrow desktops.

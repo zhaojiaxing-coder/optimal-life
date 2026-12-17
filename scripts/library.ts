@@ -1,7 +1,7 @@
-import { home, openLibrary, openStudy } from '../src/storage/database';
-import { importFolder, indexWork } from '../src/storage/import';
-import { rebuild } from '../src/storage/read';
-import { exportStudy, exportLibrary, restore, snapshot, verify } from '../src/storage/archive';
+import { home, openLibrary, openStudy } from '@server/storage/database';
+import { importFolder, indexWork } from '@server/storage/import';
+import { rebuild } from '@server/storage/read';
+import { exportStudy, exportLibrary, restore, snapshot, verify } from '@server/storage/archive';
 
 const root = home();
 const [command, input, dest] = process.argv.slice(2);

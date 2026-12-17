@@ -1,13 +1,13 @@
 import { existsSync, lstatSync, readFileSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
-import { hash, type Article } from '../scripts/sources/service';
-import { topics as catalogTopics } from '../scripts/sources/catalog';
-import { workFrontmatterSchema } from '../src/lib/schemas';
-import { assessWork, localDay } from '../src/storage/daily';
-import { type DB, home, outside } from '../src/storage/database';
-import { issue, work } from '../src/storage/read';
-import sample from '../src/content/issues/issue-01.json' with { type: 'json' };
+import { hash, type Article } from '@server/sources/service';
+import { topics as catalogTopics } from '@server/sources/catalog';
+import { workFrontmatterSchema } from '@/lib/schemas';
+import { assessWork, localDay } from '@server/storage/daily';
+import { type DB, home, outside } from '@server/storage/database';
+import { issue, work } from '@server/storage/read';
+import sample from '@/content/issues/issue-01.json' with { type: 'json' };
 import { listOverriddenEditions } from './edition';
 
 export interface LibraryWork {

@@ -1,9 +1,9 @@
 import { expect, test } from '@playwright/test';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { openLibrary, openStudy } from '../src/storage/database';
-import { importFolder } from '../src/storage/import';
-import { issue } from '../src/storage/read';
+import { openLibrary, openStudy } from '@server/storage/database';
+import { importFolder } from '@server/storage/import';
+import { issue } from '@server/storage/read';
 import { assertNoAxeViolations, createPrivateEnv, padProse } from './helpers/private-env';
 
 const port = '14329';

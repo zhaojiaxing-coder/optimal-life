@@ -3,8 +3,8 @@ import { promisify } from 'node:util';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { join, basename } from 'node:path';
 import { load } from 'cheerio';
-import { activate, selection } from '../../src/storage/sharing';
-import { digest, objectFile, openLibrary, outside } from '../../src/storage/database';
+import { activate, selection } from '../storage/sharing';
+import { digest, objectFile, openLibrary, outside } from '../storage/database';
 
 export function currentSite(root: string) {
   const db = openLibrary(root, false, true);

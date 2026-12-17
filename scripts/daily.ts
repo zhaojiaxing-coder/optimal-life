@@ -1,8 +1,8 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { home, openLibrary } from '../src/storage/database';
-import { daily } from '../src/storage/daily';
-import { draft, candidates, review, approve } from './editorial/review';
+import { home, openLibrary } from '@server/storage/database';
+import { daily } from '@server/storage/daily';
+import { draft, candidates, review, approve } from '@server/editorial/review';
 
 const [command = 'preview', id, hash, by, ...extra] = process.argv.slice(2);
 const root = home();

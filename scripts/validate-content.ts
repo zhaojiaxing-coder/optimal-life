@@ -6,7 +6,7 @@ import {
   workFrontmatterSchema,
   type IssueData,
   type WorkFrontmatter,
-} from '../src/lib/schemas';
+} from '@/lib/schemas';
 
 export interface ValidationResult {
   worksCount: number;

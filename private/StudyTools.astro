@@ -51,18 +51,27 @@ const pressed: 'true' | 'false' | undefined =
   </noscript>
 </div>
 <script>
+  import type { RecordUpdate } from '@/lib/api-contracts';
+  type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
+  type RecordInput = DistributiveOmit<RecordUpdate, 'slug' | 'version'>;
+
   const tools = document.querySelector<HTMLElement>('.study-tools')!;
   const button = tools.querySelector('button')!;
   const status = tools.querySelector<HTMLElement>('[role=status]')!;
   const compact = tools.dataset.compact === 'true';
   const label = tools.querySelector<HTMLElement>('[data-save-label]');
   button.hidden = false;
-  async function save(input: object) {
+  async function save(input: RecordInput) {
+    const payload: RecordUpdate = {
+      slug: tools.dataset.slug ?? '',
+      version: tools.dataset.version ?? '',
+      ...input,
+    };
     const response = await fetch('/record', {
       method: 'POST',
       keepalive: true,
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ slug: tools.dataset.slug, version: tools.dataset.version, ...input }),
+      body: JSON.stringify(payload),
     });
     if (!response.ok) throw new Error();
   }

@@ -1,11 +1,11 @@
 ---
-import '../library.css';
-import { listLibraryWorks } from '../library-index';
+import '../pages-common.css';
+import { listLibraryWorks } from '../catalog-query';
 import { readEdition } from '../edition';
-import { read, study } from '../library';
+import { read, study } from '../db';
 import { resolveRevisedLead } from '../revision';
-import { work } from '../../src/storage/read';
-import IssueView from '../../src/components/IssueView.astro';
+import { work } from '@server/storage/read';
+import IssueView from '@/components/IssueView.astro';
 import Notice from '../Notice.astro';
 
 let failed=false;

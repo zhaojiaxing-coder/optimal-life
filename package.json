@@ -16,6 +16,8 @@
     "rank": "tsx scripts/sources/prioritize.ts",
     "validate:content": "tsx scripts/validate-content.ts",
     "test:schema": "tsx scripts/test-content-schema.ts",
+    "test:unit": "tsx tests/unit/private-edition.ts && tsx tests/unit/private-revision.ts && tsx tests/unit/private-library.ts",
+    "check:boundaries": "tsx scripts/check-boundaries.ts",
     "typecheck": "astro sync && astro check && tsc --noEmit",
     "build": "pnpm run validate:content && astro build",
     "test:e2e": "pnpm run build:private && playwright test",

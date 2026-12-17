@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { hash } from './sources/service';
-import { rank, type Candidate } from './sources/ranking';
-import { feedback, changeFeedback, features, type Vote } from './sources/preferences';
+import { hash } from '@server/sources/service';
+import { rank, type Candidate } from '@server/sources/ranking';
+import { feedback, changeFeedback, features, type Vote } from '@server/sources/preferences';
 
 // Reading contract: independent preferences, explicit actions only, replace/undo,
 // no duplicate weight on a retry and no stale tab overwriting a newer decision.

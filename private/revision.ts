@@ -1,7 +1,7 @@
-import { type ResolvedIssue } from '../src/lib/content';
-import { assessWork, localDay } from '../src/storage/daily';
-import { type DB } from '../src/storage/database';
-import { work, type StoredWork } from '../src/storage/read';
+import { type ResolvedIssue } from '@/lib/content';
+import { assessWork, localDay } from '@server/storage/daily';
+import { type DB } from '@server/storage/database';
+import { work, type StoredWork } from '@server/storage/read';
 import {
   listOverriddenEditions,
   readEdition,

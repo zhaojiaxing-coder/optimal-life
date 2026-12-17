@@ -24,6 +24,9 @@ const UNIT_TASKS: Task[] = [
   { id: 'test:sources:prefs', command: 'pnpm exec tsx scripts/test-preferences.ts' },
   { id: 'test:daily', command: 'pnpm exec tsx scripts/test-daily.ts' },
   { id: 'test:sharing', command: 'pnpm exec tsx scripts/test-sharing.ts' },
+  { id: 'test:unit:edition', command: 'pnpm exec tsx tests/unit/private-edition.ts' },
+  { id: 'test:unit:revision', command: 'pnpm exec tsx tests/unit/private-revision.ts' },
+  { id: 'test:unit:library', command: 'pnpm exec tsx tests/unit/private-library.ts' },
 ];
 
 const GLOBAL_TRIGGERS = [
@@ -31,6 +34,7 @@ const GLOBAL_TRIGGERS = [
   /^pnpm-lock\.yaml$/,
   /^tsconfig\.json$/,
   /^astro(?:\.[^/]+)?\.config\.mjs$/,
+  /^scripts\/tsconfig-aliases\.mjs$/,
   /^playwright\.config\.ts$/,
   /^src\/lib\/schemas\.ts$/,
   /^src\/layouts\//,
@@ -73,6 +77,7 @@ function parseArgs(argv: string[]): { mode: Mode; dryRun: boolean } {
 
 function fullTasks(): Task[] {
   return [
+    { id: 'check:boundaries', command: 'pnpm exec tsx scripts/check-boundaries.ts' },
     { id: 'build:static', command: 'pnpm run validate:content && pnpm exec astro build' },
     { id: 'build:private', command: 'pnpm exec astro build --config astro.private.config.mjs' },
     ...UNIT_TASKS,
@@ -84,6 +89,7 @@ function fullTasks(): Task[] {
 
 function fastTasks(): Task[] {
   return [
+    { id: 'check:boundaries', command: 'pnpm exec tsx scripts/check-boundaries.ts' },
     { id: 'astro:sync', command: 'pnpm exec astro sync' },
     { id: 'validate:content', command: 'pnpm run validate:content' },
     ...UNIT_TASKS,
@@ -133,17 +139,23 @@ function changedTasks(): { tasks: Task[]; files: string[]; escalatedBy?: string 
 
   const unitIds = new Set<string>();
   const specs = new Set<string>();
+  let needBoundaryCheck = false;
   let needValidateContent = false;
   let needBuildStatic = false;
   let needBuildPrivate = false;
   let needTypecheck = false;
 
   for (const file of files) {
+    if (/\.(?:ts|tsx|astro|mjs|mts|js|jsx|cjs|cts|css)$/.test(file)) {
+      needBoundaryCheck = true;
+    }
     if (/\.(?:ts|tsx|astro|mjs|mts|js)$/.test(file)) {
       needTypecheck = true;
     }
 
-    if (
+    if (file === 'scripts/check-boundaries.ts') {
+      needBoundaryCheck = true;
+    } else if (
       file.startsWith('src/content/') ||
       file === 'scripts/validate-content.ts' ||
       file === 'scripts/test-content-schema.ts'
@@ -153,33 +165,43 @@ function changedTasks(): { tasks: Task[]; files: string[]; escalatedBy?: string 
       needBuildStatic = true;
       specs.add('tests/p0-acceptance.spec.ts');
     } else if (
-      file === 'src/storage/database.ts' ||
-      file === 'src/storage/import.ts' ||
-      file === 'src/storage/read.ts' ||
-      file === 'src/storage/archive.ts' ||
+      file === 'server/storage/database.ts' ||
+      file === 'server/storage/import.ts' ||
+      file === 'server/storage/read.ts' ||
+      file === 'server/storage/archive.ts' ||
+      file === 'scripts/library.ts' ||
       file === 'scripts/test-storage.ts'
     ) {
       unitIds.add('test:storage');
+      unitIds.add('test:unit:edition');
+      unitIds.add('test:unit:revision');
+      unitIds.add('test:unit:library');
       needBuildPrivate = true;
       specs.add('tests/private.spec.ts');
     } else if (
-      file === 'src/storage/daily.ts' ||
-      file.startsWith('scripts/editorial/') ||
+      file === 'server/storage/daily.ts' ||
+      file.startsWith('server/editorial/') ||
       file === 'scripts/daily.ts' ||
       file === 'scripts/test-daily.ts'
     ) {
       unitIds.add('test:daily');
+      unitIds.add('test:unit:edition');
+      unitIds.add('test:unit:revision');
+      unitIds.add('test:unit:library');
     } else if (
-      file === 'src/storage/sharing.ts' ||
+      file === 'server/storage/sharing.ts' ||
+      file.startsWith('server/shared/') ||
       file.startsWith('scripts/shared/') ||
       file.startsWith('shared/') ||
       file === 'private/pages/share.ts' ||
+      file === 'private/ShareTools.astro' ||
       file === 'scripts/test-sharing.ts'
     ) {
       unitIds.add('test:sharing');
       needBuildPrivate = true;
       specs.add('tests/sharing.spec.ts');
     } else if (
+      file.startsWith('server/sources/') ||
       file.startsWith('scripts/sources/') ||
       file === 'private/pages/shelf.ts' ||
       file.startsWith('private/static/feedback.') ||
@@ -190,23 +212,44 @@ function changedTasks(): { tasks: Task[]; files: string[]; escalatedBy?: string 
       unitIds.add('test:sources:fetch');
       unitIds.add('test:sources:rank');
       unitIds.add('test:sources:prefs');
+      unitIds.add('test:unit:library');
       needBuildPrivate = true;
       specs.add('tests/ranking.spec.ts');
       specs.add('tests/preferences.spec.ts');
+    } else if (file === 'src/lib/api-contracts.ts') {
+      unitIds.add('test:sharing');
+      needBuildPrivate = true;
+      specs.add('tests/private.spec.ts');
+      specs.add('tests/sharing.spec.ts');
+      specs.add('tests/preferences.spec.ts');
     } else if (
       file === 'private/pages/library.astro' ||
-      file === 'private/library-index.ts' ||
+      file === 'private/catalog-query.ts' ||
       file === 'private/library-page.css' ||
       file === 'tests/private-library.spec.ts'
     ) {
+      unitIds.add('test:unit:library');
       needBuildPrivate = true;
       specs.add('tests/private-library.spec.ts');
     } else if (file === 'private/edition.ts' || file === 'tests/private-edition.spec.ts') {
+      unitIds.add('test:unit:edition');
       needBuildPrivate = true;
       specs.add('tests/private-edition.spec.ts');
     } else if (file === 'private/revision.ts' || file === 'tests/private-revision.spec.ts') {
+      unitIds.add('test:unit:revision');
       needBuildPrivate = true;
       specs.add('tests/private-revision.spec.ts');
+    } else if (file === 'tests/unit/private-edition.ts') {
+      unitIds.add('test:unit:edition');
+    } else if (file === 'tests/unit/private-revision.ts') {
+      unitIds.add('test:unit:revision');
+    } else if (file === 'tests/unit/private-library.ts') {
+      unitIds.add('test:unit:library');
+    } else if (file === 'private/pages-common.css') {
+      unitIds.add('test:sharing');
+      needBuildPrivate = true;
+      specs.add('tests/private.spec.ts');
+      specs.add('tests/sharing.spec.ts');
     } else if (file.startsWith('private/')) {
       needBuildPrivate = true;
       specs.add('tests/private.spec.ts');
@@ -229,6 +272,8 @@ function changedTasks(): { tasks: Task[]; files: string[]; escalatedBy?: string 
     } else if (file === 'src/lib/content.ts') {
       needValidateContent = true;
       unitIds.add('test:storage');
+      unitIds.add('test:unit:edition');
+      unitIds.add('test:unit:revision');
       needBuildStatic = true;
       needBuildPrivate = true;
       specs.add('tests/p0-acceptance.spec.ts');
@@ -241,6 +286,9 @@ function changedTasks(): { tasks: Task[]; files: string[]; escalatedBy?: string 
       needBuildPrivate = true;
       specs.add('tests/p0-acceptance.spec.ts');
     } else if (file.startsWith('tests/helpers/')) {
+      unitIds.add('test:unit:edition');
+      unitIds.add('test:unit:revision');
+      unitIds.add('test:unit:library');
       needBuildStatic = true;
       needBuildPrivate = true;
       for (const spec of [
@@ -274,6 +322,9 @@ function changedTasks(): { tasks: Task[]; files: string[]; escalatedBy?: string 
   }
 
   const tasks: Task[] = [];
+  if (needBoundaryCheck) {
+    tasks.push({ id: 'check:boundaries', command: 'pnpm exec tsx scripts/check-boundaries.ts' });
+  }
   for (const unit of UNIT_TASKS) {
     if (unitIds.has(unit.id)) tasks.push(unit);
   }

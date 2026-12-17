@@ -1,19 +1,19 @@
 ---
-import '../../library.css';
-import { parseIssueNumber, readEdition } from '../../edition';
-import { read,study } from '../../library';
-import { isReadableRevision, resolveIssueContextForWork } from '../../revision';
-import { work } from '../../../src/storage/read';
-import type { ResolvedIssue, ResolvedIssueSlot } from '../../../src/lib/content';
-import ReadingView from '../../../src/components/ReadingView.astro';
-import ShareTools from '../../ShareTools.astro';
-import { describe } from '../../../src/storage/sharing';
-import StudyTools from '../../StudyTools.astro';
+import '@private/pages-common.css';
+import { parseIssueNumber, readEdition } from '@private/edition';
+import { read,study } from '@private/db';
+import { isReadableRevision, resolveIssueContextForWork } from '@private/revision';
+import { work } from '@server/storage/read';
+import type { ResolvedIssue, ResolvedIssueSlot } from '@/lib/content';
+import ReadingView from '@/components/ReadingView.astro';
+import ShareTools from '@private/ShareTools.astro';
+import { describe } from '@server/storage/sharing';
+import StudyTools from '@private/StudyTools.astro';
 import { join } from 'node:path';
-import { home, outside } from '../../../src/storage/database';
-import { feedback } from '../../../scripts/sources/preferences';
-import { controls } from '../../../scripts/sources/feedback-view';
-import { list } from '../../../scripts/editorial/review';
+import { home, outside } from '@server/storage/database';
+import { feedback } from '@server/sources/preferences';
+import { controls } from '@server/sources/feedback-view';
+import { list } from '@server/editorial/review';
 
 const slug=Astro.params.slug!;
 const number=Astro.url.searchParams.get('issue');

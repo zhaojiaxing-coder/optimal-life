@@ -1,7 +1,7 @@
 import type { APIRoute } from 'astro';
 import { readFileSync } from 'node:fs';
-import { read } from '../../library';
-import { digest, home, objectFile } from '../../../src/storage/database';
+import { read } from '@private/db';
+import { digest, home, objectFile } from '@server/storage/database';
 
 export const GET: APIRoute = ({ params, request }) => {
   const hash = params.hash ?? '';

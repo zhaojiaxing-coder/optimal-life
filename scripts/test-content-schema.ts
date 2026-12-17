@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {
   issueDataSchema,
   workFrontmatterSchema,
-} from '../src/lib/schemas';
+} from '@/lib/schemas';
 
 const baseValidWork = {
   slug: 'sample-research',

@@ -1,7 +1,7 @@
 import { chmodSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { outside, transaction } from '../../src/storage/database';
+import { outside, transaction } from '../storage/database';
 import type { Assessment, Candidate } from './ranking';
 import type { Article } from './service';
 

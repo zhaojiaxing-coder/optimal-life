@@ -1,11 +1,11 @@
 ---
-import '../../library.css';
-import '../../../src/styles/personal-article.css';
-import { readEdition } from '../../edition';
-import { read } from '../../library';
-import BaseLayout from '../../../src/layouts/BaseLayout.astro';
-import PersonalTopBar from '../../../src/components/PersonalTopBar.astro';
-import type { IssueData } from '../../../src/lib/schemas';
+import '@private/pages-common.css';
+import '@/styles/personal-article.css';
+import { readEdition } from '@private/edition';
+import { read } from '@private/db';
+import BaseLayout from '@/layouts/BaseLayout.astro';
+import PersonalTopBar from '@/components/PersonalTopBar.astro';
+import type { IssueData } from '@/lib/schemas';
 
 const rawPage = Number.parseInt(Astro.url.searchParams.get('page') || '1', 10);
 const page = Number.isFinite(rawPage) ? Math.min(100_000, Math.max(1, rawPage)) : 1;

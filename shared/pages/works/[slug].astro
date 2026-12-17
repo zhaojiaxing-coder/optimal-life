@@ -1,7 +1,7 @@
 ---
 import { selected } from '../../content';
-import ReadingView from '../../../src/components/ReadingView.astro';
-import type { StoredWork } from '../../../src/storage/read';
+import ReadingView from '@/components/ReadingView.astro';
+import type { StoredWork } from '@server/storage/read';
 
 export function getStaticPaths() {
   return selected().map(entry=>({params:{slug:entry.data.slug},props:{entry}}));

@@ -1,9 +1,9 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { z } from 'zod';
-import { type DB, digest, outside } from '../../src/storage/database';
-import { addReviewedText, install } from '../../src/storage/import';
-import { assessReading, effectiveVisibleChars, localDay } from '../../src/storage/daily';
+import { type DB, digest, outside } from '../storage/database';
+import { addReviewedText, install } from '../storage/import';
+import { assessReading, effectiveVisibleChars, localDay } from '../storage/daily';
 import { jobs } from '../sources/catalog';
 import { trustedChapter } from '../sources/discovery';
 import { needsReview, type Article } from '../sources/service';

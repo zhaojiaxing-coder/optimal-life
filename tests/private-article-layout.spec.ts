@@ -1,8 +1,8 @@
 import { expect, test } from '@playwright/test';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { importFolder } from '../src/storage/import';
-import { hash } from '../scripts/sources/service';
+import { importFolder } from '@server/storage/import';
+import { hash } from '@server/sources/service';
 import { assertNoAxeViolations, buildWorkMarkdown, createPrivateEnv } from './helpers/private-env';
 
 const port = '14328';

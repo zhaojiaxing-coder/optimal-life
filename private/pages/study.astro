@@ -1,11 +1,11 @@
 ---
-import '../library.css';
-import '../../src/styles/personal-article.css';
+import '../pages-common.css';
+import '@/styles/personal-article.css';
 import { readEdition } from '../edition';
-import {read,study} from '../library';
-import {work} from '../../src/storage/read';
-import BaseLayout from '../../src/layouts/BaseLayout.astro';
-import PersonalTopBar from '../../src/components/PersonalTopBar.astro';
+import {read,study} from '../db';
+import {work} from '@server/storage/read';
+import BaseLayout from '@/layouts/BaseLayout.astro';
+import PersonalTopBar from '@/components/PersonalTopBar.astro';
 
 const {latest,favorites,progress,failed}=read(db=>{
   const latest=readEdition(db)?.resolved;

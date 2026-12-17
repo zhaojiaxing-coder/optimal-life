@@ -1,4 +1,4 @@
-import { home, openLibrary, openStudy, type DB } from '../src/storage/database';
+import { home, openLibrary, openStudy, type DB } from '@server/storage/database';
 
 export function read<T>(fn: (db: DB) => T) {
   const db = openLibrary(home(), false, true);

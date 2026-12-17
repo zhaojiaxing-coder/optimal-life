@@ -1,15 +1,10 @@
 import type { APIRoute } from 'astro';
-import { z } from 'zod';
-import { read, study } from '../library';
-import { work } from '../../src/storage/read';
+import { RecordUpdateSchema } from '@/lib/api-contracts';
+import { read, study } from '../db';
+import { work } from '@server/storage/read';
 
-const entry = z.object({ slug: z.string(), version: z.string() });
-const update = z.discriminatedUnion('kind', [
-  entry.extend({ kind: z.literal('favorite'), saved: z.boolean() }),
-  entry.extend({ kind: z.literal('progress'), anchor: z.string().max(256).min(1) }),
-]);
 export const POST: APIRoute = async ({ request }) => {
-  const parsed = update.safeParse(await request.json().catch(() => null));
+  const parsed = RecordUpdateSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return new Response(null, { status: 400 });
   const input = parsed.data;
   try {

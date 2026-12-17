@@ -1,8 +1,8 @@
 ---
-import '../../library.css';
-import { parseIssueNumber, readEdition } from '../../edition';
-import { read } from '../../library';
-import IssueView from '../../../src/components/IssueView.astro';
+import '@private/pages-common.css';
+import { parseIssueNumber, readEdition } from '@private/edition';
+import { read } from '@private/db';
+import IssueView from '@/components/IssueView.astro';
 const issueNumber=parseIssueNumber(Astro.params.number);
 const edition=issueNumber===undefined ? undefined : read(db=>readEdition(db,issueNumber));
 if(!edition) return Astro.rewrite('/404');

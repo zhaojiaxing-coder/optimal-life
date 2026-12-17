@@ -3,10 +3,10 @@ import { setTimeout as pause } from 'node:timers/promises';
 import { mkdtempSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { channels } from './sources/channels';
-import { discover, matchLink, prioritize, trustedChapter } from './sources/discovery';
-import { sync } from './sources/sync';
-import { reader } from './sources/reader';
+import { channels } from '@server/sources/channels';
+import { discover, matchLink, prioritize, trustedChapter } from '@server/sources/discovery';
+import { sync } from '@server/sources/sync';
+import { reader } from '@server/sources/reader';
 import {
   hash,
   createReader,
@@ -16,8 +16,8 @@ import {
   parseArticle,
   unique,
   type Job,
-} from './sources/service';
-import { jobs as catalog, topics } from './sources/catalog';
+} from '@server/sources/service';
+import { jobs as catalog, topics } from '@server/sources/catalog';
 
 // Reader requirements: distinct articles, first switch sites, then consider retries.
 const job = (url: string, topic = '股票'): Job => ({
