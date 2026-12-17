@@ -49,6 +49,7 @@ test('私人首页与单期共用白底松绿紧凑横栏、无图主文左对�
     await page.goto('/');
 
     await expect(page.locator('html')).toHaveAttribute('data-surface', 'personal-article');
+    await expect(page.locator('[data-sidebar-toggle]')).toHaveCount(0);
     await expect(page.locator('.pa-brand-mark')).toBeVisible();
     const nav = page.locator('.pa-nav');
     for (const label of ['今日', '往期', '检索', '书房', '选题书架']) {
@@ -62,6 +63,7 @@ test('私人首页与单期共用白底松绿紧凑横栏、无图主文左对�
 
     const homeMetrics = await page.evaluate(() => {
       const htmlStyle = getComputedStyle(document.documentElement);
+      const barEl = document.querySelector('.pa-bar')!;
       const bar = document.querySelector('.pa-bar-inner')!.getBoundingClientRect();
       const layout = document.querySelector('.pa-layout')!.getBoundingClientRect();
       const sidebar = document.querySelector('.pa-sidebar')!.getBoundingClientRect();
@@ -72,6 +74,8 @@ test('私人首页与单期共用白底松绿紧凑横栏、无图主文左对�
       const ctaEl = document.querySelector('.lead-cta')!;
       return {
         bg: htmlStyle.backgroundColor,
+        bodyBg: getComputedStyle(document.body).backgroundColor,
+        barBg: getComputedStyle(barEl).backgroundColor,
         titleFont: getComputedStyle(titleEl).fontFamily,
         deckFont: getComputedStyle(deckEl).fontFamily,
         deckWeight: Number(getComputedStyle(deckEl).fontWeight),
@@ -86,7 +90,9 @@ test('私人首页与单期共用白底松绿紧凑横栏、无图主文左对�
       };
     });
 
-    expect(homeMetrics.bg).toBe('rgb(255, 255, 255)');
+    expect(homeMetrics.bg).toBe('rgb(249, 247, 241)');
+    expect(homeMetrics.bodyBg).toBe('rgb(249, 247, 241)');
+    expect(homeMetrics.barBg).toBe('rgb(249, 247, 241)');
     expect(homeMetrics.ctaBg).toBe('rgb(8, 118, 107)');
     expect(homeMetrics.sidebarRight).toBeLessThan(homeMetrics.mainX);
     expect(Math.abs(homeMetrics.barX - homeMetrics.layoutX)).toBeLessThanOrEqual(2);
@@ -144,6 +150,20 @@ test('私人首页与单期共用白底松绿紧凑横栏、无图主文左对�
       .locator('details.pa-prefs [data-pref-key="theme"][data-pref-value="light"]')
       .click();
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+    expect(
+      await page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor),
+    ).toBe('rgb(249, 247, 241)');
+    await expect(page.locator('[data-sidebar-toggle]')).toHaveCount(0);
+
+    // Article sidebar collapse preference must not affect private home (/) or single issue (/issues/1/)
+    await page.evaluate(() => window.localStorage.setItem('ol:articleSidebar', 'collapsed'));
+    await page.reload();
+    await expect(page.locator('html')).not.toHaveAttribute('data-article-sidebar', 'collapsed');
+    await expect(page.locator('.pa-sidebar')).toBeVisible();
+    await page.goto('/');
+    await expect(page.locator('html')).not.toHaveAttribute('data-article-sidebar', 'collapsed');
+    await expect(page.locator('.pa-sidebar')).toBeVisible();
+    await page.evaluate(() => window.localStorage.removeItem('ol:articleSidebar'));
 
     // 2. Article page: collapsible desktop left TOC (default open, keyboard Enter/Space), distinct deck font vs sans & serif prose, stripped crumb tags, preserved audit UI
     await page.goto('/works/morning-route-two-streets/?issue=1');

@@ -19,19 +19,22 @@ const navLinks = [
 
 <header class="pa-bar">
   <div class="pa-bar-inner">
-    <a class="pa-brand" href="/" aria-label="高品质生活 首页">
-      <svg
-        class="pa-brand-mark"
-        width="28"
-        height="28"
-        viewBox="0 0 32 32"
-        aria-hidden="true"
-      >
-        <rect width="32" height="32" rx="8" fill="currentColor" />
-        <path fill="#fff" d="M6 21 16 6h6L12 21zm8 4 9-14 3 5-6 9Z" />
-      </svg>
-      <span>高品质生活</span>
-    </a>
+    <div class="pa-bar-left">
+      <slot name="bar-start" />
+      <a class="pa-brand" href="/" aria-label="高品质生活 首页">
+        <svg
+          class="pa-brand-mark"
+          width="28"
+          height="28"
+          viewBox="0 0 32 32"
+          aria-hidden="true"
+        >
+          <rect width="32" height="32" rx="8" fill="currentColor" />
+          <path fill="var(--paper, #f9f7f1)" d="M6 21 16 6h6L12 21zm8 4 9-14 3 5-6 9Z" />
+        </svg>
+        <span>高品质生活</span>
+      </a>
+    </div>
 
     <nav class="pa-nav" aria-label="站点导航">
       {navLinks.map((item) => (

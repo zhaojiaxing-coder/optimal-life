@@ -11,18 +11,18 @@
 html[data-surface='personal-article'] {
   --font-deck: 'Kaiti SC', 'STKaiti', 'KaiTi', 'STFangsong', 'FangSong', 'BiauKai', 'LXGW WenKai',
     serif;
-  --paper: #ffffff;
-  --paper-subtle: #f5f8f7;
-  --paper-elevated: #ffffff;
-  --ink: #182628;
-  --ink-secondary: #596969;
+  --paper: #f9f7f1;
+  --paper-subtle: #f1ede3;
+  --paper-elevated: #fdfbf6;
+  --ink: #222923;
+  --ink-secondary: #596159;
   --accent: #08766b;
   --accent-hover: #065c53;
-  --accent-tint: #edf7f4;
-  --rule: #dfe7e5;
-  --rule-strong: #c2d2ce;
+  --accent-tint: #eaf2ef;
+  --rule: #ddd5c5;
+  --rule-strong: #b8ae9c;
   --focus-ring: #08766b;
-  --pa-shadow: 0 10px 32px rgba(16, 38, 51, 0.12);
+  --pa-shadow: 0 10px 32px rgba(34, 41, 35, 0.12);
   --pa-scroll-offset: 84px;
 }
 
@@ -103,6 +103,36 @@ html[data-surface='personal-article'] .pa-bar-inner {
   align-items: center;
   gap: clamp(16px, 2.5vw, 44px);
   min-height: 56px;
+}
+
+html[data-surface='personal-article'] .pa-bar-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-shrink: 0;
+}
+
+html[data-surface='personal-article'] .pa-sidebar-toggle {
+  border-color: var(--rule);
+  background-color: var(--paper);
+}
+
+html[data-surface='personal-article'] .pa-sidebar-toggle[hidden] {
+  display: none;
+}
+
+html[data-surface='personal-article'] .pa-sidebar-toggle:hover {
+  border-color: color-mix(in srgb, var(--accent) 40%, var(--rule));
+}
+
+html[data-surface='personal-article'] .pa-sidebar-toggle[aria-expanded='false'] {
+  background-color: var(--accent-tint);
+  border-color: color-mix(in srgb, var(--accent) 40%, var(--rule));
+  color: var(--accent);
+}
+
+html[data-surface='personal-article'] .pa-sidebar-toggle[aria-expanded='false'] .pa-sidebar-toggle-pane {
+  opacity: 0;
 }
 
 html[data-surface='personal-article'] .pa-brand {
@@ -1283,6 +1313,15 @@ html[data-surface='personal-article'] .issue-end-mark {
     padding-top: 8px;
   }
 
+  html[data-surface='personal-article'] .pa-bar-left {
+    order: 1;
+    gap: 0;
+  }
+
+  html[data-surface='personal-article'] .pa-sidebar-toggle {
+    display: none;
+  }
+
   html[data-surface='personal-article'] .pa-brand {
     order: 1;
     font-size: 1.0625rem;
@@ -1377,6 +1416,49 @@ html[data-surface='personal-article'] .issue-end-mark {
     width: auto;
     max-height: calc(100vh - 76px);
     overflow-y: auto;
+  }
+}
+
+@media (min-width: 900px) {
+  html[data-surface='personal-article'][data-article-sidebar='collapsed'] .pa-layout--article {
+    grid-template-columns: minmax(0, 1fr);
+    column-gap: 0;
+  }
+
+  html[data-surface='personal-article'][data-article-sidebar='collapsed']
+    .pa-layout--article
+    .pa-sidebar {
+    display: none;
+  }
+
+  html[data-surface='personal-article'][data-article-sidebar='collapsed']
+    .pa-layout--article
+    .pa-article {
+    grid-column: 1;
+    max-width: min(1040px, 100%);
+    margin-inline: auto;
+  }
+}
+
+@media (min-width: 1500px) {
+  html[data-surface='personal-article'][data-article-sidebar='collapsed']
+    .pa-layout--article
+    .pa-article {
+    max-width: clamp(1040px, calc(1040px + (100vw - 1500px) * 0.1905), 1120px);
+  }
+}
+
+@media (min-width: 900px) {
+  html[data-surface='personal-article'][data-article-sidebar='collapsed'][data-measure='32']
+    .pa-layout--article
+    .pa-article {
+    max-width: min(calc(32 * var(--reading-font-size)), 100%);
+  }
+
+  html[data-surface='personal-article'][data-article-sidebar='collapsed'][data-measure='36']
+    .pa-layout--article
+    .pa-article {
+    max-width: min(calc(36 * var(--reading-font-size)), 100%);
   }
 }
 

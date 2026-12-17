@@ -14,6 +14,7 @@ interface Props {
   personal?: boolean;
   shared?: boolean;
   compactArticle?: boolean;
+  articleSidebar?: boolean;
 }
 
 const {
@@ -24,6 +25,7 @@ const {
   personal = false,
   shared = false,
   compactArticle = false,
+  articleSidebar = false,
 } = Astro.props;
 ---
 
@@ -36,6 +38,7 @@ const {
   data-measure={compactArticle ? 'auto' : '36'}
   data-font-family="sans"
   data-surface={compactArticle ? 'personal-article' : undefined}
+  data-article-sidebar={articleSidebar ? 'expanded' : undefined}
 >
   <head>
     <meta charset="utf-8" />
@@ -68,6 +71,12 @@ const {
           if (family === 'sans' || family === 'serif') {
             root.dataset.fontFamily = family;
           }
+          if (root.dataset.articleSidebar) {
+            var sidebar = window.localStorage.getItem('ol:articleSidebar');
+            if (sidebar === 'collapsed' || sidebar === 'expanded') {
+              root.dataset.articleSidebar = sidebar;
+            }
+          }
         } catch (_err) {
           // Storage blocked: continue using current page defaults cleanly.
         }
@@ -78,8 +87,8 @@ const {
     <style is:inline>
       html[data-surface='personal-article'],
       html[data-surface='personal-article'] body {
-        background-color: #ffffff;
-        color: #182628;
+        background-color: #f9f7f1;
+        color: #222923;
       }
       html[data-theme='dark'],
       html[data-theme='dark'] body {

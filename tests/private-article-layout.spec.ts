@@ -107,12 +107,21 @@ revisionLog:
 
     await expect(page.locator('html')).toHaveAttribute('data-surface', 'personal-article');
     await expect(page.locator('html')).toHaveAttribute('data-measure', 'auto');
+    await expect(page.locator('html')).toHaveAttribute('data-article-sidebar', 'expanded');
 
-    // Compact top bar checks
+    // Compact top bar checks + sidebar toggle button attributes
     const nav = page.locator('.pa-nav');
     for (const label of ['今日', '往期', '检索', '书房', '选题书架']) {
       await expect(nav.getByRole('link', { name: label })).toBeVisible();
     }
+    const sidebarToggle = page.locator('[data-sidebar-toggle]');
+    await expect(sidebarToggle).toBeVisible();
+    await expect(sidebarToggle).toHaveAccessibleName('收起侧栏');
+    await expect(sidebarToggle).toHaveAttribute('title', '收起侧栏');
+    await expect(sidebarToggle).toHaveAttribute('aria-controls', 'pa-article-sidebar');
+    await expect(sidebarToggle).toHaveAttribute('aria-expanded', 'true');
+    await expect(sidebarToggle.locator('svg')).toHaveAttribute('aria-hidden', 'true');
+
     const prefsSummary = page.locator('details.pa-prefs > summary');
     await expect(prefsSummary).toHaveAccessibleName('阅读设置');
     await expect(prefsSummary.locator('.pa-tool-text')).toHaveText('设置');
@@ -120,6 +129,7 @@ revisionLog:
 
     const metrics1440 = await page.evaluate(() => {
       const layout = document.querySelector('.pa-layout')!.getBoundingClientRect();
+      const bar = document.querySelector('.pa-bar')!;
       const sidebar = document.querySelector('.pa-sidebar')!.getBoundingClientRect();
       const article = document.querySelector('.pa-article')!.getBoundingClientRect();
       const titleEl = document.querySelector('.pa-title')!;
@@ -143,6 +153,8 @@ revisionLog:
         scrollWidth: document.documentElement.scrollWidth,
         innerWidth: window.innerWidth,
         bgLight: getComputedStyle(document.documentElement).backgroundColor,
+        bodyBgLight: getComputedStyle(document.body).backgroundColor,
+        barBgLight: getComputedStyle(bar).backgroundColor,
       };
     });
 
@@ -156,7 +168,9 @@ revisionLog:
     expect(metrics1440.firstPWidth).toBeGreaterThanOrEqual(850);
     expect(metrics1440.firstPWidth).toBeLessThanOrEqual(920);
     expect(metrics1440.scrollWidth).toBeLessThanOrEqual(metrics1440.innerWidth + 1);
-    expect(metrics1440.bgLight).toBe('rgb(255, 255, 255)');
+    expect(metrics1440.bgLight).toBe('rgb(249, 247, 241)');
+    expect(metrics1440.bodyBgLight).toBe('rgb(249, 247, 241)');
+    expect(metrics1440.barBgLight).toBe('rgb(249, 247, 241)');
 
     // 2. Left sidebar: TOC jump & active highlight, sources summary, other issue articles preserving ?issue=1.
     const tocLinks = page.locator('.pa-side-toc [data-toc-link]');
@@ -480,6 +494,8 @@ revisionLog:
     });
     const noJsPage = await noJsContext.newPage();
     await noJsPage.goto('/works/tomato-chilling-comparison/?issue=1');
+    await expect(noJsPage.locator('[data-sidebar-toggle]')).toBeHidden();
+    await expect(noJsPage.locator('.pa-sidebar')).toBeVisible();
     await expect(noJsPage.locator('.prose')).toContainText('周一傍晚在菜市场');
     await noJsPage.locator('.pa-side-toc a[href="#sources"]').click();
     await expect(noJsPage.locator('#sources')).toBeVisible();
@@ -488,6 +504,317 @@ revisionLog:
     await noJsPage.locator('#sidebar-cite > summary').click();
     await expect(noJsPage.locator('#sidebar-cite')).toHaveAttribute('open', '');
     await noJsContext.close();
+
+    // 8. Collapsible sidebar: keyboard Enter/Space, zero hidden focus, 1440/1920/1024 single-column + 32/36 centering,
+    // persistence across reload & cross-article navigation, home/issue isolation, mid-article scroll anchor, blocked storage, mobile isolation & pre-paint theme checks
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/works/morning-route-two-streets/?issue=1');
+
+    // Original TOC inside sidebar remains independently collapsible before collapsing sidebar
+    const desktopToc = page.locator('.pa-toc-details');
+    await expect(desktopToc).toHaveAttribute('open', '');
+    await desktopToc.locator('> summary').click();
+    await expect(desktopToc).not.toHaveAttribute('open', '');
+    await desktopToc.locator('> summary').click();
+    await expect(desktopToc).toHaveAttribute('open', '');
+
+    // Keyboard Enter collapses sidebar; Space expands back; focus stays on toggle button and zero focusable elements remain in hidden sidebar
+    const toggleBtn = page.locator('[data-sidebar-toggle]');
+    await toggleBtn.focus();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('html')).toHaveAttribute('data-article-sidebar', 'collapsed');
+    await expect(toggleBtn).toBeFocused();
+    await expect(toggleBtn).toHaveAttribute('aria-expanded', 'false');
+    await expect(toggleBtn).toHaveAttribute('title', '展开侧栏');
+    await expect(toggleBtn).toHaveAccessibleName('展开侧栏');
+    await expect(page.locator('#pa-article-sidebar')).toBeHidden();
+    const hiddenFocusableCount = await page.evaluate(() => {
+      const sb = document.getElementById('pa-article-sidebar')!;
+      const candidates = Array.from(sb.querySelectorAll<HTMLElement>('a, button, summary, [tabindex]'));
+      return candidates.filter((el) => el.offsetParent !== null || el.getClientRects().length > 0).length;
+    });
+    expect(hiddenFocusableCount).toBe(0);
+
+    // Collapsed 1440x900 single-column geometry: 1000-1060px width, centered, aligned title/deck/prose/colophon
+    const collapsed1440 = await page.evaluate(() => {
+      const article = document.querySelector('.pa-article')!.getBoundingClientRect();
+      const title = document.querySelector('.pa-title')!.getBoundingClientRect();
+      const deck = document.querySelector('.pa-deck')!.getBoundingClientRect();
+      const firstP = document.querySelector('.prose > p')!.getBoundingClientRect();
+      const colophon = document.querySelector('.article-colophon')!.getBoundingClientRect();
+      return {
+        articleLeft: article.left,
+        articleRight: article.right,
+        articleWidth: article.width,
+        titleX: title.x,
+        deckX: deck.x,
+        firstPX: firstP.x,
+        firstPWidth: firstP.width,
+        colophonX: colophon.x,
+        scrollWidth: document.documentElement.scrollWidth,
+        innerWidth: window.innerWidth,
+      };
+    });
+    expect(collapsed1440.articleWidth).toBeGreaterThanOrEqual(1000);
+    expect(collapsed1440.articleWidth).toBeLessThanOrEqual(1060);
+    expect(collapsed1440.firstPWidth).toBeGreaterThanOrEqual(1000);
+    expect(collapsed1440.firstPWidth).toBeLessThanOrEqual(1060);
+    expect(Math.abs(collapsed1440.articleLeft - (1440 - collapsed1440.articleRight))).toBeLessThanOrEqual(2);
+    expect(Math.abs(collapsed1440.titleX - collapsed1440.deckX)).toBeLessThanOrEqual(2);
+    expect(Math.abs(collapsed1440.titleX - collapsed1440.firstPX)).toBeLessThanOrEqual(2);
+    expect(Math.abs(collapsed1440.titleX - collapsed1440.colophonX)).toBeLessThanOrEqual(2);
+    expect(collapsed1440.scrollWidth).toBeLessThanOrEqual(collapsed1440.innerWidth + 1);
+
+    // Explicit 32 & 36 char measures while collapsed stay unified & centered (not left-skewed)
+    const collapsedPrefs = page.locator('details.pa-prefs');
+    await collapsedPrefs.locator('summary').click();
+    for (const measureVal of ['32', '36'] as const) {
+      await collapsedPrefs.locator(`[data-pref-key="measure"][data-pref-value="${measureVal}"]`).click();
+      const cm = await page.evaluate(() => {
+        const article = document.querySelector('.pa-article')!.getBoundingClientRect();
+        const title = document.querySelector('.pa-title')!.getBoundingClientRect();
+        const pRect = document.querySelector('.prose > p')!.getBoundingClientRect();
+        return {
+          articleLeft: article.left,
+          articleRight: article.right,
+          articleWidth: article.width,
+          titleX: title.x,
+          firstPX: pRect.x,
+          firstPWidth: pRect.width,
+        };
+      });
+      const expectedPx = Number(measureVal) * 20;
+      expect(Math.abs(cm.firstPWidth - expectedPx)).toBeLessThanOrEqual(2);
+      expect(Math.abs(cm.titleX - cm.firstPX)).toBeLessThanOrEqual(2);
+      expect(Math.abs(cm.articleLeft - (1440 - cm.articleRight))).toBeLessThanOrEqual(2);
+    }
+    await collapsedPrefs.locator('[data-pref-key="measure"][data-pref-value="auto"]').click();
+    await page.keyboard.press('Escape');
+
+    // Collapsed Axe checks in light (#f9f7f1) & dark (#152126) on feedback-sample and tomato-chilling-comparison
+    await page.goto('/works/feedback-sample/');
+    await expect(page.locator('html')).toHaveAttribute('data-article-sidebar', 'collapsed');
+    await expect(page.locator('#pa-article-sidebar')).toBeHidden();
+    const fbCollapsed = await page.evaluate(() => ({
+      titleX: document.querySelector('.pa-title')!.getBoundingClientRect().x,
+      fbX: document.querySelector('.article-feedback')!.getBoundingClientRect().x,
+      scrollWidth: document.documentElement.scrollWidth,
+      innerWidth: window.innerWidth,
+    }));
+    expect(Math.abs(fbCollapsed.titleX - fbCollapsed.fbX)).toBeLessThanOrEqual(2);
+    expect(fbCollapsed.scrollWidth).toBeLessThanOrEqual(fbCollapsed.innerWidth + 1);
+    expect(
+      (await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze())
+        .violations,
+    ).toEqual([]);
+
+    // Preference persists across reload & cross-article navigation; home (/) & /issues/1/ unaffected
+    await page.goto('/works/tomato-chilling-comparison/?issue=1');
+    await expect(page.locator('html')).toHaveAttribute('data-article-sidebar', 'collapsed');
+    await expect(page.locator('#pa-article-sidebar')).toBeHidden();
+    await page.reload();
+    await expect(page.locator('html')).toHaveAttribute('data-article-sidebar', 'collapsed');
+    await expect(page.locator('#pa-article-sidebar')).toBeHidden();
+    await expect(toggleBtn).toHaveAttribute('aria-expanded', 'false');
+
+    // Collapsed dark mode Axe check on tomato chart + sidenotes + sources
+    await collapsedPrefs.locator('summary').click();
+    await collapsedPrefs.locator('[data-pref-key="theme"][data-pref-value="dark"]').click();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+    expect(
+      (await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze())
+        .violations,
+    ).toEqual([]);
+    await collapsedPrefs.locator('[data-pref-key="theme"][data-pref-value="light"]').click();
+    await page.keyboard.press('Escape');
+
+    // Mid-article toggle preserves visible paragraph position at 1440 and 1024
+    for (const vp of [
+      { width: 1440, height: 900 },
+      { width: 1024, height: 768 },
+    ]) {
+      await page.setViewportSize(vp);
+      await page.goto('/works/tomato-chilling-comparison/?issue=1');
+      await page.evaluate(() => {
+        const target = document.querySelectorAll('.prose > h2')[2];
+        target?.scrollIntoView({ behavior: 'instant', block: 'start' });
+        window.scrollBy(0, -60);
+      });
+      const getVisibleSnippet = () =>
+        page.evaluate(() => {
+          const barBottom = document.querySelector('.pa-bar')!.getBoundingClientRect().bottom + 4;
+          const blocks = Array.from(
+            document.querySelectorAll('.prose > p, .prose > h2, .prose > h3, .prose > blockquote, .prose > details.sidenote'),
+          );
+          for (const el of blocks) {
+            const r = el.getBoundingClientRect();
+            if (r.bottom > barBottom && r.top < window.innerHeight) {
+              return (el.textContent ?? '').trim().slice(0, 28);
+            }
+          }
+          return null;
+        });
+      const isSnippetVisible = (snippet: string) =>
+        page.evaluate((s) => {
+          const blocks = Array.from(
+            document.querySelectorAll('.prose > p, .prose > h2, .prose > h3, .prose > blockquote, .prose > details.sidenote'),
+          );
+          const found = blocks.find((el) => (el.textContent ?? '').trim().startsWith(s));
+          if (!found) return false;
+          const r = found.getBoundingClientRect();
+          return r.bottom > 0 && r.top < window.innerHeight;
+        }, snippet);
+
+      const beforeSnippet = await getVisibleSnippet();
+      expect(beforeSnippet).not.toBeNull();
+      await toggleBtn.click(); // expand
+      expect(await isSnippetVisible(beforeSnippet!)).toBe(true);
+      await toggleBtn.click(); // collapse
+      expect(await isSnippetVisible(beforeSnippet!)).toBe(true);
+    }
+
+    // 1024x768 collapsed uses spacious single-column width (>900px) & passes Axe
+    await page.setViewportSize({ width: 1024, height: 768 });
+    const c1024 = await page.evaluate(() => ({
+      articleWidth: document.querySelector('.pa-article')!.getBoundingClientRect().width,
+      scrollWidth: document.documentElement.scrollWidth,
+      innerWidth: window.innerWidth,
+    }));
+    expect(c1024.articleWidth).toBeGreaterThan(900);
+    expect(c1024.scrollWidth).toBeLessThanOrEqual(c1024.innerWidth + 1);
+    expect(
+      (await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze())
+        .violations,
+    ).toEqual([]);
+
+    // 1920x1080 collapsed: avoids ultra-long lines (1080-1140px), centered, 32/36 centered, Axe pass
+    await page.setViewportSize({ width: 1920, height: 1080 });
+    await page.goto('/works/morning-route-two-streets/?issue=1');
+    const c1920 = await page.evaluate(() => {
+      const article = document.querySelector('.pa-article')!.getBoundingClientRect();
+      return {
+        articleLeft: article.left,
+        articleRight: article.right,
+        articleWidth: article.width,
+        scrollWidth: document.documentElement.scrollWidth,
+        innerWidth: window.innerWidth,
+      };
+    });
+    expect(c1920.articleWidth).toBeGreaterThanOrEqual(1080);
+    expect(c1920.articleWidth).toBeLessThanOrEqual(1140);
+    expect(Math.abs(c1920.articleLeft - (1920 - c1920.articleRight))).toBeLessThanOrEqual(2);
+    expect(c1920.scrollWidth).toBeLessThanOrEqual(c1920.innerWidth + 1);
+    await collapsedPrefs.locator('summary').click();
+    await collapsedPrefs.locator('[data-pref-key="measure"][data-pref-value="36"]').click();
+    const c1920_36 = await page.evaluate(() => {
+      const article = document.querySelector('.pa-article')!.getBoundingClientRect();
+      return { left: article.left, right: article.right, width: article.width };
+    });
+    expect(Math.abs(c1920_36.width - 720)).toBeLessThanOrEqual(2);
+    expect(Math.abs(c1920_36.left - (1920 - c1920_36.right))).toBeLessThanOrEqual(2);
+    await collapsedPrefs.locator('[data-pref-key="measure"][data-pref-value="auto"]').click();
+    await page.keyboard.press('Escape');
+
+    // Home (/) and single issue (/issues/1/) remain unaffected by collapsed article preference
+    await page.goto('/');
+    await expect(page.locator('html')).not.toHaveAttribute('data-article-sidebar', 'collapsed');
+    await expect(page.locator('[data-sidebar-toggle]')).toHaveCount(0);
+    await expect(page.locator('.pa-sidebar')).toBeVisible();
+    await page.goto('/issues/1/');
+    await expect(page.locator('html')).not.toHaveAttribute('data-article-sidebar', 'collapsed');
+    await expect(page.locator('.pa-sidebar')).toBeVisible();
+
+    // Mobile (390x844) ignores collapsed article sidebar preference: no invalid toggle button, mobile TOC + bottom sidebar visible
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/works/morning-route-two-streets/?issue=1');
+    await expect(page.locator('[data-sidebar-toggle]')).toBeHidden();
+    await expect(page.locator('.pa-mobile-toc')).toBeVisible();
+    await expect(page.locator('.pa-sidebar')).toBeVisible();
+
+    // Expand back via keyboard Space on desktop
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await toggleBtn.focus();
+    await page.keyboard.press('Space');
+    await expect(page.locator('html')).toHaveAttribute('data-article-sidebar', 'expanded');
+    await expect(page.locator('#pa-article-sidebar')).toBeVisible();
+
+    // First-frame pre-paint check on personal article (light #f9f7f1, dark #152126, collapsed state pre-restored)
+    for (const scenario of [
+      { colorScheme: 'light' as const, theme: 'auto', sidebar: 'expanded', expectedBg: 'rgb(249, 247, 241)' },
+      { colorScheme: 'light' as const, theme: 'light', sidebar: 'collapsed', expectedBg: 'rgb(249, 247, 241)' },
+      { colorScheme: 'light' as const, theme: 'dark', sidebar: 'collapsed', expectedBg: 'rgb(21, 33, 38)' },
+    ]) {
+      const ffCtx = await browser.newContext({
+        baseURL,
+        viewport: { width: 1440, height: 900 },
+        colorScheme: scenario.colorScheme,
+      });
+      await ffCtx.addInitScript(
+        (cfg) => {
+          window.localStorage.setItem('ol:theme', cfg.theme);
+          window.localStorage.setItem('ol:articleSidebar', cfg.sidebar);
+          const records: Array<{ bg: string; sidebar?: string }> = [];
+          (window as unknown as Record<string, unknown>).__paFirstFrame = records;
+          const snap = () =>
+            records.push({
+              bg: getComputedStyle(document.documentElement).backgroundColor,
+              sidebar: document.documentElement.dataset.articleSidebar,
+            });
+          document.addEventListener('readystatechange', () => {
+            if (document.readyState === 'interactive') snap();
+          });
+          document.addEventListener('DOMContentLoaded', snap);
+        },
+        scenario,
+      );
+      const ffPage = await ffCtx.newPage();
+      await ffPage.goto('/works/morning-route-two-streets/?issue=1');
+      const samples = await ffPage.evaluate(
+        () =>
+          (window as unknown as { __paFirstFrame?: Array<{ bg: string; sidebar?: string }> })
+            .__paFirstFrame ?? [],
+      );
+      expect(samples.length).toBeGreaterThanOrEqual(1);
+      for (const s of samples) {
+        expect(s.bg).toBe(scenario.expectedBg);
+        expect(s.sidebar).toBe(scenario.sidebar);
+      }
+      await ffCtx.close();
+    }
+
+    // Blocked localStorage still allows toggling sidebar cleanly without errors
+    const blockedCtx = await browser.newContext({
+      baseURL,
+      viewport: { width: 1440, height: 900 },
+    });
+    await blockedCtx.addInitScript(() => {
+      Object.defineProperty(window, 'localStorage', {
+        configurable: true,
+        get() {
+          throw new DOMException('Storage disabled in test', 'SecurityError');
+        },
+      });
+    });
+    const blockedPage = await blockedCtx.newPage();
+    const blockedErrors: Error[] = [];
+    blockedPage.on('pageerror', (err) => blockedErrors.push(err));
+    await blockedPage.goto('/works/morning-route-two-streets/?issue=1');
+    await blockedPage.locator('[data-sidebar-toggle]').click();
+    await expect(blockedPage.locator('html')).toHaveAttribute('data-article-sidebar', 'collapsed');
+    await expect(blockedPage.locator('#pa-article-sidebar')).toBeHidden();
+    await blockedPage.locator('[data-sidebar-toggle]').click();
+    await expect(blockedPage.locator('html')).toHaveAttribute('data-article-sidebar', 'expanded');
+    await expect(blockedPage.locator('#pa-article-sidebar')).toBeVisible();
+    expect(blockedErrors).toHaveLength(0);
+    await blockedCtx.close();
+
+    // Public site remains untouched (no personal-article surface, no sidebar toggle, warm paper #f9f7f1)
+    await page.goto('http://127.0.0.1:4322/works/tomato-chilling-comparison/');
+    await expect(page.locator('html')).not.toHaveAttribute('data-surface', 'personal-article');
+    await expect(page.locator('[data-sidebar-toggle]')).toHaveCount(0);
+    expect(
+      await page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor),
+    ).toBe('rgb(249, 247, 241)');
   } finally {
     if (server.exitCode === null && server.kill()) await once(server, 'exit');
     rmSync(temp, { recursive: true, force: true });
