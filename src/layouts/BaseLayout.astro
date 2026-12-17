@@ -5,6 +5,41 @@ import '../styles/home.css';
 import '../styles/reading.css';
 import Masthead from '../components/Masthead.astro';
 import type { IssueData } from '../lib/schemas';
+import { SURFACE_COLORS } from '../lib/theme-colors';
+
+const prepaintSurfaceCss = `
+  html[data-surface='personal-article'],
+  html[data-surface='personal-article'] body {
+    background-color: ${SURFACE_COLORS.personal.lightBg};
+    color: ${SURFACE_COLORS.personal.lightInk};
+  }
+  html[data-theme='dark'],
+  html[data-theme='dark'] body {
+    background-color: ${SURFACE_COLORS.demo.darkBg};
+    color: ${SURFACE_COLORS.demo.darkInk};
+    color-scheme: dark;
+  }
+  html[data-surface='personal-article'][data-theme='dark'],
+  html[data-surface='personal-article'][data-theme='dark'] body {
+    background-color: ${SURFACE_COLORS.personal.darkBg};
+    color: ${SURFACE_COLORS.personal.darkInk};
+    color-scheme: dark;
+  }
+  @media (prefers-color-scheme: dark) {
+    html:not([data-theme='light']),
+    html:not([data-theme='light']) body {
+      background-color: ${SURFACE_COLORS.demo.darkBg};
+      color: ${SURFACE_COLORS.demo.darkInk};
+      color-scheme: dark;
+    }
+    html[data-surface='personal-article']:not([data-theme='light']),
+    html[data-surface='personal-article']:not([data-theme='light']) body {
+      background-color: ${SURFACE_COLORS.personal.darkBg};
+      color: ${SURFACE_COLORS.personal.darkInk};
+      color-scheme: dark;
+    }
+  }
+`;
 
 interface Props {
   title: string;
@@ -84,39 +119,7 @@ const {
     </script>
 
     <!-- Critical pre-paint surface colors to guarantee zero white flash in night mode -->
-    <style is:inline>
-      html[data-surface='personal-article'],
-      html[data-surface='personal-article'] body {
-        background-color: #f9f7f1;
-        color: #222923;
-      }
-      html[data-theme='dark'],
-      html[data-theme='dark'] body {
-        background-color: #1c201f;
-        color: #e2e1da;
-        color-scheme: dark;
-      }
-      html[data-surface='personal-article'][data-theme='dark'],
-      html[data-surface='personal-article'][data-theme='dark'] body {
-        background-color: #152126;
-        color: #e2ebf1;
-        color-scheme: dark;
-      }
-      @media (prefers-color-scheme: dark) {
-        html:not([data-theme='light']),
-        html:not([data-theme='light']) body {
-          background-color: #1c201f;
-          color: #e2e1da;
-          color-scheme: dark;
-        }
-        html[data-surface='personal-article']:not([data-theme='light']),
-        html[data-surface='personal-article']:not([data-theme='light']) body {
-          background-color: #152126;
-          color: #e2ebf1;
-          color-scheme: dark;
-        }
-      }
-    </style>
+    <style is:inline set:html={prepaintSurfaceCss} />
   </head>
   <body>
     <a class="skip-link" href="#main-content">跳至正文</a>

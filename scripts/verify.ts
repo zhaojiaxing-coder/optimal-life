@@ -3,9 +3,14 @@ import { existsSync } from 'node:fs';
 
 type Mode = 'full' | 'fast' | 'changed';
 
+interface CommandStep {
+  cmd: string;
+  args: string[];
+}
+
 interface Task {
   id: string;
-  command: string;
+  steps: CommandStep[];
   after?: string[];
 }
 
@@ -16,17 +21,19 @@ interface TaskResult {
   output: string;
 }
 
+const pnpm = (...args: string[]): CommandStep => ({ cmd: 'pnpm', args });
+
 const UNIT_TASKS: Task[] = [
-  { id: 'test:schema', command: 'pnpm exec tsx scripts/test-content-schema.ts' },
-  { id: 'test:storage', command: 'pnpm exec tsx scripts/test-storage.ts' },
-  { id: 'test:sources:fetch', command: 'pnpm exec tsx scripts/test-sources.ts' },
-  { id: 'test:sources:rank', command: 'pnpm exec tsx scripts/test-ranking.ts' },
-  { id: 'test:sources:prefs', command: 'pnpm exec tsx scripts/test-preferences.ts' },
-  { id: 'test:daily', command: 'pnpm exec tsx scripts/test-daily.ts' },
-  { id: 'test:sharing', command: 'pnpm exec tsx scripts/test-sharing.ts' },
-  { id: 'test:unit:edition', command: 'pnpm exec tsx tests/unit/private-edition.ts' },
-  { id: 'test:unit:revision', command: 'pnpm exec tsx tests/unit/private-revision.ts' },
-  { id: 'test:unit:library', command: 'pnpm exec tsx tests/unit/private-library.ts' },
+  { id: 'test:schema', steps: [pnpm('exec', 'tsx', 'scripts/test-content-schema.ts')] },
+  { id: 'test:storage', steps: [pnpm('exec', 'tsx', 'scripts/test-storage.ts')] },
+  { id: 'test:sources:fetch', steps: [pnpm('exec', 'tsx', 'scripts/test-sources.ts')] },
+  { id: 'test:sources:rank', steps: [pnpm('exec', 'tsx', 'scripts/test-ranking.ts')] },
+  { id: 'test:sources:prefs', steps: [pnpm('exec', 'tsx', 'scripts/test-preferences.ts')] },
+  { id: 'test:daily', steps: [pnpm('exec', 'tsx', 'scripts/test-daily.ts')] },
+  { id: 'test:sharing', steps: [pnpm('exec', 'tsx', 'scripts/test-sharing.ts')] },
+  { id: 'test:unit:edition', steps: [pnpm('exec', 'tsx', 'tests/unit/private-edition.ts')] },
+  { id: 'test:unit:revision', steps: [pnpm('exec', 'tsx', 'tests/unit/private-revision.ts')] },
+  { id: 'test:unit:library', steps: [pnpm('exec', 'tsx', 'tests/unit/private-library.ts')] },
 ];
 
 const GLOBAL_TRIGGERS = [
@@ -37,6 +44,7 @@ const GLOBAL_TRIGGERS = [
   /^scripts\/tsconfig-aliases\.mjs$/,
   /^playwright\.config\.ts$/,
   /^src\/lib\/schemas\.ts$/,
+  /^src\/lib\/theme-colors\.ts$/,
   /^src\/layouts\//,
   /^src\/styles\//,
   /^src\/components\/PersonalTopBar\.astro$/,
@@ -77,30 +85,51 @@ function parseArgs(argv: string[]): { mode: Mode; dryRun: boolean } {
 
 function fullTasks(): Task[] {
   return [
-    { id: 'check:boundaries', command: 'pnpm exec tsx scripts/check-boundaries.ts' },
-    { id: 'build:static', command: 'pnpm run validate:content && pnpm exec astro build' },
-    { id: 'build:private', command: 'pnpm exec astro build --config astro.private.config.mjs' },
+    {
+      id: 'check:boundaries',
+      steps: [pnpm('exec', 'tsx', 'scripts/check-boundaries.ts')],
+    },
+    {
+      id: 'build:static',
+      steps: [pnpm('run', 'validate:content'), pnpm('exec', 'astro', 'build')],
+    },
+    {
+      id: 'build:private',
+      steps: [pnpm('exec', 'astro', 'build', '--config', 'astro.private.config.mjs')],
+    },
     ...UNIT_TASKS,
-    { id: 'astro:check', command: 'pnpm exec astro check', after: ['build:static', 'build:private'] },
-    { id: 'tsc', command: 'pnpm exec tsc --noEmit', after: ['build:static', 'build:private'] },
-    { id: 'e2e', command: 'pnpm exec playwright test', after: ['build:static', 'build:private'] },
+    {
+      id: 'astro:check',
+      steps: [pnpm('exec', 'astro', 'check')],
+      after: ['build:static', 'build:private'],
+    },
+    {
+      id: 'tsc',
+      steps: [pnpm('exec', 'tsc', '--noEmit')],
+      after: ['build:static', 'build:private'],
+    },
+    {
+      id: 'e2e',
+      steps: [pnpm('exec', 'playwright', 'test')],
+      after: ['build:static', 'build:private'],
+    },
   ];
 }
 
 function fastTasks(): Task[] {
   return [
-    { id: 'check:boundaries', command: 'pnpm exec tsx scripts/check-boundaries.ts' },
-    { id: 'astro:sync', command: 'pnpm exec astro sync' },
-    { id: 'validate:content', command: 'pnpm run validate:content' },
+    { id: 'check:boundaries', steps: [pnpm('exec', 'tsx', 'scripts/check-boundaries.ts')] },
+    { id: 'astro:sync', steps: [pnpm('exec', 'astro', 'sync')] },
+    { id: 'validate:content', steps: [pnpm('run', 'validate:content')] },
     ...UNIT_TASKS,
-    { id: 'astro:check', command: 'pnpm exec astro check', after: ['astro:sync'] },
-    { id: 'tsc', command: 'pnpm exec tsc --noEmit', after: ['astro:sync'] },
+    { id: 'astro:check', steps: [pnpm('exec', 'astro', 'check')], after: ['astro:sync'] },
+    { id: 'tsc', steps: [pnpm('exec', 'tsc', '--noEmit')], after: ['astro:sync'] },
   ];
 }
 
 function collectChangedFiles(): string[] {
   const files = new Set<string>();
-  const status = spawnSync('git', ['status', '--porcelain'], { encoding: 'utf8' });
+  const status = spawnSync('git', ['status', '--porcelain', '-uall'], { encoding: 'utf8' });
   if (status.status === 0) {
     for (const line of status.stdout.split('\n')) {
       if (!line.trim()) continue;
@@ -323,7 +352,7 @@ function changedTasks(): { tasks: Task[]; files: string[]; escalatedBy?: string 
 
   const tasks: Task[] = [];
   if (needBoundaryCheck) {
-    tasks.push({ id: 'check:boundaries', command: 'pnpm exec tsx scripts/check-boundaries.ts' });
+    tasks.push({ id: 'check:boundaries', steps: [pnpm('exec', 'tsx', 'scripts/check-boundaries.ts')] });
   }
   for (const unit of UNIT_TASKS) {
     if (unitIds.has(unit.id)) tasks.push(unit);
@@ -332,16 +361,16 @@ function changedTasks(): { tasks: Task[]; files: string[]; escalatedBy?: string 
   if (needBuildStatic) {
     tasks.push({
       id: 'build:static',
-      command: 'pnpm run validate:content && pnpm exec astro build',
+      steps: [pnpm('run', 'validate:content'), pnpm('exec', 'astro', 'build')],
     });
   } else if (needValidateContent) {
-    tasks.push({ id: 'validate:content', command: 'pnpm run validate:content' });
+    tasks.push({ id: 'validate:content', steps: [pnpm('run', 'validate:content')] });
   }
 
   if (needBuildPrivate) {
     tasks.push({
       id: 'build:private',
-      command: 'pnpm exec astro build --config astro.private.config.mjs',
+      steps: [pnpm('exec', 'astro', 'build', '--config', 'astro.private.config.mjs')],
     });
   }
 
@@ -350,21 +379,21 @@ function changedTasks(): { tasks: Task[]; files: string[]; escalatedBy?: string 
     if (needBuildStatic) syncDeps.push('build:static');
     if (needBuildPrivate) syncDeps.push('build:private');
     if (!needBuildStatic) {
-      tasks.push({ id: 'astro:sync', command: 'pnpm exec astro sync' });
+      tasks.push({ id: 'astro:sync', steps: [pnpm('exec', 'astro', 'sync')] });
       syncDeps.push('astro:sync');
     }
-    tasks.push({ id: 'astro:check', command: 'pnpm exec astro check', after: syncDeps });
-    tasks.push({ id: 'tsc', command: 'pnpm exec tsc --noEmit', after: syncDeps });
+    tasks.push({ id: 'astro:check', steps: [pnpm('exec', 'astro', 'check')], after: syncDeps });
+    tasks.push({ id: 'tsc', steps: [pnpm('exec', 'tsc', '--noEmit')], after: syncDeps });
   }
 
   if (specs.size > 0) {
     const e2eDeps: string[] = [];
     if (needBuildStatic) e2eDeps.push('build:static');
     if (needBuildPrivate) e2eDeps.push('build:private');
-    const specList = [...specs].sort().join(' ');
+    const sortedSpecs = [...specs].sort();
     tasks.push({
       id: 'e2e:changed',
-      command: `pnpm exec playwright test ${specList}`,
+      steps: [pnpm('exec', 'playwright', 'test', ...sortedSpecs)],
       after: e2eDeps.length ? e2eDeps : undefined,
     });
   }
@@ -372,26 +401,47 @@ function changedTasks(): { tasks: Task[]; files: string[]; escalatedBy?: string 
   return { tasks, files };
 }
 
-function runTask(task: Task): Promise<TaskResult> {
+function runStep(step: CommandStep): Promise<{ code: number; output: string }> {
   return new Promise((resolve) => {
-    const started = Date.now();
-    const child = spawn(task.command, {
-      shell: true,
+    const child = spawn(step.cmd, step.args, {
+      shell: false,
       env: process.env,
       stdio: ['ignore', 'pipe', 'pipe'],
     });
     const chunks: string[] = [];
     child.stdout.on('data', (chunk: Buffer) => chunks.push(chunk.toString('utf8')));
     child.stderr.on('data', (chunk: Buffer) => chunks.push(chunk.toString('utf8')));
+    child.on('error', (err) => {
+      chunks.push(err.message);
+      resolve({ code: 1, output: chunks.join('') });
+    });
     child.on('close', (code) => {
-      resolve({
-        id: task.id,
-        code: code ?? 1,
-        durationMs: Date.now() - started,
-        output: chunks.join(''),
-      });
+      resolve({ code: code ?? 1, output: chunks.join('') });
     });
   });
+}
+
+async function runTask(task: Task): Promise<TaskResult> {
+  const started = Date.now();
+  const outputs: string[] = [];
+  for (const step of task.steps) {
+    const res = await runStep(step);
+    if (res.output) outputs.push(res.output);
+    if (res.code !== 0) {
+      return {
+        id: task.id,
+        code: res.code,
+        durationMs: Date.now() - started,
+        output: outputs.join(''),
+      };
+    }
+  }
+  return {
+    id: task.id,
+    code: 0,
+    durationMs: Date.now() - started,
+    output: outputs.join(''),
+  };
 }
 
 async function executeDag(tasks: Task[]): Promise<number> {
@@ -490,7 +540,8 @@ if (dryRun) {
   console.log('\n计划任务（--dry-run）：');
   for (const task of tasks) {
     const deps = task.after?.length ? ` [after: ${task.after.join(', ')}]` : '';
-    console.log(`  · ${task.id}: ${task.command}${deps}`);
+    const cmdText = task.steps.map((s) => [s.cmd, ...s.args].join(' ')).join(' && ');
+    console.log(`  · ${task.id}: ${cmdText}${deps}`);
   }
   process.exit(0);
 }

@@ -5,16 +5,13 @@ import { readEdition } from '@private/edition';
 import { read } from '@private/db';
 import BaseLayout from '@/layouts/BaseLayout.astro';
 import PersonalTopBar from '@/components/PersonalTopBar.astro';
+import type { ResolvedIssue } from '@/lib/content';
 import type { IssueData } from '@/lib/schemas';
 
 const rawPage = Number.parseInt(Astro.url.searchParams.get('page') || '1', 10);
 const page = Number.isFinite(rawPage) ? Math.min(100_000, Math.max(1, rawPage)) : 1;
 
-let latest: ReturnType<typeof readEdition> extends infer T
-  ? T extends { resolved: infer R }
-    ? R | undefined
-    : never
-  : never;
+let latest: ResolvedIssue | undefined;
 let items: IssueData[] = [];
 let failed = false;
 

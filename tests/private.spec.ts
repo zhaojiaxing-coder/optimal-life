@@ -176,6 +176,7 @@ test('私人阅读库与书房跨期、跨进程保持独立，默认站不含�
         await expect(tab.locator('.pa-nav a', { hasText: '文章库' })).toBeVisible();
         await expect(tab.locator('.pa-nav a', { hasText: '选题书架' })).toBeVisible();
       } else {
+        await expect(tab.locator('a.skip-link[href="#main-content"]')).toHaveCount(1);
         await tab.evaluate(() => localStorage.setItem('ol:theme', 'dark'));
         await tab.reload();
         await expect(tab.locator('html')).toHaveAttribute('data-theme', 'dark');
