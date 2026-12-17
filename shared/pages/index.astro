@@ -1,0 +1,52 @@
+---
+import {selected} from '../content';
+import BaseLayout from '../../src/layouts/BaseLayout.astro';
+import { formatCreditsLine } from '../../src/lib/content';
+import '../../private/library.css';
+const works=selected();
+---
+<BaseLayout shared title="精选 · 高品质生活" description="高品质生活的公开精选作品" currentPath="/">
+<section class="library">
+  <span class="kicker">高品质生活 · 选读</span>
+  <h1>精选作品</h1>
+  {works.length===0?<p>暂时没有公开作品。</p>:(
+    <form id="find" role="search" hidden>
+      <input type="search" placeholder="在精选中查找标题或正文" aria-label="检索精选" />
+      <button type="submit">查找</button>
+    </form>
+  )}
+  <p role="status" id="result"></p>
+  {works.map(({data})=><article data-work={data.slug}>
+    <span class="kicker">{data.topic}</span>
+    <h2><a href={'/works/'+data.slug+'/'}>{data.title}</a></h2>
+    <p>{data.deck}</p>
+    <span class="meta-line">{formatCreditsLine(data)} · 约 {data.readingMinutes} 分钟</span>
+  </article>)}
+</section>
+</BaseLayout>
+<script>
+ const form=document.querySelector<HTMLFormElement>('#find');
+ if(form){
+   form.hidden=false;
+   const status=document.querySelector('#result')!;
+   const input=form.querySelector('input')!;
+   let index: {slug:string,text:string}[]|undefined;
+   const norm=(s:string)=>s.normalize('NFKC').toLowerCase().replace(/\s+/g,'');
+   async function filter(){
+     try{
+       if(!index){
+         const response=await fetch('/search.json');
+         if(!response.ok) throw new Error();
+         index=await response.json();
+       }
+       const query=norm(input.value);
+       const hits=new Set(index!.filter(d=>norm(d.text).includes(query)).map(d=>d.slug));
+       for(const el of document.querySelectorAll<HTMLElement>('[data-work]')) el.hidden=!hits.has(el.dataset.work!);
+       status.textContent=query?(hits.size?'找到 '+hits.size+' 篇作品':'没有匹配的精选作品'):'';
+     }catch {status.textContent='检索暂不可用，可以直接浏览目录。';}
+   }
+   form.addEventListener('submit',e=>{e.preventDefault();void filter();});
+   input.addEventListener('input',()=>{if(!input.value)void filter();});
+ }
+</script>
+<style>form[hidden],article[hidden]{display:none}</style>

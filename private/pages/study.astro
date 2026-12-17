@@ -1,0 +1,38 @@
+---
+import '../library.css';
+import {read,study} from '../library';
+import {issue,work} from '../../src/storage/read';
+import BaseLayout from '../../src/layouts/BaseLayout.astro';
+
+const {latest,favorites,progress,failed}=read(db=>{
+  const latest=issue(db);
+  try {
+    const items=study(store=>{
+      const favorites=store.prepare('SELECT slug FROM favorites ORDER BY saved DESC,rowid DESC').all()
+        .map(row=>work(db,String(row.slug))!.data);
+      const progress=store.prepare('SELECT * FROM progress ORDER BY updated DESC,rowid DESC LIMIT 20').all()
+        .map(row=>{
+          const data=work(db,String(row.slug),String(row.version))!.data;
+          return {data,href:`/works/${data.slug}/?v=${encodeURIComponent(data.version)}#${encodeURIComponent(String(row.anchor))}`};
+        });
+      return {favorites,progress};
+    });
+    return {latest,...items,failed:false};
+  } catch {return {latest,favorites:[],progress:[],failed:true};}
+});
+if(!latest) return Astro.redirect('/');
+---
+<BaseLayout title="书房 · 高品质生活" description="接着上次的位置读，回看收藏" personal issue={latest.issue} currentPath="/study/">
+  <section class="library">
+    <span class="kicker">仅保存在本机</span><h1>书房</h1>
+    <p><a href="/shelf">选题书架与阅读反馈</a> · 看看接下来值得读什么</p>
+    {failed ? <p role="alert">书房暂不可用。<a href="/study/">重试读取</a></p> : <>
+      <h2>继续阅读</h2>
+      {!progress.length && <p>读到正文后，将在这里保留最近 20 篇的阅读位置。</p>}
+      {progress.map(({data,href})=><article><a href={href}>{data.title}</a> · v{data.version}</article>)}
+      <h2>我的收藏</h2>
+      {!favorites.length && <p>在阅读页选择「收藏到书房」，就能在这里找到它。</p>}
+      {favorites.map(data=><article><a href={`/works/${data.slug}/`}>{data.title}</a></article>)}
+    </>}
+  </section>
+</BaseLayout>

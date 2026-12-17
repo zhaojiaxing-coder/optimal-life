@@ -1,0 +1,14 @@
+---
+import { selected } from '../../content';
+import ReadingView from '../../../src/components/ReadingView.astro';
+import type { StoredWork } from '../../../src/storage/read';
+
+export function getStaticPaths() {
+  return selected().map(entry=>({params:{slug:entry.data.slug},props:{entry}}));
+}
+interface Props { entry: StoredWork }
+const {entry}=Astro.props;
+---
+<ReadingView {entry} headings={entry.headings} allWorks={[]} shared>
+  <Fragment set:html={entry.html} />
+</ReadingView>

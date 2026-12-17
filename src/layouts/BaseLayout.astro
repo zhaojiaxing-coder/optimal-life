@@ -9,15 +9,34 @@ import type { IssueData } from '../lib/schemas';
 interface Props {
   title: string;
   description: string;
-  issue: IssueData;
+  issue?: IssueData;
   currentPath: string;
+  personal?: boolean;
+  shared?: boolean;
+  compactArticle?: boolean;
 }
 
-const { title, description, issue, currentPath } = Astro.props;
+const {
+  title,
+  description,
+  issue,
+  currentPath,
+  personal = false,
+  shared = false,
+  compactArticle = false,
+} = Astro.props;
 ---
 
 <!doctype html>
-<html lang="zh-Hans" data-theme="auto" data-font-size="20" data-line-height="1.8" data-measure="36" data-font-family="sans">
+<html
+  lang="zh-Hans"
+  data-theme="auto"
+  data-font-size="20"
+  data-line-height="1.8"
+  data-measure={compactArticle ? 'auto' : '36'}
+  data-font-family="sans"
+  data-surface={compactArticle ? 'personal-article' : undefined}
+>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -42,7 +61,7 @@ const { title, description, issue, currentPath } = Astro.props;
             root.dataset.lineHeight = lh;
           }
           var measure = window.localStorage.getItem('ol:measure');
-          if (measure === '32' || measure === '36') {
+          if (measure === 'auto' || measure === '32' || measure === '36') {
             root.dataset.measure = measure;
           }
           var family = window.localStorage.getItem('ol:fontFamily');
@@ -57,10 +76,21 @@ const { title, description, issue, currentPath } = Astro.props;
 
     <!-- Critical pre-paint surface colors to guarantee zero white flash in night mode -->
     <style is:inline>
+      html[data-surface='personal-article'],
+      html[data-surface='personal-article'] body {
+        background-color: #ffffff;
+        color: #182628;
+      }
       html[data-theme='dark'],
       html[data-theme='dark'] body {
         background-color: #1c201f;
         color: #e2e1da;
+        color-scheme: dark;
+      }
+      html[data-surface='personal-article'][data-theme='dark'],
+      html[data-surface='personal-article'][data-theme='dark'] body {
+        background-color: #152126;
+        color: #e2ebf1;
         color-scheme: dark;
       }
       @media (prefers-color-scheme: dark) {
@@ -70,13 +100,23 @@ const { title, description, issue, currentPath } = Astro.props;
           color: #e2e1da;
           color-scheme: dark;
         }
+        html[data-surface='personal-article']:not([data-theme='light']),
+        html[data-surface='personal-article']:not([data-theme='light']) body {
+          background-color: #152126;
+          color: #e2ebf1;
+          color-scheme: dark;
+        }
       }
     </style>
   </head>
   <body>
     <a class="skip-link" href="#main-content">跳至正文</a>
 
-    <Masthead issue={issue} currentPath={currentPath} />
+    {compactArticle ? (
+      <slot name="header" />
+    ) : (
+      <Masthead {shared} personal={personal} issue={issue} currentPath={currentPath} />
+    )}
 
     <main id="main-content" tabindex="-1">
       <slot />
@@ -84,8 +124,8 @@ const { title, description, issue, currentPath } = Astro.props;
 
     <footer class="site-footer">
       <div class="site-shell site-footer-inner">
-        <span class="issue-end-mark">— 高品质生活 · {issue.issueCode} —</span>
-        <span>私人桌面纸本杂志原型（P0）· 本地阅读与出处核验</span>
+        <span class="issue-end-mark">— 高品质生活 · {shared?'精选':issue?.issueCode ?? '阅读库'} —</span>
+        <span>{shared?'公开阅读版':personal ? "私人阅读版 · 本机保存" : "私人桌面纸本杂志原型（P0）· 本地阅读与出处核验"}</span>
       </div>
     </footer>
 

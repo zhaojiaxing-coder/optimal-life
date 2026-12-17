@@ -1,0 +1,909 @@
+---
+import '../styles/personal-article.css';
+import BaseLayout from '../layouts/BaseLayout.astro';
+import PersonalTopBar from './PersonalTopBar.astro';
+import ReadingPreferences from './ReadingPreferences.astro';
+import SourcesColophon from './SourcesColophon.astro';
+import TomatoTimelineChart from './TomatoTimelineChart.astro';
+import {
+  formatChineseDate,
+  formatCreditsLine,
+  getIssueNavigationForSlug,
+  type ResolvedIssue,
+  type WorkEntry,
+} from '../lib/content';
+import { PROCESSING_MODE_LABELS, WORK_KIND_LABELS } from '../lib/schemas';
+
+interface Props {
+  entry: WorkEntry;
+  headings: { slug: string; text: string; depth: number }[];
+  resolvedIssue?: ResolvedIssue;
+  allWorks: WorkEntry[];
+  personal?: boolean;
+  shared?: boolean;
+  issueQuery?: string;
+  returnTo?: string;
+}
+const {
+  entry,
+  headings,
+  resolvedIssue,
+  allWorks,
+  personal = false,
+  shared = false,
+  issueQuery = '',
+  returnTo = '/',
+} = Astro.props;
+const work = entry.data;
+const isPinnedInIssue = Boolean(
+  resolvedIssue?.orderedSlots.some(
+    (s) => s.work.data.slug === work.slug && s.pinnedVersion === work.version,
+  ),
+);
+const navigation = resolvedIssue ? getIssueNavigationForSlug(resolvedIssue, work.slug) : null;
+const worksBySlug = new Map(allWorks.map((w) => [w.data.slug, w]));
+const relatedEntries = work.relatedWorks
+  .map((rel) => {
+    const target = worksBySlug.get(rel.slug);
+    return target ? { entry: target, relation: rel.relation, reason: rel.reason } : null;
+  })
+  .filter((item): item is NonNullable<typeof item> => item !== null);
+
+const isPhotoStory = work.kind === 'photo_story';
+const isTextOnly = !work.cover && !isPhotoStory;
+const tocHeadings = headings.filter((h) => h.depth === 2 || h.depth === 3);
+const kindLabel = WORK_KIND_LABELS[work.kind];
+const modeLabel = PROCESSING_MODE_LABELS[work.processingMode];
+const workMetaLabel = kindLabel === modeLabel ? kindLabel : `${kindLabel} · ${modeLabel}`;
+
+const otherIssueSlots = resolvedIssue
+  ? resolvedIssue.orderedSlots.filter((s) => s.work.data.slug !== work.slug)
+  : [];
+
+const personalTocItems: Array<{ id: string; text: string; depth: number }> = [
+  { id: 'article-start', text: '开篇', depth: 2 },
+  ...(work.showTomatoChart
+    ? [{ id: 'tomato-timeline-band', text: '核心图解：两项研究时间线', depth: 2 }]
+    : []),
+  ...(isPhotoStory
+    ? work.photos.map((plate) => ({
+        id: plate.id,
+        text: `${plate.plateNumber} · ${plate.caption}`,
+        depth: 2,
+      }))
+    : []),
+  ...tocHeadings.map((h) => ({ id: h.slug, text: h.text, depth: h.depth })),
+  ...(work.sources.length > 0 ? [{ id: 'sources', text: '出处与核实记录', depth: 2 }] : []),
+];
+
+const slotVariant = (slotKey: string, idx: number) => {
+  const map: Record<string, number> = {
+    leadWork: 0,
+    knowledgeWork: 1,
+    discoveryWork: 2,
+    artWork: 3,
+  };
+  return map[slotKey] ?? idx % 4;
+};
+---
+
+<BaseLayout
+  title={`${work.title} · 高品质生活`}
+  description={work.deck}
+  issue={resolvedIssue?.issue}
+  personal={personal}
+  {shared}
+  compactArticle={personal}
+  currentPath={`/works/${work.slug}/`}
+>
+  {personal ? (
+    <>
+      <PersonalTopBar slot="header" currentPath={`/works/${work.slug}/`} showProgress>
+        <slot name="bar-bookmark" slot="actions-start" />
+        <slot name="bar-share" slot="actions-end" />
+      </PersonalTopBar>
+
+      <div class="pa-layout">
+        <article
+          class:list={['pa-article', isPhotoStory && 'pa-article--gallery']}
+          data-work-slug={work.slug}
+          data-work-kind={work.kind}
+        >
+          <div id="article-start" class="pa-crumb">
+            {resolvedIssue ? (
+              <a
+                class="pa-crumb-issue masthead-issue-code"
+                data-issue-code={resolvedIssue.issue.issueCode}
+                href={returnTo}
+              >
+                {resolvedIssue.issue.issueCode}
+              </a>
+            ) : (
+              <a class="pa-crumb-issue" href={returnTo}>阅读库</a>
+            )}
+            <svg
+              aria-hidden="true"
+              width="13"
+              height="13"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="2"
+            >
+              <path d="m9 5 7 7-7 7" />
+            </svg>
+            <span class="pa-crumb-topic">{work.topic}</span>
+          </div>
+
+          <slot name="banner" />
+
+          <header class="pa-header">
+            <h1 class="pa-title">{work.title}</h1>
+            {work.subtitle && <p class="pa-subtitle">{work.subtitle}</p>}
+            <p class="pa-deck">{work.deck}</p>
+          </header>
+
+          {personalTocItems.length > 1 && (
+            <details class="pa-mobile-toc" data-mobile-toc>
+              <summary>
+                <span>本文目录</span>
+                <span class="pa-mobile-toc-meta">
+                  <span class="pa-mobile-toc-count">{personalTocItems.length} 节</span>
+                  <svg
+                    class="pa-toc-chevron"
+                    aria-hidden="true"
+                    width="14"
+                    height="14"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    stroke-width="2"
+                  >
+                    <path d="m6 9 6 6 6-6" />
+                  </svg>
+                </span>
+              </summary>
+              <ol class="pa-toc-list">
+                {personalTocItems.map((item) => (
+                  <li class={item.depth === 3 ? 'pa-toc-sub' : undefined}>
+                    <a href={`#${item.id}`}>{item.text}</a>
+                  </li>
+                ))}
+              </ol>
+            </details>
+          )}
+
+          {work.kind === 'external_curated' && work.externalPrimaryUrl && (
+            <section class="external-source-card" aria-labelledby="external-entry-heading">
+              <h2 id="external-entry-heading">原站阅读入口（外链导读）</h2>
+              {work.externalAccessSummary && (
+                <p class="external-source-meta">{work.externalAccessSummary}</p>
+              )}
+              <p class="external-source-meta">
+                目标地址：
+                <a href={work.externalPrimaryUrl} data-external-primary-link>
+                  {work.externalPrimaryUrl}
+                </a>
+              </p>
+              <a
+                class="external-primary-cta"
+                href={work.externalPrimaryUrl}
+                data-external-primary-cta
+              >
+                {work.externalReadLabel ?? '前往原站阅读全文'} <span aria-hidden="true">→</span>
+              </a>
+            </section>
+          )}
+
+          {work.cover && !isPhotoStory && (
+            <figure class="article-cover">
+              <img
+                src={work.cover.src}
+                width={work.cover.width}
+                height={work.cover.height}
+                alt={work.cover.alt}
+                fetchpriority="high"
+                decoding="async"
+              />
+              <figcaption>
+                <p class="figure-caption">{work.cover.caption}</p>
+                <p class="figure-credit">
+                  {work.cover.credit}
+                  {work.cover.originalTitle && (
+                    <>
+                      {' '}· 原题：<em>{work.cover.originalTitle}</em>
+                    </>
+                  )}
+                  {' '}· 许可：{work.cover.license} ·{' '}
+                  <a href={work.cover.src}>查看完整原图</a> ·{' '}
+                  <a href={work.cover.sourceUrl}>图像出处页</a>
+                </p>
+              </figcaption>
+            </figure>
+          )}
+
+          {work.showTomatoChart && (
+            <section id="tomato-timeline-band" aria-label="两项番茄研究时间线对照图">
+              <TomatoTimelineChart />
+            </section>
+          )}
+
+          {isPhotoStory && work.photos.length > 0 && (
+            <section class="photo-gallery" aria-label="纪实摄影图版">
+              {work.photos.map((plate, index) => (
+                <figure
+                  id={plate.id}
+                  class:list={[
+                    'photo-plate',
+                    plate.orientation === 'portrait' && 'photo-plate--portrait',
+                  ]}
+                >
+                  <div class="photo-plate-frame">
+                    <img
+                      src={plate.src}
+                      width={plate.width}
+                      height={plate.height}
+                      alt={plate.alt}
+                      loading={index === 0 ? 'eager' : 'lazy'}
+                      fetchpriority={index === 0 ? 'high' : undefined}
+                      decoding="async"
+                    />
+                  </div>
+
+                  <figcaption class="photo-plate-meta">
+                    <div class="photo-plate-topline">
+                      <span class="photo-plate-number">{plate.plateNumber}</span>
+                      {plate.location && (
+                        <span class="photo-plate-location">{plate.location}</span>
+                      )}
+                    </div>
+
+                    <p class="photo-plate-credit">
+                      摄影：{plate.credit} · 原题：<em>{plate.originalTitle}</em> · 许可：{plate.license} ·{' '}
+                      <a href={plate.src}>查看完整原图</a> ·{' '}
+                      <a href={plate.sourceUrl}>原始出处</a>
+                    </p>
+
+                    <details class="photo-note">
+                      <summary>查看现场注记（先看画面，按需展开）</summary>
+                      <div class="photo-note-body">
+                        <p class="photo-note-prompt">观察线索：{plate.observationPrompt}</p>
+                        <p>{plate.photographerNote}</p>
+                      </div>
+                    </details>
+                  </figcaption>
+                </figure>
+              ))}
+            </section>
+          )}
+
+          <div class="prose">
+            <slot />
+          </div>
+
+          <slot name="after-prose" />
+
+          <SourcesColophon
+            work={work}
+            relatedEntries={relatedEntries}
+            navigation={navigation}
+            issueQuery={issueQuery}
+            returnTo={returnTo}
+          />
+        </article>
+
+        <aside class="pa-sidebar" aria-label="目录与文章信息">
+          <div class="pa-sidepart pa-side-toc" id="directory">
+            <details class="pa-toc-details" open>
+              <summary class="pa-side-heading pa-toc-summary">
+                <svg
+                  aria-hidden="true"
+                  width="17"
+                  height="17"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  stroke-width="1.8"
+                >
+                  <path d="M8 5h13M8 12h13M8 19h13M3 5h.5M3 12h.5M3 19h.5" />
+                </svg>
+                <span>本文目录</span>
+                <svg
+                  class="pa-toc-chevron"
+                  aria-hidden="true"
+                  width="14"
+                  height="14"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  stroke-width="2"
+                >
+                  <path d="m6 9 6 6 6-6" />
+                </svg>
+              </summary>
+              <nav aria-label="本文目录">
+                <ol class="pa-toc-list">
+                  {personalTocItems.map((item, idx) => (
+                    <li class={item.depth === 3 ? 'pa-toc-sub' : undefined}>
+                      <a
+                        href={`#${item.id}`}
+                        data-toc-link={item.id}
+                        class={idx === 0 ? 'is-active' : undefined}
+                        aria-current={idx === 0 ? 'location' : undefined}
+                      >
+                        {item.text}
+                      </a>
+                    </li>
+                  ))}
+                </ol>
+              </nav>
+            </details>
+          </div>
+
+          <div class="pa-sidepart pa-side-meta">
+            <h2 class="pa-side-heading">文章信息</h2>
+            <div class="pa-facts article-byline">
+              <p class="pa-fact-row">
+                <svg
+                  aria-hidden="true"
+                  width="15"
+                  height="15"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  stroke-width="1.7"
+                >
+                  <path d="M20 20v-2q0-4-8-4t-8 4v2M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0" />
+                </svg>
+                <span>{formatCreditsLine(work)}</span>
+              </p>
+              <p class="pa-fact-row">
+                <svg
+                  aria-hidden="true"
+                  width="15"
+                  height="15"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  stroke-width="1.7"
+                >
+                  <path d="M4 5h16v15H4zM4 10h16M8 3v4m8-4v4" />
+                </svg>
+                <span>
+                  {!isPinnedInIssue ? '入库日期' : '发刊日期'}：
+                  {formatChineseDate(
+                    isPinnedInIssue && navigation ? navigation.issue.issuedAt : work.publishedAt,
+                  )}
+                </span>
+              </p>
+              <p class="pa-fact-row">
+                <svg
+                  aria-hidden="true"
+                  width="15"
+                  height="15"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  stroke-width="1.7"
+                >
+                  <path d="M12 7v5l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0" />
+                </svg>
+                <span>约 {work.readingMinutes} 分钟读完</span>
+              </p>
+              {resolvedIssue && !isPinnedInIssue && (
+                <p class="pa-fact-row pa-fact-revision">
+                  <svg
+                    aria-hidden="true"
+                    width="15"
+                    height="15"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    stroke-width="1.7"
+                  >
+                    <path d="M12 8v4l3 2M3 12a9 9 0 1 0 3-6.7L3 8m0-5v5h5" />
+                  </svg>
+                  <span>
+                    修订版 ·{' '}
+                    <a href={`/works/${work.slug}/?issue=${resolvedIssue.issue.issueNumber}`}>
+                      查看{resolvedIssue.issue.issueCode}发刊原文
+                    </a>
+                  </span>
+                </p>
+              )}
+
+              {work.sources.length > 0 && (
+                <details class="pa-cite" id="sidebar-cite">
+                  <summary class="pa-cite-summary">
+                    <svg
+                      aria-hidden="true"
+                      width="15"
+                      height="15"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      stroke-width="1.7"
+                    >
+                      <path d="M10 14l4-4M7 11l-2 2a4.3 4.3 0 0 0 6 6l2-2M17 13l2-2a4.3 4.3 0 0 0-6-6l-2 2" />
+                    </svg>
+                    <span>出处与核实记录 · {work.sources.length}</span>
+                    <svg
+                      class="pa-cite-chevron"
+                      aria-hidden="true"
+                      width="14"
+                      height="14"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      stroke-width="2"
+                    >
+                      <path d="m6 9 6 6 6-6" />
+                    </svg>
+                  </summary>
+                  <div class="pa-cite-body">
+                    {work.sources.map((src) => (
+                      <div class="pa-cite-item">
+                        <a rel="noreferrer" target="_blank" href={src.url}>
+                          {src.title} ↗
+                        </a>
+                        <span class="pa-cite-meta">
+                          {[src.publisher, src.language].filter(Boolean).join(' · ')}
+                          <br />
+                          已核实 · {formatChineseDate(src.verifiedAt)}
+                        </span>
+                      </div>
+                    ))}
+                    <a class="pa-cite-all" href="#sources">
+                      查看文末完整出处 ↓
+                    </a>
+                  </div>
+                </details>
+              )}
+            </div>
+          </div>
+
+          {resolvedIssue && otherIssueSlots.length > 0 ? (
+            <div class="pa-sidepart pa-side-issue">
+              <div class="pa-issue-head">
+                <h2 class="pa-side-heading">本期其他文章</h2>
+                <span class="pa-issue-count">另 {otherIssueSlots.length} 篇</span>
+              </div>
+              <ul class="pa-related-list">
+                {otherIssueSlots.map((slot, idx) => {
+                  const thumbSrc =
+                    slot.work.data.cover?.src ?? slot.work.data.photos?.[0]?.src;
+                  const variant = slotVariant(slot.slotKey, idx);
+                  return (
+                    <li>
+                      <a
+                        class="pa-related-card"
+                        href={`/works/${slot.work.data.slug}/${issueQuery}`}
+                      >
+                        {thumbSrc ? (
+                          <img
+                            class="pa-related-thumb"
+                            src={thumbSrc}
+                            alt=""
+                            width="72"
+                            height="58"
+                            decoding="async"
+                          />
+                        ) : (
+                          <svg
+                            class="pa-related-thumb"
+                            viewBox="0 0 160 114"
+                            preserveAspectRatio="xMidYMid slice"
+                            aria-hidden="true"
+                          >
+                            {variant === 0 && (
+                              <>
+                                <rect width="160" height="114" fill="#b4d3fa" />
+                                <path fill="#4380cf" d="M0 88L160 20v94H0z" />
+                                <g transform="rotate(-12 78 58)">
+                                  <path fill="#f6f7ed" d="M35 15h93v84H35z" />
+                                  <path fill="#1c3b64" d="M43 24h77v11H43zM43 42h33v28H43z" />
+                                  <path
+                                    d="M81 44h38M81 53h38M81 62h38M45 79h74M45 88h74"
+                                    stroke="#3b5985"
+                                    stroke-width="4"
+                                  />
+                                </g>
+                                <path fill="#f4a76a" d="M93 81h44v21H93z" />
+                              </>
+                            )}
+                            {variant === 1 && (
+                              <>
+                                <rect width="160" height="114" fill="#f6d8a7" />
+                                <path fill="#df865b" d="M0 87l160-55v82H0z" />
+                                <g transform="rotate(-14 38 45)">
+                                  <rect x="21" y="19" width="60" height="79" rx="2" fill="#fff3d8" />
+                                  <path
+                                    stroke="#a65035"
+                                    stroke-width="4"
+                                    d="M32 33h37M32 44h30M32 55h36M32 66h24"
+                                  />
+                                </g>
+                                <circle
+                                  cx="103"
+                                  cy="60"
+                                  r="37"
+                                  fill="#fff6de"
+                                  stroke="#463d39"
+                                  stroke-width="6"
+                                />
+                                <path
+                                  stroke="#523d32"
+                                  stroke-linecap="round"
+                                  stroke-width="5"
+                                  d="M103 38v22l16 9"
+                                />
+                                <circle cx="103" cy="60" r="4" fill="#d16b47" />
+                              </>
+                            )}
+                            {variant === 2 && (
+                              <>
+                                <rect width="160" height="114" fill="#cde6df" />
+                                <path fill="#699b94" d="M0 52l160 28v34H0z" />
+                                <g transform="rotate(13 87 54)">
+                                  <rect x="58" y="8" width="74" height="90" fill="#40726f" />
+                                  <rect x="51" y="13" width="74" height="90" fill="#f7f4da" />
+                                  <path
+                                    d="M62 27h52M62 39h52M62 50h26M62 60h26M62 70h26M62 82h52"
+                                    stroke="#40726f"
+                                    stroke-width="5"
+                                  />
+                                  <rect x="93" y="48" width="21" height="25" fill="#e6a158" />
+                                </g>
+                                <circle
+                                  cx="59"
+                                  cy="56"
+                                  r="23"
+                                  stroke="#1f4144"
+                                  stroke-width="6"
+                                  fill="#e0f4f1"
+                                  fill-opacity=".55"
+                                />
+                                <path
+                                  d="M43 73L20 96"
+                                  stroke="#1f4144"
+                                  stroke-linecap="round"
+                                  stroke-width="9"
+                                />
+                              </>
+                            )}
+                            {variant === 3 && (
+                              <>
+                                <rect width="160" height="114" fill="#d9e6dc" />
+                                <path fill="#4f857b" d="M0 78q52-24 102 0t58-10v46H0z" />
+                                <circle cx="116" cy="36" r="20" fill="#f6e3b4" />
+                                <rect
+                                  x="26"
+                                  y="24"
+                                  width="58"
+                                  height="66"
+                                  rx="4"
+                                  fill="#fffaf0"
+                                  stroke="#2d5450"
+                                  stroke-width="4"
+                                />
+                                <path
+                                  d="M38 42h34M38 54h26M38 66h30"
+                                  stroke="#2d5450"
+                                  stroke-width="4"
+                                  stroke-linecap="round"
+                                />
+                              </>
+                            )}
+                          </svg>
+                        )}
+                        <span class="pa-related-info">
+                          <span class="pa-related-title">{slot.work.data.title}</span>
+                          <small>
+                            {slot.work.data.topic} · {slot.work.data.readingMinutes} 分钟
+                          </small>
+                        </span>
+                      </a>
+                    </li>
+                  );
+                })}
+              </ul>
+              <a class="pa-all-issues" href="/issues/">
+                查看全部往期 ↗
+              </a>
+            </div>
+          ) : (
+            <div class="pa-sidepart">
+              <a class="pa-all-issues" href="/issues/">
+                查看全部往期 ↗
+              </a>
+            </div>
+          )}
+        </aside>
+      </div>
+
+      <script is:inline>
+        (function () {
+          var progressEl = document.querySelector('[data-reading-progress]');
+          var tocLinks = Array.prototype.slice.call(
+            document.querySelectorAll('.pa-side-toc [data-toc-link]')
+          );
+          var items = [];
+          for (var i = 0; i < tocLinks.length; i++) {
+            var link = tocLinks[i];
+            var id = link.getAttribute('data-toc-link');
+            var target = id ? document.getElementById(id) : null;
+            if (target) items.push({ link: link, target: target });
+          }
+
+          function updateScrollState() {
+            if (progressEl instanceof HTMLElement) {
+              var maxScroll = Math.max(
+                1,
+                document.documentElement.scrollHeight - window.innerHeight
+              );
+              var pct = Math.min(100, Math.max(0, (window.scrollY / maxScroll) * 100));
+              progressEl.style.width = pct + '%';
+            }
+
+            if (!items.length) return;
+            var activeIdx = 0;
+            for (var j = 0; j < items.length; j++) {
+              if (items[j].target.getBoundingClientRect().top <= 120) {
+                activeIdx = j;
+              }
+            }
+            if (
+              window.scrollY > 0 &&
+              window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 4
+            ) {
+              activeIdx = items.length - 1;
+            }
+            for (var k = 0; k < items.length; k++) {
+              var isCurrent = k === activeIdx;
+              items[k].link.classList.toggle('is-active', isCurrent);
+              if (isCurrent) {
+                items[k].link.setAttribute('aria-current', 'location');
+              } else {
+                items[k].link.removeAttribute('aria-current');
+              }
+            }
+          }
+
+          var mobileToc = document.querySelector('[data-mobile-toc]');
+          if (mobileToc instanceof HTMLDetailsElement) {
+            mobileToc.addEventListener('click', function (ev) {
+              var el = ev.target;
+              if (el instanceof Element && el.closest('a[href^="#"]')) {
+                mobileToc.open = false;
+              }
+            });
+          }
+
+          window.addEventListener('scroll', updateScrollState, { passive: true });
+          window.addEventListener('resize', updateScrollState);
+          window.addEventListener('hashchange', updateScrollState);
+          updateScrollState();
+        })();
+      </script>
+    </>
+  ) : (
+    <article
+      class:list={['reading-shell', isPhotoStory && 'reading-shell--gallery']}
+      data-work-slug={work.slug}
+      data-work-kind={work.kind}
+    >
+      <div class="reading-breadcrumb">
+        <a href={returnTo}>
+          ← 返回 {shared ? '精选' : resolvedIssue ? resolvedIssue.issue.issueCode + '（' + formatChineseDate(resolvedIssue.issue.issuedAt) + '）' : '阅读库'}
+        </a>
+        <span>
+          {workMetaLabel} · v{work.version}
+        </span>
+      </div>
+
+      <slot name="tools" />
+      <header class:list={['article-header', isTextOnly && 'article-header--text-only']}>
+        <div class="kicker">
+          <span>{work.topic}</span>
+          <span aria-hidden="true">·</span>
+          <span>{PROCESSING_MODE_LABELS[work.processingMode]}</span>
+          <span aria-hidden="true">·</span>
+          <span>v{work.version}</span>
+        </div>
+
+        <h1 class="article-title">{work.title}</h1>
+
+        {work.subtitle && <p class="article-subtitle">{work.subtitle}</p>}
+
+        <p class="article-deck">{work.deck}</p>
+
+        <div class="article-byline">
+          <div class="article-byline-primary">{formatCreditsLine(work)}</div>
+          <div class="meta-line">
+            <span>{shared ? '作品日期' : '发刊日期'}：{formatChineseDate(navigation?.issue.issuedAt ?? work.publishedAt)}</span>
+            <span aria-hidden="true">·</span>
+            <span>预计阅读 {work.readingMinutes} 分钟</span>
+            {work.sources.length > 0 && (
+              <>
+                <span aria-hidden="true">·</span>
+                <a href="#sources">查看 {work.sources.length} 项出处与核实记录</a>
+              </>
+            )}
+          </div>
+        </div>
+      </header>
+
+      {work.kind === 'external_curated' && work.externalPrimaryUrl && (
+        <section class="external-source-card" aria-labelledby="external-entry-heading">
+          <h2 id="external-entry-heading">原站阅读入口（外链导读）</h2>
+          {work.externalAccessSummary && (
+            <p class="external-source-meta">{work.externalAccessSummary}</p>
+          )}
+          <p class="external-source-meta">
+            目标地址：
+            <a href={work.externalPrimaryUrl} data-external-primary-link>
+              {work.externalPrimaryUrl}
+            </a>
+          </p>
+          <a
+            class="external-primary-cta"
+            href={work.externalPrimaryUrl}
+            data-external-primary-cta
+          >
+            {work.externalReadLabel ?? '前往原站阅读全文'} <span aria-hidden="true">→</span>
+          </a>
+        </section>
+      )}
+
+      {work.cover && !isPhotoStory && (
+        <figure class="article-cover">
+          <img
+            src={work.cover.src}
+            width={work.cover.width}
+            height={work.cover.height}
+            alt={work.cover.alt}
+            fetchpriority="high"
+            decoding="async"
+          />
+          <figcaption>
+            <p class="figure-caption">{work.cover.caption}</p>
+            <p class="figure-credit">
+              {work.cover.credit}
+              {work.cover.originalTitle && (
+                <>
+                  {' '}· 原题：<em>{work.cover.originalTitle}</em>
+                </>
+              )}
+              {' '}· 许可：{work.cover.license} ·{' '}
+              <a href={work.cover.src}>查看完整原图</a> ·{' '}
+              <a href={work.cover.sourceUrl}>图像出处页</a>
+            </p>
+          </figcaption>
+        </figure>
+      )}
+
+      <!-- Native collapsible TOC + Progressive-enhancement Reading Controls -->
+      <div class="reading-tools-band">
+        {(tocHeadings.length > 0 || work.photos.length > 0) && (
+          <details class="toc-drawer">
+            <summary>文章目录（{isPhotoStory ? `${work.photos.length} 幅图版` : `${tocHeadings.length} 节`}）</summary>
+            <ol class="toc-list">
+              {work.showTomatoChart && (
+                <li>
+                  <a href="#tomato-timeline-band">核心图解：两项研究实验时间线对照</a>
+                </li>
+              )}
+              {isPhotoStory &&
+                work.photos.map((plate) => (
+                  <li>
+                    <a href={`#${plate.id}`}>
+                      {plate.plateNumber} · {plate.caption}
+                    </a>
+                  </li>
+                ))}
+              {tocHeadings.map((h) => (
+                <li class={h.depth === 3 ? 'toc-item--h3' : undefined}>
+                  <a href={`#${h.slug}`}>{h.text}</a>
+                </li>
+              ))}
+              {work.sources.length > 0 && (
+                <li>
+                  <a href="#sources">出处与核实记录</a>
+                </li>
+              )}
+            </ol>
+          </details>
+        )}
+
+        <ReadingPreferences />
+      </div>
+
+      {work.showTomatoChart && (
+        <section id="tomato-timeline-band" aria-label="两项番茄研究时间线对照图">
+          <TomatoTimelineChart />
+        </section>
+      )}
+
+      {isPhotoStory && work.photos.length > 0 && (
+        <section class="photo-gallery" aria-label="纪实摄影图版">
+          {work.photos.map((plate, index) => (
+            <figure
+              id={plate.id}
+              class:list={[
+                'photo-plate',
+                plate.orientation === 'portrait' && 'photo-plate--portrait',
+              ]}
+            >
+              <div class="photo-plate-frame">
+                <img
+                  src={plate.src}
+                  width={plate.width}
+                  height={plate.height}
+                  alt={plate.alt}
+                  loading={index === 0 ? 'eager' : 'lazy'}
+                  fetchpriority={index === 0 ? 'high' : undefined}
+                  decoding="async"
+                />
+              </div>
+
+              <figcaption class="photo-plate-meta">
+                <div class="photo-plate-topline">
+                  <span class="photo-plate-number">{plate.plateNumber}</span>
+                  {plate.location && (
+                    <span class="photo-plate-location">{plate.location}</span>
+                  )}
+                </div>
+
+                <p class="photo-plate-credit">
+                  摄影：{plate.credit} · 原题：<em>{plate.originalTitle}</em> · 许可：{plate.license} ·{' '}
+                  <a href={plate.src}>查看完整原图</a> ·{' '}
+                  <a href={plate.sourceUrl}>原始出处</a>
+                </p>
+
+                <details class="photo-note">
+                  <summary>查看现场注记（先看画面，按需展开）</summary>
+                  <div class="photo-note-body">
+                    <p class="photo-note-prompt">观察线索：{plate.observationPrompt}</p>
+                    <p>{plate.photographerNote}</p>
+                  </div>
+                </details>
+              </figcaption>
+            </figure>
+          ))}
+        </section>
+      )}
+
+      <div class="prose">
+        <slot />
+      </div>
+
+      <SourcesColophon
+        work={work}
+        relatedEntries={relatedEntries}
+        navigation={navigation}
+        issueQuery={issueQuery}
+        returnTo={returnTo}
+      />
+    </article>
+  )}
+</BaseLayout>

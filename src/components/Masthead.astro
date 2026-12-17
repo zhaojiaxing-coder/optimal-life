@@ -3,11 +3,13 @@ import { formatChineseDate } from '../lib/content';
 import type { IssueData } from '../lib/schemas';
 
 interface Props {
-  issue: IssueData;
+  issue?: IssueData;
   currentPath: string;
+  personal?: boolean;
+  shared?: boolean;
 }
 
-const { issue, currentPath } = Astro.props;
+const { issue, currentPath, personal=false,shared=false } = Astro.props;
 const isHome = currentPath === '/';
 ---
 
@@ -15,6 +17,7 @@ const isHome = currentPath === '/';
   <div class="site-shell">
     <div class="masthead-utility">
       <div class="masthead-issue-meta">
+        {issue && <>
         <span class="masthead-issue-code" data-issue-code={issue.issueCode}>
           {issue.issueCode}
         </span>
@@ -23,7 +26,8 @@ const isHome = currentPath === '/';
           {formatChineseDate(issue.issuedAt)}
         </time>
         <span aria-hidden="true">·</span>
-        <span>私人桌面刊</span>
+        </>}
+        <span>{shared?'公开精选':'私人桌面刊'}</span>
       </div>
 
       <div class="quick-theme-group" role="group" aria-label="明暗模式">
@@ -57,12 +61,14 @@ const isHome = currentPath === '/';
     <div class="masthead-main">
       <a class="masthead-brand" href="/" aria-label="高品质生活 首页">
         <span class="masthead-title">高品质生活</span>
-        <span class="masthead-subtitle">Optimal Life · Private Print Edition</span>
+        <span class="masthead-subtitle">Optimal Life · {shared?'Selected Works':'Private Print Edition'}</span>
       </a>
 
       <nav class="masthead-nav" aria-label="站点导航">
-        <a href="/" aria-current={isHome ? 'page' : undefined}>今日</a>
-        <a href="/#issue-contents">本期篇目</a>
+        <a href="/" aria-current={isHome ? 'page' : undefined}>{shared?'精选':'今日'}</a>
+        {shared ? <a href="/#find">检索</a> : personal && !issue ? null : personal ? (["issues","search","study"] as const).map((name,i)=>(
+          <a href={`/${name}/`} aria-current={currentPath===`/${name}/` ? 'page' : undefined}>{["往期","检索","书房"][i]}</a>
+        )) : <a href="/#issue-contents">本期篇目</a>}
       </nav>
     </div>
 

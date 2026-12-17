@@ -1,0 +1,46 @@
+fieldset.feedback {
+  min-width: 0;
+  margin: 1.35rem 0;
+  padding: 0.9rem 0 0;
+  border: 0;
+  border-top: 1px solid #85887e66;
+  font:
+    1rem/1.6 system-ui,
+    sans-serif;
+  color: inherit;
+}
+.feedback legend {
+  padding: 0 0.75rem 0 0;
+  color: inherit;
+  font-weight: 600;
+}
+.feedback button {
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  padding: 0.38em 0.78em;
+  margin: 0.18rem 0.16rem 0.18rem 0;
+  border: 1px solid #81867b99;
+  border-radius: 0.32rem;
+  cursor: pointer;
+}
+.feedback button:hover {
+  border-color: currentColor;
+}
+.feedback button[aria-pressed='true'] {
+  background: #18574d;
+  color: #fff;
+  border-color: #18574d;
+}
+.feedback button[data-vote=''] {
+  border-color: transparent;
+  text-decoration: underline;
+}
+.feedback [role='status'] {
+  display: block;
+  font-size: 0.9rem;
+  margin-top: 0.35rem;
+}
+.feedback:disabled button {
+  cursor: progress;
+}

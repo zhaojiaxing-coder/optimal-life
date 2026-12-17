@@ -12,7 +12,9 @@
 
 以后由本人逐篇选定并确认公开版本，供大家学习。私人期次、收藏和批注留在本机，第三方原作通过原出处阅读。仓库当前采用 [MIT 许可](LICENSE)。
 
-目前可在本机阅读第 01 期桌面样刊。运行 `pnpm install --frozen-lockfile` 和 `pnpm dev` 后打开 [本机首页](http://127.0.0.1:4321/)。更多命令见[启动与验收说明](DEVELOPMENT.md)。AI 自动采编、书房与选择性公开仍在设计阶段。
+**启动私人阅读版**。安装依赖后，首次试读用 `pnpm library seed` 在仓外建立样刊库，然后运行 `pnpm run private` 打开[本机私人日刊](http://127.0.0.1:4323/)。支持往期、中文检索、收藏和续读。运行 `pnpm daily preview` 预览当日选稿，`pnpm run read:today` 从已核实储备中编排当天一期并启动私人站。没有合格主文时继续读上一期。见[采编与发刊步骤](DEVELOPMENT.md#采编与私人发刊)。私人阅读与共享精选共用一份内容库。文章默认仅自己可见，阅读页可按版本确认共享。[生成和预览精选](DEVELOPMENT.md#共享精选)只在本机执行。
+
+只看固定样刊可用 `pnpm dev` 打开[静态演示](http://127.0.0.1:4321/)。两套入口共享版式，演示站不读取个人数据库。安装、导入、备份和恢复见[启动与验收说明](DEVELOPMENT.md)。
 
 样刊文字由 AI 辅助编写，散文为虚构样稿。第三方照片沿用各自的 [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/) 或 [CC BY-SA 2.0](https://creativecommons.org/licenses/by-sa/2.0/) 许可，摄影者与原始链接见各作品图注。代码仓的 MIT 许可不覆盖这些照片。
 
@@ -20,3 +22,4 @@
 - [网站设计与技术调研](docs/design-research.md) · 参考网站、版面方案、中文长文、交互与验收
 - [桌面网页与系统设计](docs/system-research.md) · 页面行为、异常恢复、分阶段验收、私人发刊、公开发布、检索、书房与技术取舍
 - [全领域内容采编与信源评估](docs/content-sourcing-research.md) · 七大领域信源、开放协议与 API、版权边界、降噪核实与分阶段接入
+- [长期存储评估](docs/storage-research.md) · 容量、索引、媒体去重与恢复策略

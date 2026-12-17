@@ -1,0 +1,578 @@
+---
+import '../styles/personal-article.css';
+import BaseLayout from '../layouts/BaseLayout.astro';
+import PersonalTopBar from './PersonalTopBar.astro';
+import {
+  formatChineseDate,
+  formatCreditsLine,
+  type ResolvedIssue,
+  type WorkEntry,
+} from '../lib/content';
+import { PROCESSING_MODE_LABELS, WORK_KIND_LABELS } from '../lib/schemas';
+
+interface Props {
+  resolved: ResolvedIssue;
+  personal?: boolean;
+  archive?: boolean;
+  revisedLead?: WorkEntry;
+}
+const { resolved, personal = false, archive = false, revisedLead } = Astro.props;
+const href = (slug:string) => `/works/${slug}/` + (personal ? '?issue='+resolved.issue.issueNumber : '');
+const { issue, lead, secondarySlots } = resolved;
+const leadData = lead.work.data;
+const activeRevision = personal && !archive ? revisedLead : undefined;
+const displayLead = activeRevision ? activeRevision.data : leadData;
+const leadHref = activeRevision ? `/works/${leadData.slug}/` : href(leadData.slug);
+const originalLeadHref = href(leadData.slug);
+const displayThemeTitle =
+  activeRevision && issue.themeTitle.trim() === leadData.topic.trim()
+    ? displayLead.topic
+    : issue.themeTitle;
+const rawEditorialNote = activeRevision
+  ? activeRevision.data.dailyIntro?.trim() ?? ''
+  : issue.editorialNote.trim();
+const showEditorialNote =
+  rawEditorialNote.length > 0 &&
+  rawEditorialNote !== displayLead.deck.trim();
+
+const essaySlot = secondarySlots.find((s) => s.slotKey === 'knowledgeWork');
+const guideSlot = secondarySlots.find((s) => s.slotKey === 'discoveryWork');
+const photoSlot = secondarySlots.find((s) => s.slotKey === 'artWork');
+---
+
+<BaseLayout
+  title={`高品质生活 · ${issue.issueCode}（${formatChineseDate(issue.issuedAt)}）`}
+  description={showEditorialNote ? rawEditorialNote : displayLead.deck}
+  issue={issue}
+  currentPath={archive ? "/issues/" : "/"}
+  personal={personal}
+  compactArticle={personal}
+>
+  {personal ? (
+    <>
+      <PersonalTopBar slot="header" currentPath={archive ? '/issues/' : '/'} />
+
+      <div class="pa-layout">
+        <div class="pa-issue-main">
+          <div class="pa-crumb">
+            <span class="masthead-issue-code pa-crumb-topic" data-issue-code={issue.issueCode}>
+              {issue.issueCode}
+            </span>
+            <span aria-hidden="true">·</span>
+            <time datetime={issue.issuedAt}>{formatChineseDate(issue.issuedAt)}</time>
+            {archive && <a class="pa-crumb-archive" href="/issues/">← 全部往期</a>}
+          </div>
+
+          <article
+            id="lead-article"
+            class:list={['lead-spread', !displayLead.cover && 'pa-lead-spread--text-only']}
+            aria-labelledby="lead-article-title"
+            data-issue-card={leadData.slug}
+          >
+            {displayLead.cover && (
+              <figure class="lead-figure">
+                <a
+                  class="lead-image-link"
+                  href={leadHref}
+                  aria-label={`阅读主文：${displayLead.title}`}
+                >
+                  <img
+                    src={displayLead.cover.src}
+                    width={displayLead.cover.width}
+                    height={displayLead.cover.height}
+                    alt={displayLead.cover.alt}
+                    style={`object-position: ${displayLead.cover.focalPoint};`}
+                    fetchpriority="high"
+                    decoding="async"
+                  />
+                </a>
+                <figcaption class="lead-image-credit">
+                  {displayLead.cover.credit} · {displayLead.cover.license} ·{' '}
+                  <a href={displayLead.cover.sourceUrl}>图像出处</a>
+                </figcaption>
+              </figure>
+            )}
+
+            <div class="lead-copy">
+              <div class="kicker">
+                <span>{lead.sectionLabel}</span>
+                <span aria-hidden="true">·</span>
+                <span>{displayLead.topic}</span>
+                {activeRevision && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span class="pa-revised-badge">修订版</span>
+                  </>
+                )}
+              </div>
+
+              <h1 id="lead-article-title" class="lead-headline">
+                <a href={leadHref}>{displayLead.title}</a>
+              </h1>
+
+              {displayLead.subtitle && <p class="lead-subtitle">{displayLead.subtitle}</p>}
+
+              <p class="lead-deck">{displayLead.deck}</p>
+
+              <div class="meta-line">
+                <span>{formatCreditsLine(displayLead)}</span>
+                <span aria-hidden="true">·</span>
+                <span>约 {displayLead.readingMinutes} 分钟</span>
+              </div>
+
+              {activeRevision ? (
+                <div class="pa-lead-actions">
+                  <a class="lead-cta" href={leadHref}>
+                    阅读本期主文 <span aria-hidden="true">→</span>
+                  </a>
+                  <a class="pa-issued-origin-link" href={originalLeadHref}>
+                    发刊原文
+                  </a>
+                </div>
+              ) : (
+                <a class="lead-cta" href={leadHref}>
+                  阅读本期主文 <span aria-hidden="true">→</span>
+                </a>
+              )}
+            </div>
+          </article>
+
+          {secondarySlots.length > 0 && (
+            <section id="issue-contents" aria-labelledby="contents-heading">
+              <div class="section-heading-row">
+                <h2 id="contents-heading" class="section-heading">本期副栏</h2>
+                <p class="section-subnote">共收 {secondarySlots.length} 篇</p>
+              </div>
+
+              {(essaySlot || guideSlot) && (
+                <div
+                  class:list={[
+                    'secondary-pair',
+                    !(essaySlot && guideSlot) && 'secondary-pair--single',
+                  ]}
+                >
+                  {essaySlot && (
+                    <article
+                      id={`card-${essaySlot.work.data.slug}`}
+                      class="editorial-card editorial-card--text-only"
+                      data-issue-card={essaySlot.work.data.slug}
+                    >
+                      <div>
+                        <div class="kicker">
+                          <span>{essaySlot.sectionLabel}</span>
+                          <span aria-hidden="true">·</span>
+                          <span>{essaySlot.work.data.topic}</span>
+                        </div>
+
+                        <h3 class="card-title" style="margin-block-start: 0.55rem;">
+                          <a href={href(essaySlot.work.data.slug)}>
+                            {essaySlot.work.data.title}
+                          </a>
+                        </h3>
+
+                        {essaySlot.work.data.subtitle && (
+                          <p class="meta-line" style="margin-block: 0.35rem 0.65rem;">
+                            {essaySlot.work.data.subtitle}
+                          </p>
+                        )}
+
+                        <p class="card-deck" style="margin-block-start: 0.55rem;">
+                          {essaySlot.work.data.deck}
+                        </p>
+                      </div>
+
+                      <div>
+                        <div class="meta-line" style="margin-block-end: 0.35rem;">
+                          <span>{formatCreditsLine(essaySlot.work.data)}</span>
+                          <span aria-hidden="true">·</span>
+                          <span>约 {essaySlot.work.data.readingMinutes} 分钟</span>
+                        </div>
+                        <a class="card-footer-link" href={href(essaySlot.work.data.slug)}>
+                          阅读全文 <span aria-hidden="true">→</span>
+                        </a>
+                      </div>
+                    </article>
+                  )}
+
+                  {guideSlot && (
+                    <article
+                      id={`card-${guideSlot.work.data.slug}`}
+                      class="editorial-card"
+                      data-issue-card={guideSlot.work.data.slug}
+                    >
+                      {guideSlot.work.data.cover && (
+                        <a
+                          class="card-thumb-link"
+                          href={href(guideSlot.work.data.slug)}
+                          aria-label={`阅读：${guideSlot.work.data.title}`}
+                        >
+                          <img
+                            src={guideSlot.work.data.cover.src}
+                            width={guideSlot.work.data.cover.width}
+                            height={guideSlot.work.data.cover.height}
+                            alt={guideSlot.work.data.cover.alt}
+                            style={`object-position: ${guideSlot.work.data.cover.focalPoint};`}
+                            loading="eager"
+                            decoding="async"
+                          />
+                        </a>
+                      )}
+
+                      <div class="kicker">
+                        <span>{guideSlot.sectionLabel}</span>
+                        <span aria-hidden="true">·</span>
+                        <span>{guideSlot.work.data.topic}</span>
+                      </div>
+
+                      <h3 class="card-title">
+                        <a href={href(guideSlot.work.data.slug)}>
+                          {guideSlot.work.data.title}
+                        </a>
+                      </h3>
+
+                      {guideSlot.work.data.subtitle && (
+                        <p class="meta-line">{guideSlot.work.data.subtitle}</p>
+                      )}
+
+                      <p class="card-deck">{guideSlot.work.data.deck}</p>
+
+                      <div class="meta-line">
+                        <span>{formatCreditsLine(guideSlot.work.data)}</span>
+                        <span aria-hidden="true">·</span>
+                        <span>约 {guideSlot.work.data.readingMinutes} 分钟</span>
+                      </div>
+
+                      <a class="card-footer-link" href={href(guideSlot.work.data.slug)}>
+                        阅读全文 <span aria-hidden="true">→</span>
+                      </a>
+                    </article>
+                  )}
+                </div>
+              )}
+
+              {photoSlot && (
+                <article
+                  id={`card-${photoSlot.work.data.slug}`}
+                  class="photo-banner"
+                  data-issue-card={photoSlot.work.data.slug}
+                >
+                  {photoSlot.work.data.cover && (
+                    <a
+                      class="photo-banner-media"
+                      href={href(photoSlot.work.data.slug)}
+                      aria-label={`阅读：${photoSlot.work.data.title}`}
+                    >
+                      <img
+                        src={photoSlot.work.data.cover.src}
+                        width={photoSlot.work.data.cover.width}
+                        height={photoSlot.work.data.cover.height}
+                        alt={photoSlot.work.data.cover.alt}
+                        style={`object-position: ${photoSlot.work.data.cover.focalPoint};`}
+                        loading="eager"
+                        decoding="async"
+                      />
+                    </a>
+                  )}
+
+                  <div class="photo-banner-copy">
+                    <div class="card-badge-row">
+                      <span class="kicker">{photoSlot.sectionLabel}</span>
+                      {photoSlot.work.data.photos.length > 0 && (
+                        <span class="badge">{photoSlot.work.data.photos.length} 幅图版</span>
+                      )}
+                    </div>
+
+                    <h3 class="card-title">
+                      <a href={href(photoSlot.work.data.slug)}>
+                        {photoSlot.work.data.title}
+                      </a>
+                    </h3>
+
+                    <p class="card-deck">{photoSlot.work.data.deck}</p>
+
+                    <div class="meta-line">
+                      <span>{formatCreditsLine(photoSlot.work.data)}</span>
+                      <span aria-hidden="true">·</span>
+                      <span>{photoSlot.work.data.topic}</span>
+                    </div>
+
+                    <a class="card-footer-link" href={href(photoSlot.work.data.slug)}>
+                      {photoSlot.work.data.photos.length ? '进入影集图版' : '阅读全文'}{' '}
+                      <span aria-hidden="true">→</span>
+                    </a>
+                  </div>
+                </article>
+              )}
+            </section>
+          )}
+        </div>
+
+        <aside class="pa-sidebar" aria-label="本期导览与阅读入口">
+          <div class="pa-sidepart pa-issue-resume">
+            <slot />
+          </div>
+
+          <div class="pa-sidepart pa-issue-meta-part">
+            <h2 class="pa-side-heading">本期导览</h2>
+            {displayThemeTitle && <p class="pa-issue-theme">{displayThemeTitle}</p>}
+            {showEditorialNote && <p class="pa-issue-note">{rawEditorialNote}</p>}
+            <p class="pa-issue-summary-meta">本期共 {resolved.orderedSlots.length} 篇</p>
+            <a class="pa-all-issues" href="/issues/">查看全部往期 ↗</a>
+          </div>
+
+          <div class="pa-sidepart pa-issue-toc">
+            <h2 class="pa-side-heading">本期篇目</h2>
+            <nav aria-label="本期篇目">
+              <ul class="pa-issue-nav-list">
+                <li>
+                  <a class="pa-issue-nav-link" href="#lead-article">
+                    <span class="pa-issue-nav-kicker">{lead.sectionLabel}</span>
+                    <span class="pa-issue-nav-title">{displayLead.title}</span>
+                  </a>
+                </li>
+                {secondarySlots.map((slot) => (
+                  <li>
+                    <a class="pa-issue-nav-link" href={`#card-${slot.work.data.slug}`}>
+                      <span class="pa-issue-nav-kicker">{slot.sectionLabel}</span>
+                      <span class="pa-issue-nav-title">{slot.work.data.title}</span>
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </nav>
+          </div>
+        </aside>
+      </div>
+    </>
+  ) : (
+    <div class="site-shell">
+    {archive && <p><a href="/issues/">← 全部往期</a></p>}
+    <slot />
+    <!-- Lead Feature Spread -->
+    <article style={!leadData.cover ? "display:block; max-width:48rem; margin-inline:auto" : undefined} class="lead-spread" aria-labelledby="lead-article-title" data-issue-card={leadData.slug}>
+      {leadData.cover ? (
+        <figure class="lead-figure">
+          <a
+            class="lead-image-link"
+            href={href(leadData.slug)}
+            aria-label={`阅读主文：${leadData.title}`}
+          >
+            <img
+              src={leadData.cover.src}
+              width={leadData.cover.width}
+              height={leadData.cover.height}
+              alt={leadData.cover.alt}
+              style={`object-position: ${leadData.cover.focalPoint};`}
+              fetchpriority="high"
+              decoding="async"
+            />
+          </a>
+          <figcaption class="lead-image-credit">
+            {leadData.cover.credit} · {leadData.cover.license} ·
+            <a href={leadData.cover.sourceUrl}>图像出处</a>
+          </figcaption>
+        </figure>
+      ) : null}
+
+      <div class="lead-copy">
+        <div class="kicker">
+          <span>{lead.sectionLabel}</span>
+          <span aria-hidden="true">·</span>
+          <span>{leadData.topic}</span>
+        </div>
+
+        <h1 id="lead-article-title" class="lead-headline">
+          <a href={href(leadData.slug)}>{leadData.title}</a>
+        </h1>
+
+        {leadData.subtitle && (
+          <p class="lead-subtitle">{leadData.subtitle}</p>
+        )}
+
+        <p class="lead-deck">{leadData.deck}</p>
+
+        <div class="meta-line">
+          <span>{formatCreditsLine(leadData)}</span>
+          <span aria-hidden="true">·</span>
+          <span>约 {leadData.readingMinutes} 分钟</span>
+          <span aria-hidden="true">·</span>
+          <span>{leadData.sources.length} 项原始出处</span>
+          <span aria-hidden="true">·</span>
+          <span>v{lead.pinnedVersion}</span>
+        </div>
+
+        <a class="lead-cta" href={href(leadData.slug)}>
+          阅读本期主文 <span aria-hidden="true">→</span>
+        </a>
+      </div>
+    </article>
+
+    <!-- Restrained Editorial Note -->
+    <section class="editorial-band" aria-label="本期卷首语">
+      <p class="editorial-band-label">卷首编记 · {issue.themeTitle}</p>
+      <p class="editorial-band-text">{issue.editorialNote}</p>
+    </section>
+
+    <!-- Secondary Works: Alternating Rhythm (Text-Only Essay + External Guide + Photo Story) -->
+    <section id="issue-contents" aria-labelledby="contents-heading">
+      <div class="section-heading-row">
+        <h2 id="contents-heading" class="section-heading">{secondarySlots.length ? "本期副栏" : "本期独篇"}</h2>
+        <p class="section-subnote">
+          共收 {resolved.orderedSlots.length} 篇 · 依各自素材排布，随兴翻看即可
+        </p>
+      </div>
+
+      {(essaySlot || guideSlot) && (
+        <div class="secondary-pair">
+          {essaySlot && (
+            <article
+              class="editorial-card editorial-card--text-only"
+              data-issue-card={essaySlot.work.data.slug}
+            >
+              <div>
+                <div class="card-badge-row">
+                  <span class="kicker">{essaySlot.sectionLabel}</span>
+                  <span class="badge">{WORK_KIND_LABELS[essaySlot.work.data.kind]}</span>
+                </div>
+
+                <h3 class="card-title" style="margin-block-start: 0.75rem;">
+                  <a href={href(essaySlot.work.data.slug)}>
+                    {essaySlot.work.data.title}
+                  </a>
+                </h3>
+
+                {essaySlot.work.data.subtitle && (
+                  <p class="meta-line" style="margin-block: 0.45rem 0.85rem;">
+                    {essaySlot.work.data.subtitle}
+                  </p>
+                )}
+
+                <p class="card-deck">{essaySlot.work.data.deck}</p>
+
+                {!personal && <blockquote class="card-quote">
+                  “同样是花在路上的时间，一段只剩下‘赶紧结束’的忍耐，另一段却悄悄接住了白天的余波。”
+                </blockquote>}
+              </div>
+
+              <div>
+                <div class="meta-line" style="margin-block-end: 0.35rem;">
+                  <span>{formatCreditsLine(essaySlot.work.data)}</span>
+                  <span aria-hidden="true">·</span>
+                  <span>约 {essaySlot.work.data.readingMinutes} 分钟</span>
+                  <span aria-hidden="true">·</span>
+                  <span>{PROCESSING_MODE_LABELS[essaySlot.work.data.processingMode]}</span>
+                </div>
+                <a class="card-footer-link" href={href(essaySlot.work.data.slug)}>
+                  {personal ? "阅读全文" : "翻开散文"} <span aria-hidden="true">→</span>
+                </a>
+              </div>
+            </article>
+          )}
+
+          {guideSlot && (
+            <article
+              class="editorial-card"
+              data-issue-card={guideSlot.work.data.slug}
+            >
+              {guideSlot.work.data.cover && (
+                <a
+                  class="card-thumb-link"
+                  href={href(guideSlot.work.data.slug)}
+                  aria-label={`阅读：${guideSlot.work.data.title}`}
+                >
+                  <img
+                    src={guideSlot.work.data.cover.src}
+                    width={guideSlot.work.data.cover.width}
+                    height={guideSlot.work.data.cover.height}
+                    alt={guideSlot.work.data.cover.alt}
+                    style={`object-position: ${guideSlot.work.data.cover.focalPoint};`}
+                    loading="eager"
+                    decoding="async"
+                  />
+                </a>
+              )}
+
+              <div class="card-badge-row">
+                <span class="kicker">{guideSlot.sectionLabel}</span>
+                <span class="badge badge--accent">
+                  {WORK_KIND_LABELS[guideSlot.work.data.kind]}{!personal && " · 英文原文"}
+                </span>
+              </div>
+
+              <h3 class="card-title">
+                <a href={href(guideSlot.work.data.slug)}>
+                  {guideSlot.work.data.title}
+                </a>
+              </h3>
+
+              <p class="card-deck">{guideSlot.work.data.deck}</p>
+
+              <div class="meta-line">
+                <span>{formatCreditsLine(guideSlot.work.data)}</span>
+                <span aria-hidden="true">·</span>
+                <span>{personal ? guideSlot.work.data.topic : "免费公开原站"}</span>
+              </div>
+
+              <a class="card-footer-link" href={href(guideSlot.work.data.slug)}>
+                {personal ? "阅读全文" : "阅读导读与原站入口"} <span aria-hidden="true">→</span>
+              </a>
+            </article>
+          )}
+        </div>
+      )}
+
+      {photoSlot && (
+        <article
+          class="photo-banner"
+          data-issue-card={photoSlot.work.data.slug}
+        >
+          {photoSlot.work.data.cover && (
+            <a
+              class="photo-banner-media"
+              href={href(photoSlot.work.data.slug)}
+              aria-label={`阅读：${photoSlot.work.data.title}`}
+            >
+              <img
+                src={photoSlot.work.data.cover.src}
+                width={photoSlot.work.data.cover.width}
+                height={photoSlot.work.data.cover.height}
+                alt={photoSlot.work.data.cover.alt}
+                style={`object-position: ${photoSlot.work.data.cover.focalPoint};`}
+                loading="eager"
+                decoding="async"
+              />
+            </a>
+          )}
+
+          <div class="photo-banner-copy">
+            <div class="card-badge-row">
+              <span class="kicker">{photoSlot.sectionLabel}</span>
+              <span class="badge">
+                {personal ? (photoSlot.work.data.photos.length ? photoSlot.work.data.photos.length + " 幅图版" : WORK_KIND_LABELS[photoSlot.work.data.kind]) : photoSlot.work.data.photos.length+" 幅实景图版 · 横竖幅完整构图"}
+              </span>
+            </div>
+
+            <h3 class="card-title">
+              <a href={href(photoSlot.work.data.slug)}>
+                {photoSlot.work.data.title}
+              </a>
+            </h3>
+
+            <p class="card-deck">{photoSlot.work.data.deck}</p>
+
+            <div class="meta-line">
+              <span>{formatCreditsLine(photoSlot.work.data)}</span>
+              <span aria-hidden="true">·</span>
+              <span>{personal ? photoSlot.work.data.topic : "先看画面，注记按需展开"}</span>
+            </div>
+
+            <a class="card-footer-link" href={href(photoSlot.work.data.slug)}>
+              {photoSlot.work.data.photos.length ? "进入影集图版" : "阅读全文"} <span aria-hidden="true">→</span>
+            </a>
+          </div>
+        </article>
+      )}
+    </section>
+  </div>
+  )}
+</BaseLayout>

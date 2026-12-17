@@ -1,0 +1,37 @@
+---
+import '../library.css';
+import { read } from '../library';
+import { issue,search } from '../../src/storage/read';
+import BaseLayout from '../../src/layouts/BaseLayout.astro';
+import type {IssueData} from '../../src/lib/schemas';
+
+const q=(Astro.url.searchParams.get('q')??'').trim().slice(0,120);
+const {latest,results,issues,failed}=read(db=>{
+  const latest=issue(db);
+  try {
+    const results=search(db,q);
+    const issues=q ? db.prepare("SELECT data FROM issues WHERE instr(json_extract(data,'$.issueCode')||' '||day||' '||json_extract(data,'$.themeTitle'),?)>0 ORDER BY number DESC LIMIT 20").all(q)
+      .map(row=>JSON.parse(String(row.data)) as IssueData):[];
+    return {latest,results,issues,failed:false};
+  } catch { return {latest,results:[],issues:[],failed:true}; }
+});
+if(!latest) return Astro.redirect('/');
+---
+<BaseLayout title="检索 · 高品质生活" description="在私人可读作品和期次中查找" personal issue={latest.issue} currentPath="/search/">
+  <section class="library">
+    <span class="kicker">私人阅读库 · 作品与期次</span><h1>检索</h1>
+    <form role="search" action="/search/">
+      <input name="q" value={q} type="search" aria-label="关键词" maxlength="120" placeholder="试试「西红柿」或「比较对象」"/>
+      <button type="submit">查找</button>
+    </form>
+    {failed ? <p role="alert">检索暂不可用，查询已保留。请重试或<a href="/issues/">浏览往期</a>。</p> :
+      !q ? <p>查找标题、正文、别称、问题、期号或日期。个人记录留在书房。</p> :
+      !results.length&&!issues.length ? <p>没有匹配内容，试试更短的词或浏览往期。</p> :
+      <p>显示 {results.length} 篇作品和 {issues.length} 期日刊，最多显示 100 篇与 20 期。</p>}
+    {issues.map(i=><article><a href={`/issues/${i.issueNumber}/`}>{i.issueCode} · {i.themeTitle}</a></article>)}
+    {results.map(r=><article>
+      <span class="kicker">{r.field}命中</span>
+      <h2><a href={`/works/${r.slug}/${r.anchor?'#'+r.anchor:''}`}>{r.title}</a></h2><p>{r.excerpt}</p>
+    </article>)}
+  </section>
+</BaseLayout>

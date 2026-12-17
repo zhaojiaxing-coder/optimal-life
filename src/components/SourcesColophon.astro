@@ -10,9 +10,11 @@ interface Props {
     reason: string;
   }>;
   navigation: IssueNavigation | null;
+  issueQuery:string;
+  returnTo:string;
 }
 
-const { work, relatedEntries, navigation } = Astro.props;
+const { work, relatedEntries, navigation,issueQuery,returnTo } = Astro.props;
 ---
 
 <aside class="article-colophon" aria-label="出处、延伸阅读与本期切换">
@@ -73,7 +75,7 @@ const { work, relatedEntries, navigation } = Astro.props;
           {navigation.prev && (
             <a
               class="pager-link"
-              href={`/works/${navigation.prev.work.data.slug}/`}
+              href={`/works/${navigation.prev.work.data.slug}/${issueQuery}`}
               rel="prev"
             >
               <span class="pager-dir">← 上一篇 · {navigation.prev.sectionLabel}</span>
@@ -85,7 +87,7 @@ const { work, relatedEntries, navigation } = Astro.props;
           {navigation.next && (
             <a
               class="pager-link pager-link--next"
-              href={`/works/${navigation.next.work.data.slug}/`}
+              href={`/works/${navigation.next.work.data.slug}/${issueQuery}`}
               rel="next"
             >
               <span class="pager-dir">{navigation.next.sectionLabel} · 下一篇 →</span>
@@ -96,7 +98,7 @@ const { work, relatedEntries, navigation } = Astro.props;
       </div>
 
       <p class="pager-home-row">
-        <a href="/">返回 {navigation.issue.issueCode} 今日目录</a>
+        <a href={returnTo}>返回 {navigation.issue.issueCode} 目录</a>
       </p>
     </nav>
   )}

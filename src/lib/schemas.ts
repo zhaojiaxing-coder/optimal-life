@@ -131,6 +131,10 @@ export const workFrontmatterSchema = z
     aliases: z.array(z.string().min(1)).default([]),
     questions: z.array(z.string().min(1)).default([]),
     revisionLog: z.array(revisionLogEntrySchema).min(1),
+    dailySlot: z.enum(['leadWork', 'knowledgeWork', 'discoveryWork', 'artWork']).optional(),
+    sourceDigest: z.string().regex(/^[a-f0-9]{64}$/).optional(),
+    reviewDigest: z.string().regex(/^[a-f0-9]{64}$/).optional(),
+    dailyIntro: z.string().min(1).optional(),
     showTomatoChart: z.boolean().default(false),
   })
   .superRefine((data, ctx) => {

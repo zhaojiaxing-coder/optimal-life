@@ -1,0 +1,9 @@
+---
+import '../../library.css';
+import { read } from '../../library';
+import { issue } from '../../../src/storage/read';
+import IssueView from '../../../src/components/IssueView.astro';
+const resolved=read(db=>issue(db,Number(Astro.params.number)));
+if(!resolved) return Astro.rewrite('/404');
+---
+<IssueView {resolved} personal archive />

@@ -1,0 +1,154 @@
+---
+interface Props {
+  slug: string;
+  version: string;
+  saved?: boolean;
+  compact?: boolean;
+}
+const { slug, version, saved, compact = false } = Astro.props;
+const pressed: 'true' | 'false' | undefined =
+  saved === undefined ? undefined : saved ? 'true' : 'false';
+---
+<div
+  class:list={['study-tools', compact && 'study-tools--compact']}
+  data-slug={slug}
+  data-version={version}
+  data-compact={compact ? 'true' : undefined}
+>
+  {compact ? (
+    <button
+      type="button"
+      class="pa-tool pa-book"
+      hidden
+      disabled={saved === undefined}
+      aria-pressed={pressed}
+      aria-label={saved === undefined ? '书房暂不可用' : saved ? '已收藏，取消收藏' : '收藏到书房'}
+    >
+      <svg
+        class="pa-book-icon"
+        aria-hidden="true"
+        width="17"
+        height="17"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        stroke-width="1.8"
+      >
+        <path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1Z" />
+      </svg>
+      <span class="pa-tool-text" data-save-label>{saved === undefined ? '不可用' : saved ? '已收藏' : '收藏'}</span>
+    </button>
+  ) : (
+    <button type="button" hidden disabled={saved === undefined} aria-pressed={pressed}>
+      {saved === undefined ? '书房暂不可用' : saved ? '取消收藏' : '收藏到书房'}
+    </button>
+  )}
+  <span class:list={[compact && 'pa-study-status']} role="status" aria-live="polite"></span>
+  <noscript>
+    <span class:list={[compact && 'sr-only']}>启用脚本可收藏并记录阅读进度。</span>
+  </noscript>
+</div>
+<script>
+  const tools = document.querySelector<HTMLElement>('.study-tools')!;
+  const button = tools.querySelector('button')!;
+  const status = tools.querySelector<HTMLElement>('[role=status]')!;
+  const compact = tools.dataset.compact === 'true';
+  const label = tools.querySelector<HTMLElement>('[data-save-label]');
+  button.hidden = false;
+  async function save(input: object) {
+    const response = await fetch('/record', {
+      method: 'POST',
+      keepalive: true,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ slug: tools.dataset.slug, version: tools.dataset.version, ...input }),
+    });
+    if (!response.ok) throw new Error();
+  }
+  button.addEventListener('click', async () => {
+    const saved = button.getAttribute('aria-pressed') !== 'true';
+    button.disabled = true;
+    try {
+      await save({ kind: 'favorite', saved });
+      button.setAttribute('aria-pressed', String(saved));
+      if (compact) {
+        button.setAttribute('aria-label', saved ? '已收藏，取消收藏' : '收藏到书房');
+        if (label) label.textContent = saved ? '已收藏' : '收藏';
+      } else {
+        button.textContent = saved ? '取消收藏' : '收藏到书房';
+      }
+      status.dataset.kind = 'ok';
+      status.textContent = saved ? '已收藏' : '已取消收藏';
+    } catch {
+      status.dataset.kind = 'error';
+      status.textContent = '收藏未保存，请重试';
+    } finally {
+      button.disabled = false;
+    }
+  });
+  const targets = Array.from(document.querySelectorAll<HTMLElement>('.photo-plate[id], .prose > [id]'));
+  let last = '',
+    busy = false,
+    queued = '';
+  async function persist() {
+    if (busy || !queued || queued === last) return;
+    busy = true;
+    const anchor = queued;
+    try {
+      await save({ kind: 'progress', anchor });
+      last = anchor;
+      status.dataset.kind = 'quiet';
+      status.textContent = '进度已保存';
+    } catch {
+      status.dataset.kind = 'error';
+      status.textContent = '进度未保存，继续滚动可重试';
+    } finally {
+      busy = false;
+      if (queued !== anchor) void persist();
+    }
+  }
+  function track() {
+    const bar = document.querySelector<HTMLElement>('.pa-bar');
+    const topEdge = bar ? Math.max(4, bar.getBoundingClientRect().bottom + 4) : 4;
+    const item = targets.find((el) => {
+      const box = el.getBoundingClientRect();
+      return box.bottom > topEdge && box.top < innerHeight;
+    });
+    if (item) {
+      queued = item.id;
+      void persist();
+    }
+  }
+  // Browser restoration and search anchors can scroll without a reader action.
+  let timer = 0,
+    reading = false;
+  function beginReading() {
+    reading = true;
+  }
+  window.addEventListener('wheel', beginReading, { passive: true });
+  window.addEventListener('touchmove', beginReading, { passive: true });
+  window.addEventListener('pointerdown', (e) => {
+    if (e.clientX >= document.documentElement.clientWidth || e.button === 1) beginReading();
+  });
+  window.addEventListener('keydown', (e) => {
+    if (['ArrowDown', 'ArrowUp', 'PageDown', 'PageUp', 'Home', 'End', ' '].includes(e.key))
+      beginReading();
+  });
+  window.addEventListener('pageshow', () => {
+    reading = false;
+  });
+  window.addEventListener(
+    'scroll',
+    () => {
+      if (!reading) return;
+      window.clearTimeout(timer);
+      timer = window.setTimeout(track, 350);
+    },
+    { passive: true },
+  );
+  window.addEventListener('pagehide', () => {
+    window.clearTimeout(timer);
+    if (reading) track();
+  });
+</script>

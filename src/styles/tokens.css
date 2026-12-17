@@ -119,6 +119,9 @@
   --reading-line-height: 1.95;
 }
 
+:root[data-measure='auto'] {
+  --reading-measure: 36em;
+}
 :root[data-measure='32'] {
   --reading-measure: 32em;
 }

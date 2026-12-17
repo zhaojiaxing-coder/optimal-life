@@ -11,16 +11,34 @@
   "scripts": {
     "dev": "astro dev --host 127.0.0.1 --port 4321",
     "preview": "astro preview --host 127.0.0.1 --port 4321",
+    "sources": "tsx scripts/sources/index.ts",
+    "test:sources": "tsx scripts/test-sources.ts && tsx scripts/test-ranking.ts && tsx scripts/test-preferences.ts",
+    "rank": "tsx scripts/sources/prioritize.ts",
     "validate:content": "tsx scripts/validate-content.ts",
     "test:schema": "tsx scripts/test-content-schema.ts",
     "typecheck": "astro sync && astro check && tsc --noEmit",
     "build": "pnpm run validate:content && astro build",
-    "test:e2e": "playwright test",
-    "test:e2e:headed": "playwright test --headed",
-    "verify": "pnpm run typecheck && pnpm run test:schema && pnpm run build && pnpm run test:e2e"
+    "test:e2e": "pnpm run build:private && playwright test",
+    "test:e2e:headed": "pnpm run build:private && playwright test --headed",
+    "verify": "pnpm run typecheck && pnpm run test:schema && pnpm run test:storage && pnpm run test:sources && pnpm run test:daily && pnpm run test:sharing && pnpm run build && pnpm run test:e2e",
+    "shared": "tsx scripts/shared/index.ts",
+    "test:sharing": "tsx scripts/test-sharing.ts",
+    "daily": "tsx scripts/daily.ts",
+    "read:today": "pnpm run build:private && tsx scripts/daily.ts startup && pnpm run start:private",
+    "test:daily": "tsx scripts/test-daily.ts",
+    "library": "tsx scripts/library.ts",
+    "build:private": "astro build --config astro.private.config.mjs",
+    "start:private": "node scripts/start-private.mjs",
+    "private": "pnpm run build:private && pnpm run start:private",
+    "test:storage": "tsx scripts/test-storage.ts"
   },
   "dependencies": {
+    "@astrojs/node": "11.2.1",
     "astro": "^7.5.2",
+    "marked": "^18.4.2",
+    "sanitize-html": "^2.18.2",
+    "sharp": "^0.35.6",
+    "yaml": "^2.9.1",
     "zod": "^4.3.6"
   },
   "devDependencies": {
@@ -28,6 +46,8 @@
     "@axe-core/playwright": "^4.11.1",
     "@playwright/test": "^1.58.2",
     "@types/node": "^22.15.0",
+    "@types/sanitize-html": "^2.16.2",
+    "cheerio": "1.1.2",
     "gray-matter": "^4.0.3",
     "tsx": "^4.21.0",
     "typescript": "^5.9.3"

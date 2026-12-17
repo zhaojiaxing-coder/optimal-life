@@ -1,0 +1,131 @@
+---
+import type { describe } from '../src/storage/sharing';
+interface Props {
+  slug: string;
+  version: string;
+  state: ReturnType<typeof describe>;
+  compact?: boolean;
+}
+const { slug, version, state, compact = false } = Astro.props;
+const { status, live, next } = state;
+const pending = status === 'pending';
+const canWithdraw = pending || status === 'approved' || status === 'published';
+const labels: Record<string, string> = {
+  private: '仅自己可见',
+  pending: '待本人确认',
+  approved: '已确认，待生成',
+  published: '已生成共享精选',
+  withdrawn: '已撤回',
+};
+---
+<details
+  class:list={['share-tools', compact && 'share-tools--compact pa-popover']}
+  data-slug={slug}
+  data-version={version}
+  data-token={state.token}
+>
+  {compact ? (
+    <summary class="pa-tool pa-share-trigger" data-share-status={status}>
+      <svg
+        aria-hidden="true"
+        width="17"
+        height="17"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        stroke-width="1.8"
+      >
+        <path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7M16 6l-4-4-4 4M12 2v13" />
+      </svg>
+      <span class="pa-tool-text">共享</span>
+      {status !== 'private' && <span class="pa-share-dot" aria-hidden="true"></span>}
+      <span class="sr-only">设置 · v{version} · {labels[status]}</span>
+    </summary>
+  ) : (
+    <summary>共享设置 · v{version} · {labels[status]}</summary>
+  )}
+  <div class:list={[compact && 'pa-popover-panel pa-share-panel']}>
+    {compact && (
+      <div class="pa-popover-head">
+        <span class="pa-popover-title">共享设置 · v{version}</span>
+        <span class="pa-share-badge" data-status={status}>{labels[status]}</span>
+      </div>
+    )}
+    {live && live!==version && <p>当前共享的是 <a href={'/works/'+slug+'/?v='+encodeURIComponent(live)}>v{live}</a>。新版本需要单独确认。</p>}
+    {next && next!==version && <p>请先处理 <a href={'/works/'+slug+'/?v='+encodeURIComponent(next)}>v{next}</a> 的共享申请。</p>}
+    <p>只选入本篇的指定版本。私人期次、收藏、进度和其他文章不随之共享。</p>
+    {pending && <>
+      <label><input type="checkbox" name="rights" /> 我已核对正文、署名、出处和修订说明，确认此版本适合公开。</label>
+      {state.assets.map((hash,i)=><label>
+        <input type="checkbox" name="image" value={hash} />
+        已确认第 {i+1} 张<a href={'/media/'+hash} target="_blank" rel="noreferrer">图片原件</a>及其署名和许可允许公开
+      </label>)}
+    </>}
+    {(status==='approved'||status==='withdrawn'||status==='published')&&
+      <p>执行 <code>pnpm shared build</code> 更新本机精选。外部站点需要另外部署。</p>}
+    <div class="share-actions" hidden>
+      {!canWithdraw && !next && <button type="button" data-action="queue">加入共享精选</button>}
+      {pending && <button type="button" data-action="approve">确认共享 v{version}</button>}
+      {canWithdraw && <button type="button" data-action="withdraw">{pending?'取消申请':'撤回此版本'}</button>}
+    </div>
+    <span role="status" aria-live="polite"></span>
+    <noscript>启用脚本后可以调整共享设置。</noscript>
+  </div>
+</details>
+<script>
+  const tools=document.querySelector<HTMLElement>('.share-tools');
+  if(tools){
+    const actions=tools.querySelector<HTMLElement>('.share-actions')!;
+    actions.hidden=false;
+    const status=tools.querySelector<HTMLElement>('[role=status]')!;
+    tools.addEventListener('change',()=>{status.textContent='';});
+    const buttons=actions.querySelectorAll('button');
+    for(const button of buttons)button.addEventListener('click',async()=>{
+      const action=button.dataset.action;
+      const checks=tools.querySelectorAll<HTMLInputElement>('input');
+      if(action==='approve' && !Array.from(checks).every(c=>c.checked)){
+        status.textContent='请核对正文并逐张确认图片。';
+        return;
+      }
+      if(action==='withdraw'&&!window.confirm('确认撤回此版本？私人阅读和书房记录会保留。'))return;
+      const assets=Array.from(tools.querySelectorAll<HTMLInputElement>('input[name=image]:checked'),c=>c.value);
+      for(const b of buttons)b.disabled=true;
+      status.textContent='正在保存…';
+      try{
+        const response=await fetch('/share',{method:'POST',headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({...tools.dataset,action,assets,confirmed:action!=='queue'})});
+        if(response.status!==204){
+          status.textContent=response.status===409?await response.text():'共享设置未保存，请重试';
+        }else{
+          try{sessionStorage.setItem('ol:share-open',location.href);}catch{}
+          location.reload();
+          return;
+        }
+      }catch{status.textContent='请刷新页面核对共享状态。';}
+      for(const b of buttons)b.disabled=false;
+    });
+    try{
+      if(sessionStorage.getItem('ol:share-open')===location.href){
+        tools.setAttribute('open','');
+        sessionStorage.removeItem('ol:share-open');
+      }
+    }catch{}
+  }
+</script>
+<style>
+.share-tools:not(.share-tools--compact) {font: .9rem/1.7 var(--font-sans);color:var(--ink-secondary); margin:0 0 1rem;}
+.share-tools:not(.share-tools--compact) > summary {cursor:pointer;width:fit-content;text-decoration:underline;text-underline-offset:.28em}
+.share-tools:not(.share-tools--compact) > div{padding:.8rem 1.1rem;background:var(--paper-subtle);margin-top:.5rem;border-inline-start:2px solid var(--rule-strong)}
+.share-tools p{margin:.45em 0;font-size:.875rem;line-height:1.6}
+.share-tools label{display:block;margin:.6rem 0;font-size:.875rem;line-height:1.55;color:var(--ink)}
+.share-tools label input{margin-right:.4rem;accent-color:var(--accent)}
+.share-tools .share-actions{display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.75rem}
+.share-tools .share-actions button{border:1px solid var(--accent);background:var(--paper-elevated);color:var(--accent);padding:.42rem .85rem;font:inherit;font-size:.875rem;font-weight:600;cursor:pointer;border-radius:6px}
+.share-tools .share-actions button:hover{background:var(--accent-tint)}
+.share-tools .share-actions button[data-action='approve']{background:var(--accent);color:var(--paper)}
+.share-tools .share-actions button[data-action='approve']:hover{background:var(--accent-hover)}
+.share-tools .share-actions button:disabled{opacity:.6;cursor:wait}
+.share-tools [role='status']{display:block;margin-top:.5rem;font-size:.84rem;color:var(--ink-secondary)}
+</style>

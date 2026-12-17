@@ -1,118 +1,208 @@
 ---
 /**
  * Progressive-enhancement Reading Preferences:
- * 1. Inline collapsible panel near article top (always reachable without fixed bars).
- * 2. Discreet bottom-right quick popover revealed via JS so mid-article readers
- *    can switch font-size (18/20/22px), line-height (1.7/1.8/1.95), measure (32/36),
- *    font-family (sans/serif), and theme without losing their current paragraph (A3).
+ * 1. Inline collapsible panel near article top (standard mode) or compact top-bar
+ *    popover (compact mode for personal article view).
+ * 2. Switches font-size (18/20/22px), line-height (1.7/1.8/1.95), measure
+ *    (auto/32/36 in compact mode; 32/36 in standard mode), font-family (sans/serif),
+ *    and theme (auto/light/dark) without losing current paragraph position (A3).
  * 3. Gracefully degrades if localStorage throws (A4) or JS is disabled (A5).
  */
+interface Props {
+  compact?: boolean;
+}
+const { compact = false } = Astro.props;
 ---
 
-<details class="prefs-panel" data-reading-prefs>
-  <summary>阅读设置（字号、行距、行宽与明暗）</summary>
-  <div class="prefs-grid">
-    <div class="pref-group" role="group" aria-label="正文字号">
-      <span class="pref-label">字号</span>
-      <button type="button" class="pref-btn" data-pref-key="fontSize" data-pref-value="18" aria-pressed="false">18px</button>
-      <button type="button" class="pref-btn" data-pref-key="fontSize" data-pref-value="20" aria-pressed="true">20px</button>
-      <button type="button" class="pref-btn" data-pref-key="fontSize" data-pref-value="22" aria-pressed="false">22px</button>
-    </div>
+{compact ? (
+  <details class="pa-popover pa-prefs" data-reading-prefs>
+    <summary class="pa-tool" aria-label="阅读设置">
+      <svg
+        class="pa-tool-aa"
+        aria-hidden="true"
+        width="20"
+        height="16"
+        viewBox="0 0 23 18"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.8"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      >
+        <path d="M2.5 14.8 6.8 3.2l4.3 11.6M4.1 10.8h5.4" />
+        <circle cx="16.9" cy="11.5" r="3.3" />
+        <path d="M20.2 8.2v6.6" />
+      </svg>
+      <span class="pa-tool-text">设置</span>
+    </summary>
+    <div class="pa-popover-panel pa-prefs-panel" role="region" aria-label="阅读设置">
+      <div class="pa-popover-head">
+        <span class="pa-popover-title">阅读设置</span>
+        <button
+          type="button"
+          class="pa-popover-close"
+          data-popover-close
+          hidden
+          aria-label="关闭阅读设置"
+        >
+          关闭
+        </button>
+      </div>
 
-    <div class="pref-group" role="group" aria-label="正文行距">
-      <span class="pref-label">行距</span>
-      <button type="button" class="pref-btn" data-pref-key="lineHeight" data-pref-value="1.7" aria-pressed="false">1.7</button>
-      <button type="button" class="pref-btn" data-pref-key="lineHeight" data-pref-value="1.8" aria-pressed="true">1.8</button>
-      <button type="button" class="pref-btn" data-pref-key="lineHeight" data-pref-value="1.95" aria-pressed="false">1.95</button>
-    </div>
+      <div class="pa-prefs-groups">
+        <div class="pref-group" role="group" aria-label="正文字号">
+          <span class="pref-label">字号</span>
+          <button type="button" class="pref-btn" data-pref-key="fontSize" data-pref-value="18" aria-pressed="false">18px</button>
+          <button type="button" class="pref-btn" data-pref-key="fontSize" data-pref-value="20" aria-pressed="true">20px</button>
+          <button type="button" class="pref-btn" data-pref-key="fontSize" data-pref-value="22" aria-pressed="false">22px</button>
+        </div>
 
-    <div class="pref-group" role="group" aria-label="中文行宽">
-      <span class="pref-label">行宽</span>
-      <button type="button" class="pref-btn" data-pref-key="measure" data-pref-value="32" aria-pressed="false">32 字</button>
-      <button type="button" class="pref-btn" data-pref-key="measure" data-pref-value="36" aria-pressed="true">36 字</button>
-    </div>
+        <div class="pref-group" role="group" aria-label="正文行距">
+          <span class="pref-label">行距</span>
+          <button type="button" class="pref-btn" data-pref-key="lineHeight" data-pref-value="1.7" aria-pressed="false">1.7</button>
+          <button type="button" class="pref-btn" data-pref-key="lineHeight" data-pref-value="1.8" aria-pressed="true">1.8</button>
+          <button type="button" class="pref-btn" data-pref-key="lineHeight" data-pref-value="1.95" aria-pressed="false">1.95</button>
+        </div>
 
-    <div class="pref-group" role="group" aria-label="正文字体">
-      <span class="pref-label">字体</span>
-      <button type="button" class="pref-btn" data-pref-key="fontFamily" data-pref-value="sans" aria-pressed="true">黑体</button>
-      <button type="button" class="pref-btn" data-pref-key="fontFamily" data-pref-value="serif" aria-pressed="false">宋体</button>
-    </div>
+        <div class="pref-group" role="group" aria-label="正文行宽">
+          <span class="pref-label">行宽</span>
+          <button type="button" class="pref-btn" data-pref-key="measure" data-pref-value="auto" aria-pressed="true">自适应</button>
+          <button type="button" class="pref-btn" data-pref-key="measure" data-pref-value="32" aria-pressed="false">32 字</button>
+          <button type="button" class="pref-btn" data-pref-key="measure" data-pref-value="36" aria-pressed="false">36 字</button>
+        </div>
 
-    <div class="pref-group" role="group" aria-label="页面主题">
-      <span class="pref-label">纸色</span>
-      <button type="button" class="pref-btn" data-pref-key="theme" data-pref-value="auto" aria-pressed="true">跟随系统</button>
-      <button type="button" class="pref-btn" data-pref-key="theme" data-pref-value="light" aria-pressed="false">日间</button>
-      <button type="button" class="pref-btn" data-pref-key="theme" data-pref-value="dark" aria-pressed="false">夜读</button>
-    </div>
-  </div>
-  <p class="prefs-status" data-prefs-status aria-live="polite">
-    偏好保存在当前浏览器本机；调整字号或行距时自动保持当前阅读段落位置。
-  </p>
-  <noscript>
-    <p class="prefs-status">
-      当前已禁用脚本：正文、目录与旁注均正常可读，可通过浏览器缩放或系统明暗切换调整阅读观感。
-    </p>
-  </noscript>
-</details>
+        <div class="pref-group" role="group" aria-label="正文字体">
+          <span class="pref-label">字体</span>
+          <button type="button" class="pref-btn" data-pref-key="fontFamily" data-pref-value="sans" aria-pressed="true">黑体</button>
+          <button type="button" class="pref-btn" data-pref-key="fontFamily" data-pref-value="serif" aria-pressed="false">宋体</button>
+        </div>
 
-<!-- Discreet mid-article quick controls (hidden when JS disabled) -->
-<div class="floating-prefs" data-floating-prefs hidden>
-  <div
-    id="floating-prefs-popover"
-    class="floating-prefs-popover"
-    role="region"
-    aria-label="快捷阅读设置"
-    hidden
-  >
-    <div class="floating-prefs-header">
-      <span>快捷阅读设置</span>
+        <div class="pref-group" role="group" aria-label="页面主题">
+          <span class="pref-label">纸色</span>
+          <button type="button" class="pref-btn" data-pref-key="theme" data-pref-value="auto" aria-pressed="true">跟随系统</button>
+          <button type="button" class="pref-btn" data-pref-key="theme" data-pref-value="light" aria-pressed="false">日间</button>
+          <button type="button" class="pref-btn" data-pref-key="theme" data-pref-value="dark" aria-pressed="false">夜读</button>
+        </div>
+      </div>
+
+      <p class="prefs-status" data-prefs-status aria-live="polite">
+        偏好保存在本机浏览器；调整排版时保持当前阅读位置。
+      </p>
+      <noscript>
+        <p class="prefs-status">
+          当前已禁用脚本：正文、目录与旁注均正常可读，可通过浏览器缩放或系统明暗切换调整阅读观感。
+        </p>
+      </noscript>
+    </div>
+  </details>
+) : (
+  <>
+    <details class="prefs-panel" data-reading-prefs>
+      <summary>阅读设置（字号、行距、行宽与明暗）</summary>
+      <div class="prefs-grid">
+        <div class="pref-group" role="group" aria-label="正文字号">
+          <span class="pref-label">字号</span>
+          <button type="button" class="pref-btn" data-pref-key="fontSize" data-pref-value="18" aria-pressed="false">18px</button>
+          <button type="button" class="pref-btn" data-pref-key="fontSize" data-pref-value="20" aria-pressed="true">20px</button>
+          <button type="button" class="pref-btn" data-pref-key="fontSize" data-pref-value="22" aria-pressed="false">22px</button>
+        </div>
+
+        <div class="pref-group" role="group" aria-label="正文行距">
+          <span class="pref-label">行距</span>
+          <button type="button" class="pref-btn" data-pref-key="lineHeight" data-pref-value="1.7" aria-pressed="false">1.7</button>
+          <button type="button" class="pref-btn" data-pref-key="lineHeight" data-pref-value="1.8" aria-pressed="true">1.8</button>
+          <button type="button" class="pref-btn" data-pref-key="lineHeight" data-pref-value="1.95" aria-pressed="false">1.95</button>
+        </div>
+
+        <div class="pref-group" role="group" aria-label="中文行宽">
+          <span class="pref-label">行宽</span>
+          <button type="button" class="pref-btn" data-pref-key="measure" data-pref-value="32" aria-pressed="false">32 字</button>
+          <button type="button" class="pref-btn" data-pref-key="measure" data-pref-value="36" aria-pressed="true">36 字</button>
+        </div>
+
+        <div class="pref-group" role="group" aria-label="正文字体">
+          <span class="pref-label">字体</span>
+          <button type="button" class="pref-btn" data-pref-key="fontFamily" data-pref-value="sans" aria-pressed="true">黑体</button>
+          <button type="button" class="pref-btn" data-pref-key="fontFamily" data-pref-value="serif" aria-pressed="false">宋体</button>
+        </div>
+
+        <div class="pref-group" role="group" aria-label="页面主题">
+          <span class="pref-label">纸色</span>
+          <button type="button" class="pref-btn" data-pref-key="theme" data-pref-value="auto" aria-pressed="true">跟随系统</button>
+          <button type="button" class="pref-btn" data-pref-key="theme" data-pref-value="light" aria-pressed="false">日间</button>
+          <button type="button" class="pref-btn" data-pref-key="theme" data-pref-value="dark" aria-pressed="false">夜读</button>
+        </div>
+      </div>
+      <p class="prefs-status" data-prefs-status aria-live="polite">
+        偏好保存在当前浏览器本机；调整字号或行距时自动保持当前阅读段落位置。
+      </p>
+      <noscript>
+        <p class="prefs-status">
+          当前已禁用脚本：正文、目录与旁注均正常可读，可通过浏览器缩放或系统明暗切换调整阅读观感。
+        </p>
+      </noscript>
+    </details>
+
+    <!-- Discreet mid-article quick controls (hidden when JS disabled) -->
+    <div class="floating-prefs" data-floating-prefs hidden>
+      <div
+        id="floating-prefs-popover"
+        class="floating-prefs-popover"
+        role="region"
+        aria-label="快捷阅读设置"
+        hidden
+      >
+        <div class="floating-prefs-header">
+          <span>快捷阅读设置</span>
+          <button
+            type="button"
+            class="floating-prefs-close"
+            data-floating-close
+            aria-label="关闭快捷阅读设置"
+          >
+            关闭
+          </button>
+        </div>
+
+        <div class="pref-group" role="group" aria-label="快捷正文字号">
+          <span class="pref-label">字号</span>
+          <button type="button" class="pref-btn" data-pref-key="fontSize" data-pref-value="18" aria-pressed="false">18px</button>
+          <button type="button" class="pref-btn" data-pref-key="fontSize" data-pref-value="20" aria-pressed="true">20px</button>
+          <button type="button" class="pref-btn" data-pref-key="fontSize" data-pref-value="22" aria-pressed="false">22px</button>
+        </div>
+
+        <div class="pref-group" role="group" aria-label="快捷正文行距">
+          <span class="pref-label">行距</span>
+          <button type="button" class="pref-btn" data-pref-key="lineHeight" data-pref-value="1.7" aria-pressed="false">1.7</button>
+          <button type="button" class="pref-btn" data-pref-key="lineHeight" data-pref-value="1.8" aria-pressed="true">1.8</button>
+          <button type="button" class="pref-btn" data-pref-key="lineHeight" data-pref-value="1.95" aria-pressed="false">1.95</button>
+        </div>
+
+        <div class="pref-group" role="group" aria-label="快捷中文行宽">
+          <span class="pref-label">行宽</span>
+          <button type="button" class="pref-btn" data-pref-key="measure" data-pref-value="32" aria-pressed="false">32 字</button>
+          <button type="button" class="pref-btn" data-pref-key="measure" data-pref-value="36" aria-pressed="true">36 字</button>
+        </div>
+
+        <div class="pref-group" role="group" aria-label="快捷页面主题">
+          <span class="pref-label">纸色</span>
+          <button type="button" class="pref-btn" data-pref-key="theme" data-pref-value="light" aria-pressed="false">日间</button>
+          <button type="button" class="pref-btn" data-pref-key="theme" data-pref-value="dark" aria-pressed="false">夜读</button>
+        </div>
+      </div>
+
       <button
         type="button"
-        class="floating-prefs-close"
-        data-floating-close
-        aria-label="关闭快捷阅读设置"
+        class="floating-prefs-toggle"
+        data-floating-toggle
+        aria-expanded="false"
+        aria-controls="floating-prefs-popover"
       >
-        关闭
+        字号与夜读
       </button>
     </div>
-
-    <div class="pref-group" role="group" aria-label="快捷正文字号">
-      <span class="pref-label">字号</span>
-      <button type="button" class="pref-btn" data-pref-key="fontSize" data-pref-value="18" aria-pressed="false">18px</button>
-      <button type="button" class="pref-btn" data-pref-key="fontSize" data-pref-value="20" aria-pressed="true">20px</button>
-      <button type="button" class="pref-btn" data-pref-key="fontSize" data-pref-value="22" aria-pressed="false">22px</button>
-    </div>
-
-    <div class="pref-group" role="group" aria-label="快捷正文行距">
-      <span class="pref-label">行距</span>
-      <button type="button" class="pref-btn" data-pref-key="lineHeight" data-pref-value="1.7" aria-pressed="false">1.7</button>
-      <button type="button" class="pref-btn" data-pref-key="lineHeight" data-pref-value="1.8" aria-pressed="true">1.8</button>
-      <button type="button" class="pref-btn" data-pref-key="lineHeight" data-pref-value="1.95" aria-pressed="false">1.95</button>
-    </div>
-
-    <div class="pref-group" role="group" aria-label="快捷中文行宽">
-      <span class="pref-label">行宽</span>
-      <button type="button" class="pref-btn" data-pref-key="measure" data-pref-value="32" aria-pressed="false">32 字</button>
-      <button type="button" class="pref-btn" data-pref-key="measure" data-pref-value="36" aria-pressed="true">36 字</button>
-    </div>
-
-    <div class="pref-group" role="group" aria-label="快捷页面主题">
-      <span class="pref-label">纸色</span>
-      <button type="button" class="pref-btn" data-pref-key="theme" data-pref-value="light" aria-pressed="false">日间</button>
-      <button type="button" class="pref-btn" data-pref-key="theme" data-pref-value="dark" aria-pressed="false">夜读</button>
-    </div>
-  </div>
-
-  <button
-    type="button"
-    class="floating-prefs-toggle"
-    data-floating-toggle
-    aria-expanded="false"
-    aria-controls="floating-prefs-popover"
-  >
-    字号与夜读
-  </button>
-</div>
+  </>
+)}
 
 <script is:inline>
   (function () {
@@ -138,6 +228,61 @@
       floatingWrap.hidden = false;
     }
 
+    function getCompactPopovers() {
+      return document.querySelectorAll('details.pa-popover');
+    }
+
+    function initCompactPopovers() {
+      var popovers = getCompactPopovers();
+      for (var p = 0; p < popovers.length; p++) {
+        (function (pop) {
+          var closeBtn = pop.querySelector('[data-popover-close]');
+          if (closeBtn instanceof HTMLElement && !closeBtn.dataset.popoverCloseBound) {
+            closeBtn.dataset.popoverCloseBound = '1';
+            closeBtn.hidden = false;
+            closeBtn.addEventListener('click', function () {
+              pop.open = false;
+              var summary = pop.querySelector('summary');
+              if (summary instanceof HTMLElement) summary.focus();
+            });
+          }
+        })(popovers[p]);
+      }
+    }
+
+    initCompactPopovers();
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', initCompactPopovers);
+    }
+
+    document.addEventListener(
+      'toggle',
+      function (ev) {
+        var pop = ev.target;
+        if (!(pop instanceof HTMLDetailsElement) || !pop.matches('details.pa-popover') || !pop.open) {
+          return;
+        }
+        var popovers = getCompactPopovers();
+        for (var j = 0; j < popovers.length; j++) {
+          if (popovers[j] !== pop && popovers[j].open) {
+            popovers[j].open = false;
+          }
+        }
+      },
+      true
+    );
+
+    document.addEventListener('click', function (ev) {
+      var target = ev.target;
+      if (!(target instanceof Node)) return;
+      var popovers = getCompactPopovers();
+      for (var j = 0; j < popovers.length; j++) {
+        if (popovers[j].open && !popovers[j].contains(target)) {
+          popovers[j].open = false;
+        }
+      }
+    });
+
     function setFloatingOpen(open) {
       if (!(floatingPopover instanceof HTMLElement) || !(floatingToggle instanceof HTMLElement)) {
         return;
@@ -161,13 +306,18 @@
     }
 
     document.addEventListener('keydown', function (ev) {
-      if (
-        ev.key === 'Escape' &&
-        floatingPopover instanceof HTMLElement &&
-        !floatingPopover.hidden
-      ) {
+      if (ev.key !== 'Escape') return;
+      if (floatingPopover instanceof HTMLElement && !floatingPopover.hidden) {
         setFloatingOpen(false);
         if (floatingToggle instanceof HTMLElement) floatingToggle.focus();
+      }
+      var popovers = getCompactPopovers();
+      for (var j = 0; j < popovers.length; j++) {
+        if (popovers[j].open) {
+          popovers[j].open = false;
+          var summary = popovers[j].querySelector('summary');
+          if (summary instanceof HTMLElement) summary.focus();
+        }
       }
     });
 
@@ -183,13 +333,14 @@
     }
 
     function findFirstVisibleBlock() {
+      var minBottom = root.dataset.surface === 'personal-article' ? 72 : 16;
       var blocks = document.querySelectorAll(
         '.prose > p, .prose > h2, .prose > h3, .prose > blockquote, .prose > details.sidenote, .prose > ul, .prose > ol'
       );
       for (var i = 0; i < blocks.length; i++) {
         var el = blocks[i];
         var rect = el.getBoundingClientRect();
-        if (rect.bottom > 16 && rect.top < window.innerHeight) {
+        if (rect.bottom > minBottom && rect.top < window.innerHeight) {
           return { el: el, top: rect.top };
         }
       }
