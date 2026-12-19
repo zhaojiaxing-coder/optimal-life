@@ -1,6 +1,6 @@
 ---
 import '@private/pages-common.css';
-import { parseIssueNumber, readEdition } from '@private/edition';
+import { parseIssueNumber, readEdition } from '@server/storage/edition';
 import { read } from '@private/db';
 import IssueView from '@/components/IssueView.astro';
 const issueNumber=parseIssueNumber(Astro.params.number);

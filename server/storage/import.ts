@@ -207,7 +207,7 @@ function save(db: DB, entry: Awaited<ReturnType<typeof prepare>>) {
     db.prepare('INSERT OR IGNORE INTO objects VALUES(?,?,?)').run(a.hash, a.bytes, a.mime);
     db.prepare('INSERT INTO refs VALUES(?,?,?)').run(id, src, a.hash);
   }
-  db.prepare('DELETE FROM sections WHERE id=(SELECT id FROM current WHERE slug=?)').run(data.slug);
+  // A scheduled revision must not remove the currently readable version from search.
   db.prepare('INSERT INTO current VALUES(?,?) ON CONFLICT(slug) DO UPDATE SET id=excluded.id').run(
     data.slug,
     id,

@@ -2,6 +2,16 @@ import { resolveIssue } from '@/lib/content';
 import type { IssueData, WorkFrontmatter } from '@/lib/schemas';
 import { type DB, indexSchema, transaction } from './database';
 
+export function localDay(date = new Date()) {
+  const two = (n: number) => String(n).padStart(2, '0');
+  return [date.getFullYear(), two(date.getMonth() + 1), two(date.getDate())].join('-');
+}
+
+// Keep import order among released revisions. A future import must not mask an older one.
+export const releasedIds = `SELECT slug,max(id) AS id FROM versions
+  WHERE json_extract(data,'$.status')='ready' AND json_extract(data,'$.publishedAt')<=?
+  GROUP BY slug`;
+
 export interface StoredWork {
   data: WorkFrontmatter;
   html: string;
@@ -24,6 +34,17 @@ export function work(db: DB, slug: string, version?: string): StoredWork | undef
     html: String(row.html),
     headings: JSON.parse(String(row.headings)),
   };
+}
+
+export function readableWork(db: DB, slug: string, version?: string, day = localDay()) {
+  if (version !== undefined) {
+    const entry = work(db, slug, version);
+    if (entry?.data.status === 'ready' && entry.data.publishedAt <= day) return entry;
+    return;
+  }
+  const row = db.prepare(`SELECT version FROM versions JOIN (${releasedIds}) USING(slug,id)
+    WHERE slug=?`).get(day, slug);
+  if (row) return work(db, slug, String(row.version));
 }
 
 export function issue(db: DB, number?: number) {
@@ -91,7 +112,7 @@ export function tokens(text: string) {
     .map((p, i) => points[i] + 'z' + p)
     .join(' ');
 }
-export function search(db: DB, query: string) {
+export function search(db: DB, query: string, day = localDay()) {
   const q = normalize(query);
   if (!q || q.length > 120) return [];
   const phrase = tokens(q);
@@ -102,11 +123,11 @@ export function search(db: DB, query: string) {
     SELECT slug,field,anchor,excerpt,json_extract(data,'$.title') AS title,
     row_number() OVER(PARTITION BY slug ORDER BY
       CASE field WHEN '正文' THEN 0 WHEN '标题' THEN 1 ELSE 2 END, sections.rowid) AS n
-    FROM search JOIN sections ON sections.rowid=search.rowid JOIN current USING(id) JOIN versions USING(slug,id)
+    FROM search JOIN sections ON sections.rowid=search.rowid JOIN (${releasedIds}) USING(id) JOIN versions USING(slug,id)
     WHERE ${where})
     SELECT * FROM hits WHERE n=1 ORDER BY title,slug LIMIT 100`,
     )
-    .all(phrase ? '"' + phrase + '"' : q);
+    .all(day, phrase ? '"' + phrase + '"' : q);
   return rows.map((r) => {
     const body = String(r.excerpt);
     const start = findExcerptStart(body, q);
@@ -126,8 +147,8 @@ export function search(db: DB, query: string) {
 export function rebuild(db: DB, index: (db: DB, id: number, item: StoredWork) => void) {
   transaction(db, () => {
     db.exec('DROP TABLE IF EXISTS sections; DROP TABLE IF EXISTS search;' + indexSchema);
-    for (const row of db.prepare('SELECT slug,id FROM current').iterate()) {
-      index(db, Number(row.id), work(db, String(row.slug))!);
+    for (const row of db.prepare('SELECT slug,id,version FROM versions').iterate()) {
+      index(db, Number(row.id), work(db, String(row.slug), String(row.version))!);
     }
   });
 }

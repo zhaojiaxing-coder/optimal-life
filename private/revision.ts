@@ -1,12 +1,12 @@
 import { type ResolvedIssue } from '@/lib/content';
 import { assessWork, localDay } from '@server/storage/daily';
 import { type DB } from '@server/storage/database';
-import { work, type StoredWork } from '@server/storage/read';
+import { readableWork, type StoredWork } from '@server/storage/read';
 import {
   listOverriddenEditions,
   readEdition,
   type EditionOptions,
-} from './edition';
+} from '@server/storage/edition';
 
 export interface WorkIssueContext {
   resolved: ResolvedIssue;
@@ -24,7 +24,7 @@ export function resolveRevisedLead(
   day = localDay(),
 ): StoredWork | undefined {
   const leadSlug = resolved.lead.work.data.slug;
-  const current = work(db, leadSlug);
+  const current = readableWork(db, leadSlug, undefined, day);
   if (!current) return undefined;
   const { status, publishedAt, version } = current.data;
   if (status !== 'ready') return undefined;

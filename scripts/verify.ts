@@ -207,8 +207,11 @@ function changedTasks(): { tasks: Task[]; files: string[]; escalatedBy?: string 
       unitIds.add('test:unit:library');
       needBuildPrivate = true;
       specs.add('tests/private.spec.ts');
+      specs.add('tests/private-library.spec.ts');
+      unitIds.add('test:daily');
     } else if (
       file === 'server/storage/daily.ts' ||
+      file === 'server/storage/reading.ts' ||
       file.startsWith('server/editorial/') ||
       file === 'scripts/daily.ts' ||
       file === 'scripts/test-daily.ts'
@@ -260,7 +263,9 @@ function changedTasks(): { tasks: Task[]; files: string[]; escalatedBy?: string 
       unitIds.add('test:unit:library');
       needBuildPrivate = true;
       specs.add('tests/private-library.spec.ts');
-    } else if (file === 'private/edition.ts' || file === 'tests/private-edition.spec.ts') {
+    } else if (file === 'server/storage/edition.ts' || file === 'tests/private-edition.spec.ts') {
+      unitIds.add('test:daily');
+      unitIds.add('test:storage');
       unitIds.add('test:unit:edition');
       needBuildPrivate = true;
       specs.add('tests/private-edition.spec.ts');

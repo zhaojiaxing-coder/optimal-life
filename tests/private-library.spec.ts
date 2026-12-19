@@ -1,5 +1,9 @@
 import { expect, test } from '@playwright/test';
-import { rmSync } from 'node:fs';
+import { join } from 'node:path';
+import { importFolder } from '@server/storage/import';
+import { work } from '@server/storage/read';
+import { buildWorkMarkdown } from './helpers/fixtures';
+import { mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { localDay } from '@server/storage/daily';
 import { openLibrary } from '@server/storage/database';
 import { assertNoAxeViolations, createPrivateEnv } from './helpers/private-env';
@@ -203,4 +207,53 @@ test('私人站 /library/ 文章库：成稿全量排序与筛选、专题原文
     }
     await cleanup();
   }
+});
+
+test.describe('独立作品', () => {
+  const port = '14342';
+  const origin = 'http://127.0.0.1:' + port;
+  test.use({ baseURL: origin });
+
+  test('首期前可收藏、续读和检索，到期前保留旧版', async ({ page, request }) => {
+    const env = await createPrivateEnv({ prefix: 'standalone-', port, request, seed: false });
+    const slug = 'white-egret';
+    const publish = async (version: string, title: string, publishedAt: string) => {
+      const folder = join(env.temp, version);
+      mkdirSync(join(folder, 'works'), { recursive: true });
+      writeFileSync(join(folder, 'works', 'bird.md'), buildWorkMarkdown({
+        slug, title, version, publishedAt, topic: '自然', deck: '观察归鸟', readingMinutes: 7,
+        body: '## 暮色\n\n湖边的鸟。',
+      }));
+      await importFolder(env.db, env.root, folder);
+    };
+    try {
+      await publish('1.0', '白鹭观察', localDay());
+      await env.start();
+      await page.goto('/works/white-egret/');
+      await page.getByRole('button', { name: '收藏到书房' }).first().click();
+      await expect(page.getByRole('button', { name: '已收藏，取消收藏' }).first()).toBeVisible();
+      const anchor = work(env.db, slug)!.headings[0]!.slug;
+      expect((await request.post('/record', {
+        headers: { origin }, data: { kind: 'progress', slug, version: '1.0', anchor },
+      })).status()).toBe(204);
+      await page.goto('/study/');
+      await expect(page.getByRole('heading', { name: '书房' })).toBeVisible();
+      await publish('2.0', '候鸟新修订', '2099-01-01');
+      await env.start();
+      await page.goto('/study/');
+      await expect(page.locator('article a', { hasText: '白鹭观察' })).toHaveCount(2);
+      await page.goto('/');
+      await expect(page.locator('a[href*="?v=1.0#"]')).toHaveAttribute('href', '/works/white-egret/?v=1.0#' + anchor);
+      for (const url of ['/library/', '/search/?q=白鹭', '/works/white-egret/']) {
+        await page.goto(url);
+        await expect(page.locator('body')).toContainText('白鹭观察');
+        await expect(page.locator('body')).not.toContainText('候鸟新修订');
+      }
+      await page.goto('/search/?q=候鸟');
+      await expect(page.locator('body')).toContainText('没有匹配内容');
+      expect((await request.get('/works/white-egret/?v=2.0')).status()).toBe(404);
+    } finally {
+      await env.cleanup();
+    }
+  });
 });

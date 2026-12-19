@@ -1,9 +1,9 @@
 ---
 import '../pages-common.css';
 import '@/styles/personal-article.css';
-import { readEdition } from '../edition';
+import { readEdition } from '@server/storage/edition';
 import {read,study} from '../db';
-import {work} from '@server/storage/read';
+import {readableWork} from '@server/storage/read';
 import BaseLayout from '@/layouts/BaseLayout.astro';
 import PersonalTopBar from '@/components/PersonalTopBar.astro';
 
@@ -12,10 +12,11 @@ const {latest,favorites,progress,failed}=read(db=>{
   try {
     const items=study(store=>{
       const favorites=store.prepare('SELECT slug FROM favorites ORDER BY saved DESC,rowid DESC').all()
-        .map(row=>work(db,String(row.slug))!.data);
+        .flatMap(row=>readableWork(db,String(row.slug))?.data ?? []);
       const progress=store.prepare('SELECT * FROM progress ORDER BY updated DESC,rowid DESC LIMIT 20').all()
-        .map(row=>{
-          const data=work(db,String(row.slug),String(row.version))!.data;
+        .flatMap(row=>{
+          const data=readableWork(db,String(row.slug),String(row.version))?.data;
+          if(!data) return [];
           return {data,href:`/works/${data.slug}/?v=${encodeURIComponent(data.version)}#${encodeURIComponent(String(row.anchor))}`};
         });
       return {favorites,progress};
@@ -23,9 +24,8 @@ const {latest,favorites,progress,failed}=read(db=>{
     return {latest,...items,failed:false};
   } catch {return {latest,favorites:[],progress:[],failed:true};}
 });
-if(!latest) return Astro.redirect('/');
 ---
-<BaseLayout title="书房 · 高品质生活" description="接着上次的位置读，回看收藏" personal compactArticle issue={latest.issue} currentPath="/study/">
+<BaseLayout title="书房 · 高品质生活" description="接着上次的位置读，回看收藏" personal compactArticle issue={latest?.issue} currentPath="/study/">
   <PersonalTopBar slot="header" currentPath="/study/" />
   <section class="library">
     <span class="kicker">仅保存在本机</span><h1>书房</h1>

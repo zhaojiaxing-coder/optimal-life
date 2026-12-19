@@ -2,9 +2,9 @@ import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync } from '
 import path from 'node:path';
 import { resolveIssue, type ResolvedIssue, type WorkEntry } from '@/lib/content';
 import { issueDataSchema, type IssueSlot } from '@/lib/schemas';
-import { assessWork, localDay } from '@server/storage/daily';
-import { type DB, home, outside } from '@server/storage/database';
-import { issue, work } from '@server/storage/read';
+import { assessWork } from './reading';
+import { type DB, home, outside } from './database';
+import { issue, work, localDay } from './read';
 
 export interface EditionOptions {
   root?: string;

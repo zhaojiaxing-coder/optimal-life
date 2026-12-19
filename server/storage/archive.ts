@@ -21,6 +21,9 @@ import {
   outside,
   transaction,
 } from './database';
+import { releasedIds, localDay } from './read';
+import { issueDataSchema } from '@/lib/schemas';
+import { listOverriddenEditions, readEdition } from './edition';
 import { install, mediaPath } from './import';
 
 async function fileHash(file: string) {
@@ -73,9 +76,10 @@ export function verify(root: string, objectRoot = root, copyObjectsTo?: string) 
         .get() ||
       db
         .prepare(
-          'SELECT 1 FROM current LEFT JOIN sections USING(id) WHERE sections.id IS NULL LIMIT 1',
+          `SELECT 1 FROM (SELECT id FROM current UNION SELECT id FROM (${releasedIds}))
+           LEFT JOIN sections USING(id) WHERE sections.id IS NULL LIMIT 1`,
         )
-        .get()
+        .get(localDay())
     )
       throw new Error('检索条目不完整，请重建');
     const study = openStudy(root, false, true);
@@ -142,6 +146,18 @@ export async function snapshot(root: string, base: string) {
       }
       manifest[name] = await fileHash(dest);
     }
+    // Only take validated overrides referencing versions present in this snapshot.
+    const copy = openLibrary(dir, false, true);
+    try {
+      const editions = listOverriddenEditions(copy, { root }).map(({ resolved }) => resolved.issue);
+      if (editions.length) {
+        const file = join(dir, 'editions.json');
+        writeFileSync(file, JSON.stringify(editions));
+        manifest['editions.json'] = await fileHash(file);
+      }
+    } finally {
+      copy.close();
+    }
     verify(dir, root, base);
     writeFileSync(join(dir, 'manifest.json'), JSON.stringify(manifest));
   });
@@ -161,6 +177,18 @@ export async function restore(from: string, target: string) {
     const db = openLibrary(dir);
     try {
       checkObjects(db, dirname(dirname(from)), dir);
+      if (Object.hasOwn(manifest, 'editions.json')) {
+        const raw = readFileSync(join(from, 'editions.json'));
+        if (digest(raw) !== manifest['editions.json']) throw new Error('换刊快照摘要不符');
+        const editions = issueDataSchema.array().parse(JSON.parse(raw.toString('utf8')));
+        const folder = join(dir, 'editorial', 'editions');
+        mkdirSync(folder, { recursive: true });
+        for (const item of editions) {
+          writeFileSync(join(folder, item.issueNumber + '.json'), JSON.stringify(item), { flag: 'wx' });
+          if (!readEdition(db, item.issueNumber, { root: dir })?.isOverridden)
+            throw new Error('无法恢复换刊编排 ' + item.issueNumber);
+        }
+      }
       transaction(db, () =>
         db.exec(`DELETE FROM shared_build;
         UPDATE publications SET visibility='private',status='withdrawn',withdrawn_at=unixepoch()

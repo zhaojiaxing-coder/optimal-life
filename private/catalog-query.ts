@@ -6,9 +6,9 @@ import { topics as catalogTopics } from '@server/sources/catalog';
 import { workFrontmatterSchema } from '@/lib/schemas';
 import { assessWork, localDay } from '@server/storage/daily';
 import { type DB, home, outside } from '@server/storage/database';
-import { issue, work } from '@server/storage/read';
+import { issue, work, releasedIds } from '@server/storage/read';
 import sample from '@/content/issues/issue-01.json' with { type: 'json' };
-import { listOverriddenEditions } from './edition';
+import { listOverriddenEditions } from '@server/storage/edition';
 
 export interface LibraryWork {
   id: number;
@@ -101,7 +101,7 @@ function archiveOnlySlugs(db: DB, day: string, root: string) {
 
 export function listLibraryWorks(db: DB, day = localDay(), root = home()): LibraryWork[] {
   const hidden = archiveOnlySlugs(db, day, root);
-  const rows = db.prepare('SELECT slug,id FROM current').all();
+  const rows = db.prepare(`SELECT slug,id,version FROM versions JOIN (${releasedIds}) USING(slug,id)`).all(day);
   const items: LibraryWork[] = [];
 
   for (const row of rows) {
@@ -109,7 +109,7 @@ export function listLibraryWorks(db: DB, day = localDay(), root = home()): Libra
     const id = Number(row.id);
     if (!slug || !Number.isFinite(id) || hidden.has(slug)) continue;
 
-    const entry = work(db, slug);
+    const entry = work(db, slug, String(row.version));
     if (!entry) continue;
 
     const parsed = workFrontmatterSchema.safeParse(entry.data);

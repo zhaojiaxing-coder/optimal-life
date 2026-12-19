@@ -1,7 +1,7 @@
 ---
 import '../pages-common.css';
 import '@/styles/personal-article.css';
-import { listOverriddenEditions, readEdition } from '../edition';
+import { listOverriddenEditions, readEdition } from '@server/storage/edition';
 import { read } from '../db';
 import { search } from '@server/storage/read';
 import BaseLayout from '@/layouts/BaseLayout.astro';
@@ -33,9 +33,8 @@ const {latest,results,issues,failed}=read(db=>{
     return {latest,results,issues,failed:false};
   } catch { return {latest,results:[],issues:[],failed:true}; }
 });
-if(!latest) return Astro.redirect('/');
 ---
-<BaseLayout title="检索 · 高品质生活" description="在私人可读作品和期次中查找" personal compactArticle issue={latest.issue} currentPath="/search/">
+<BaseLayout title="检索 · 高品质生活" description="在私人可读作品和期次中查找" personal compactArticle issue={latest?.issue} currentPath="/search/">
   <PersonalTopBar slot="header" currentPath="/search/" />
   <section class="library">
     <span class="kicker">私人阅读库 · 作品与期次</span><h1>检索</h1>

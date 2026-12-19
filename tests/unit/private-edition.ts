@@ -6,10 +6,13 @@ import {
   parseIssueNumber,
   readEdition,
   resolveEdition,
-} from '@private/edition';
-import { localDay } from '@server/storage/daily';
-import { issue } from '@server/storage/read';
-import { createTempLibrary } from '../helpers/fixtures';
+} from '@server/storage/edition';
+import { daily, localDay } from '@server/storage/daily';
+import { restore, snapshot } from '@server/storage/archive';
+import { openLibrary } from '@server/storage/database';
+import { importFolder, indexWork } from '@server/storage/import';
+import { issue, search, rebuild } from '@server/storage/read';
+import { createTempLibrary, buildWorkMarkdown } from '../helpers/fixtures';
 import { seedEditionFixture } from '../helpers/private-fixtures';
 
 const { temp, root, db, cleanup } = await createTempLibrary({ prefix: 'optimal-edition-unit-' });
@@ -132,4 +135,52 @@ try {
   );
 } finally {
   cleanup();
+}
+
+// A replacement is already on the reader's front page, even before the next daily run.
+const standalone = await createTempLibrary({ prefix: 'edition-recovery-', seed: false });
+try {
+  const { root, db, temp } = standalone;
+  const now = new Date(2026, 2, 10, 12);
+  const tomorrow = new Date(2026, 2, 11, 12);
+  for (const [version, publishedAt] of [['1.0', '2026-03-10'], ['2.0', '2026-03-11']] as const) {
+    const dir = join(temp, version);
+    mkdirSync(join(dir, 'works'), { recursive: true });
+    for (const slug of ['first', 'replacement']) {
+      writeFileSync(join(dir, 'works', slug + '.md'), buildWorkMarkdown({
+        slug, version, title: slug + version, deck: '归鸟', topic: '观察', readingMinutes: 7,
+        publishedAt, dailySlot: 'leadWork', body: '湖边的鸟。',
+      }));
+    }
+    await importFolder(db, root, dir);
+  }
+  rebuild(db, indexWork);
+  assert.equal(search(db, 'first1.0', localDay(now)).length, 1);
+  assert.equal(search(db, 'first2.0', localDay(now)).length, 0);
+  assert.equal(search(db, 'first2.0', localDay(tomorrow)).length, 1);
+  const item = daily(db, root, now).item!;
+  assert.equal(item.leadWork.version, '1.0');
+  const dir = join(root, 'editorial/editions');
+  mkdirSync(dir, { recursive: true });
+  const file = join(dir, '1.json');
+  const overlay = { ...item, leadWork: { ...item.leadWork, slug: 'replacement' } };
+  writeFileSync(file, JSON.stringify(overlay));
+  assert.equal(daily(db, root, tomorrow, true).state, 'waiting');
+  const snap = await snapshot(root, join(temp, 'backup'));
+  writeFileSync(file, '{}');
+  assert.equal(daily(db, root, tomorrow, true).item?.leadWork.slug, 'replacement');
+  const target = join(temp, 'restored');
+  await restore(snap, target);
+  const copy = openLibrary(target);
+  try {
+    const edition = readEdition(copy, 1, { root: target })!;
+    assert.equal(edition.original.issue.leadWork.slug, 'first');
+    assert.equal(edition.resolved.issue.leadWork.slug, 'replacement');
+  } finally {
+    copy.close();
+  }
+  writeFileSync(join(snap, 'editions.json'), '{}');
+  await assert.rejects(restore(snap, join(temp, 'damaged')), /摘要/);
+} finally {
+  standalone.cleanup();
 }

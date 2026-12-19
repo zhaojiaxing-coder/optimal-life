@@ -1,14 +1,14 @@
 import type { APIRoute } from 'astro';
 import { RecordUpdateSchema } from '@/lib/api-contracts';
 import { read, study } from '../db';
-import { work } from '@server/storage/read';
+import { readableWork } from '@server/storage/read';
 
 export const POST: APIRoute = async ({ request }) => {
   const parsed = RecordUpdateSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return new Response(null, { status: 400 });
   const input = parsed.data;
   try {
-    const item = read((db) => work(db, input.slug, input.version));
+    const item = read((db) => readableWork(db, input.slug, input.version));
     if (!item) return new Response(null, { status: 404 });
     if (
       input.kind === 'progress' &&
