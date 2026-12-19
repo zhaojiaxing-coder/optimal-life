@@ -7,7 +7,7 @@ import type { Article } from './service';
 
 export const labels = {
   useful: '很有收获',
-  save: '值得收藏',
+  save: '多看这类选题',
   known: '已经知道',
   shallow: '内容太浅',
   later: '暂时不感兴趣',

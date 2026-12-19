@@ -82,17 +82,17 @@ test('私人选题反馈立即重排、可改选、跨标签冲突、可撤销�
     await page.route('**/shelf', (route) =>
       route.request().method() === 'POST' ? route.fulfill({ status: 503 }) : route.continue(),
     );
-    await entry.getByRole('button', { name: '值得收藏' }).click();
+    await entry.getByRole('button', { name: '多看这类选题' }).click();
     await expect(entry.getByRole('status')).toContainText('未保存');
-    await expect(entry.getByRole('button', { name: '值得收藏' })).toBeEnabled();
+    await expect(entry.getByRole('button', { name: '多看这类选题' })).toBeEnabled();
     expect(existsSync(join(dir, 'preferences.sqlite'))).toBeFalsy();
     await page.unroute('**/shelf');
-    await choose('值得收藏');
+    await choose('多看这类选题');
     await expect(page.locator('#saved')).toContainText('持有费用计算');
     await expect(page.locator('#priority')).toContainText('与你认可的选题相近');
     expect((await submit(input)).status()).toBe(409);
     await page.reload();
-    await expect(entry.getByRole('button', { name: '值得收藏' })).toHaveAttribute(
+    await expect(entry.getByRole('button', { name: '多看这类选题' })).toHaveAttribute(
       'aria-pressed',
       'true',
     );
@@ -105,7 +105,7 @@ test('私人选题反馈立即重排、可改选、跨标签冲突、可撤销�
     await entry.getByRole('button', { name: '撤销反馈' }).click();
     await expect(entry.getByRole('button', { name: '撤销反馈' })).toBeHidden();
     expect(feedback(dir).get(input.digest)?.vote).toBeNull();
-    await choose('值得收藏');
+    await choose('多看这类选题');
     await expect(page.locator('#saved summary')).toContainText('1');
     // Archived versions can still be forgotten when their digest is no longer in the index.
     save('index', { articles: items.slice(1) });
