@@ -1,0 +1,29 @@
+{
+  "name": "@optimal-life/ai-radar",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "AI Radar · 程序员的个人 AI 技术日报独立本地应用",
+  "engines": {
+    "node": ">=22.23.4",
+    "pnpm": ">=9.0.0"
+  },
+  "scripts": {
+    "build": "node -e \"import('node:fs').then(fs => fs.rmSync('dist', { recursive: true, force: true }))\" && node ./bin/run-tool.mjs tsc -p tsconfig.json && node -e \"import('node:fs').then(fs => fs.cpSync('src/web', 'dist/web', { recursive: true }))\"",
+    "typecheck": "node ./bin/run-tool.mjs tsc -p tsconfig.tests.json --noEmit",
+    "test": "node ./bin/run-tool.mjs tsx tests/run-tests.ts",
+    "start": "node dist/server/main.js",
+    "dev": "node ./bin/run-tool.mjs tsx src/server/main.ts",
+    "generate": "node dist/cli/radar-cli.js generate",
+    "generate:dev": "node ./bin/run-tool.mjs tsx src/cli/radar-cli.ts generate"
+  },
+  "dependencies": {
+    "cheerio": "1.1.2",
+    "zod": "^4.3.6"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "tsx": "^4.21.0",
+    "typescript": "^5.9.3"
+  }
+}

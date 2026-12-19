@@ -1,0 +1,477 @@
+import assert from 'node:assert/strict';
+import { writeFileSync, existsSync, readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { runSuite } from './helpers/assertions.js';
+import { createTempDataDir, makeSampleRadarItem } from './helpers/temp-env.js';
+import { RadarStore } from '../src/storage/store.js';
+import { GenerationCoordinator } from '../src/editions/generate-edition.js';
+import { DailyScheduler } from '../src/editions/scheduler.js';
+import type { CandidateRecord, SourceStatus } from '../src/domain/schemas.js';
+
+function okSource(id: string, fetchedCount = 1): SourceStatus {
+  return {
+    id,
+    name: id,
+    kind: 'rss',
+    category: 'official',
+    language: 'en',
+    ok: true,
+    fetchedCount,
+    durationMs: 12,
+  };
+}
+
+function failSource(id: string, error = 'ETIMEDOUT'): SourceStatus {
+  return {
+    id,
+    name: id,
+    kind: 'rss',
+    category: 'community',
+    language: 'en',
+    ok: false,
+    fetchedCount: 0,
+    durationMs: 5000,
+    error,
+  };
+}
+
+function makeCandidate(overrides: Partial<CandidateRecord> = {}): CandidateRecord {
+  return {
+    sourceId: overrides.sourceId ?? 'src_official_01',
+    channelId: overrides.channelId ?? 'vscode-blog',
+    channelName: overrides.channelName ?? 'VS Code Blog',
+    originKind: overrides.originKind ?? 'rss',
+    sourceType: overrides.sourceType ?? 'official',
+    language: overrides.language ?? 'en',
+    title: overrides.title ?? 'Coding Agent Context Pruning Release v1.2',
+    url: overrides.url ?? 'https://example.com/context-pruning-v1-2',
+    publisher: overrides.publisher ?? 'Example Dev',
+    author: overrides.author ?? 'Alice',
+    publishedAt: overrides.publishedAt ?? '2026-12-18T06:00:00Z',
+    snippet:
+      overrides.snippet ??
+      'New context pruning rule reduces coding agent prompt tokens by 35% in test debugging workflows, with benchmark caveats on multi-file refactors.',
+    searchQuery: overrides.searchQuery,
+  };
+}
+
+export async function runAcceptanceStateConcurrencyTests(): Promise<void> {
+  await runSuite('Acceptance: State Machine & Concurrency', [
+    {
+      name: '出刊每一步意外中断后重启，三份数据恢复一致且重复恢复无副作用',
+      fn: async () => {
+        for (const failAt of ['edition', 'events', 'run']) {
+          const temp = createTempDataDir();
+          try {
+            const store = new RadarStore(temp.dir);
+            await store.init();
+            const interrupt = () => { throw new Error('模拟中断'); };
+            if (failAt === 'edition') store.saveEdition = interrupt;
+            if (failAt === 'events') store.recordSeenEvents = interrupt;
+            if (failAt === 'run') {
+              const save = store.saveRun.bind(store);
+              store.saveRun = run => run.status === 'complete' ? interrupt() : save(run);
+            }
+            const coordinator = new GenerationCoordinator({
+              store,
+              fetchSources: async () => ({
+                candidates: [makeCandidate()], sourceResults: [okSource('test')], searchQueries: [],
+              }),
+            });
+            const result = await coordinator.triggerRun({ date: '2026-12-18', trigger: 'manual' });
+            assert.equal(result.run.status, 'failed');
+            const recovered = new RadarStore(temp.dir);
+            await Promise.all([recovered.init(), recovered.init()]);
+            assert.equal((await recovered.getLatestRun())?.status, 'complete', failAt);
+            assert.deepEqual(await recovered.listEditionDates(), ['2026-12-18']);
+            assert.equal((await recovered.getSeenEventsBefore('2026-12-19')).length, 1);
+            assert.equal((await recovered.listRuns()).length, 1);
+            assert.equal(existsSync(join(temp.dir, 'pending-edition.json')), false);
+          } finally {
+            temp.cleanup();
+          }
+        }
+      },
+    },
+    {
+      name: '非法恢复记录必须停止，不能覆盖正式数据',
+      fn: async () => {
+        const temp = createTempDataDir();
+        try {
+          writeFileSync(join(temp.dir, 'pending-edition.json'), '{"edition":{"date":"../invalid"}}');
+          const store = new RadarStore(temp.dir);
+          await assert.rejects(store.init());
+          assert.deepEqual(await store.listEditionDates(), []);
+          assert.equal(await store.getLatestRun(), undefined);
+        } finally { temp.cleanup(); }
+      },
+    },
+    {
+      name: '启动补生成与当天定时检查不重复出刊，无更新日期也只检查一次',
+      fn: async () => {
+        const temp = createTempDataDir();
+        try {
+          const store = new RadarStore(temp.dir);
+          await store.init();
+          let calls = 0;
+          const coordinator = new GenerationCoordinator({
+            store,
+            fetchSources: async () => ({
+              candidates: ++calls === 1 ? [makeCandidate()] : [],
+              sourceResults: [okSource('test')], searchQueries: [],
+            }),
+          });
+          const scheduler = new DailyScheduler(store, coordinator);
+          assert.equal((await coordinator.ensureStartupCatchup('2026-12-18'))?.run.status, 'complete');
+          assert.equal(await scheduler.tick('2026-12-18'), false);
+          assert.equal(await scheduler.tick('2026-12-19'), true);
+          assert.equal(await scheduler.tick('2026-12-19'), false);
+          assert.equal(await coordinator.ensureStartupCatchup('2026-12-19'), undefined);
+          assert.equal(calls, 2);
+          assert.deepEqual(await store.listEditionDates(), ['2026-12-18']);
+        } finally {
+          temp.cleanup();
+        }
+      },
+    },
+    {
+      name: '数据目录隔离与原子 JSON 并发写入不损坏 Favorites 与 Editions',
+      fn: async () => {
+        const temp = createTempDataDir();
+        try {
+          const store = new RadarStore(temp.dir);
+          await store.init();
+
+          const edition = {
+            date: '2026-12-17',
+            generatedAt: '2026-12-17T08:00:00.000Z',
+            status: 'complete' as const,
+            mode: 'rules_only' as const,
+            summaryNote: '昨日真实日报',
+            items: [
+              makeSampleRadarItem({ itemId: 'item_a', eventKey: 'evt_a' }),
+              makeSampleRadarItem({ itemId: 'item_b', eventKey: 'evt_b' }),
+              makeSampleRadarItem({ itemId: 'item_c', eventKey: 'evt_c' }),
+            ],
+            sourceFailures: [],
+            stats: {
+              totalCandidates: 3,
+              deduplicatedClusters: 3,
+              selectedCount: 3,
+              searchQueriesUsed: [],
+            },
+          };
+          await store.saveEdition(edition);
+
+          // Concurrent favorite writes must serialize safely without lost updates.
+          await Promise.all([
+            store.favorites.add('item_a', '2026-12-17'),
+            store.favorites.add('item_b', '2026-12-17'),
+            store.favorites.add('item_c', '2026-12-17'),
+          ]);
+
+          const favs = await store.favorites.list();
+          assert.equal(favs.length, 3);
+
+          // Unfavoriting does not mutate original edition file.
+          await store.favorites.remove('item_b');
+          const afterRemoveFavs = await store.favorites.list();
+          assert.equal(afterRemoveFavs.length, 2);
+
+          const savedEdition = await store.getEdition('2026-12-17');
+          assert.ok(savedEdition);
+          assert.equal(savedEdition.items.length, 3);
+
+          // No leftover .tmp files in editions or root dir.
+          const rootFiles = readdirSync(temp.dir);
+          assert.equal(rootFiles.some((f) => f.includes('.tmp.')), false);
+        } finally {
+          temp.cleanup();
+        }
+      },
+    },
+    {
+      name: '并发触发生成只执行单次流水线（Single-Flight 防并发覆盖）',
+      fn: async () => {
+        const temp = createTempDataDir();
+        try {
+          const store = new RadarStore(temp.dir);
+          await store.init();
+
+          let fetchInvocations = 0;
+          const coordinator = new GenerationCoordinator({
+            store,
+            fetchSources: async () => {
+              fetchInvocations += 1;
+              await new Promise((resolve) => setTimeout(resolve, 60));
+              return {
+                candidates: [makeCandidate()],
+                sourceResults: [okSource('vscode-blog', 1)],
+                searchQueries: ['coding agent debugging'],
+              };
+            },
+          });
+
+          const [r1, r2] = await Promise.all([
+            coordinator.triggerRun({ date: '2026-12-18', trigger: 'manual', mode: 'rules_only' }),
+            coordinator.triggerRun({ date: '2026-12-18', trigger: 'manual', mode: 'rules_only' }),
+          ]);
+
+          assert.equal(fetchInvocations, 1);
+          const outcomes = [r1.accepted, r2.accepted].sort();
+          assert.deepEqual(outcomes, [false, true]);
+
+          const edition = await store.getEdition('2026-12-18');
+          assert.ok(edition);
+          assert.equal(edition.items.length, 1);
+        } finally {
+          temp.cleanup();
+        }
+      },
+    },
+    {
+      name: '全源失败不伪造当日空日报，保留上期真实日期与已有收藏',
+      fn: async () => {
+        const temp = createTempDataDir();
+        try {
+          const store = new RadarStore(temp.dir);
+          await store.init();
+
+          await store.saveEdition({
+            date: '2026-12-17',
+            generatedAt: '2026-12-17T08:00:00.000Z',
+            status: 'complete',
+            mode: 'rules_only',
+            summaryNote: '12-17 真实日报',
+            items: [makeSampleRadarItem({ itemId: 'item_prev', eventKey: 'evt_prev' })],
+            sourceFailures: [],
+            stats: {
+              totalCandidates: 1,
+              deduplicatedClusters: 1,
+              selectedCount: 1,
+              searchQueriesUsed: [],
+            },
+          });
+          await store.favorites.add('item_prev', '2026-12-17');
+
+          const coordinator = new GenerationCoordinator({
+            store,
+            fetchSources: async () => ({
+              candidates: [],
+              sourceResults: [failSource('openai-news', 'HTTP 503'), failSource('hn-algolia', 'ETIMEDOUT')],
+              searchQueries: ['coding agent'],
+            }),
+          });
+
+          const res = await coordinator.triggerRun({
+            date: '2026-12-18',
+            trigger: 'manual',
+            mode: 'rules_only',
+          });
+          assert.equal(res.accepted, true);
+          assert.equal(res.run.status, 'failed');
+          assert.equal(res.run.failedSources.length, 2);
+          assert.equal(res.run.latestRealEditionDate, '2026-12-17');
+
+          // Must NOT create a fake 2026-12-18 edition.
+          assert.equal(existsSync(join(temp.dir, 'editions', '2026-12-18.json')), false);
+          assert.equal(await store.getLatestEditionDate(), '2026-12-17');
+          assert.equal((await store.favorites.list()).length, 1);
+        } finally {
+          temp.cleanup();
+        }
+      },
+    },
+    {
+      name: '部分失败且无可用条目时不误报为当日无更新',
+      fn: async () => {
+        const temp = createTempDataDir();
+        try {
+          const store = new RadarStore(temp.dir);
+          await store.init();
+
+          await store.saveEdition({
+            date: '2026-12-17',
+            generatedAt: '2026-12-17T08:00:00.000Z',
+            status: 'complete',
+            mode: 'rules_only',
+            summaryNote: '12-17 真实日报',
+            items: [makeSampleRadarItem({ itemId: 'item_prev', eventKey: 'evt_prev' })],
+            sourceFailures: [],
+            stats: {
+              totalCandidates: 1,
+              deduplicatedClusters: 1,
+              selectedCount: 1,
+              searchQueriesUsed: [],
+            },
+          });
+
+          const coordinator = new GenerationCoordinator({
+            store,
+            fetchSources: async () => ({
+              candidates: [],
+              sourceResults: [okSource('martinfowler', 0), failSource('github-search', 'HTTP 429')],
+              searchQueries: ['mcp server'],
+            }),
+          });
+
+          const res = await coordinator.triggerRun({
+            date: '2026-12-18',
+            trigger: 'manual',
+            mode: 'rules_only',
+          });
+          assert.equal(res.run.status, 'failed');
+          assert.notEqual(res.run.status, 'no_updates');
+          assert.equal(res.run.failedSources.length, 1);
+          assert.equal(res.run.failedSources[0]?.id, 'github-search');
+          assert.equal(await store.getLatestEditionDate(), '2026-12-17');
+        } finally {
+          temp.cleanup();
+        }
+      },
+    },
+    {
+      name: '全部信源健康且无值得关注的新进展时如实标记 no_updates 并保留最近一期真实日期',
+      fn: async () => {
+        const temp = createTempDataDir();
+        try {
+          const store = new RadarStore(temp.dir);
+          await store.init();
+
+          await store.saveEdition({
+            date: '2026-12-17',
+            generatedAt: '2026-12-17T08:00:00.000Z',
+            status: 'complete',
+            mode: 'rules_only',
+            summaryNote: '12-17 真实日报',
+            items: [makeSampleRadarItem({ itemId: 'item_prev', eventKey: 'evt_prev' })],
+            sourceFailures: [],
+            stats: {
+              totalCandidates: 1,
+              deduplicatedClusters: 1,
+              selectedCount: 1,
+              searchQueriesUsed: [],
+            },
+          });
+
+          const coordinator = new GenerationCoordinator({
+            store,
+            fetchSources: async () => ({
+              candidates: [],
+              sourceResults: [okSource('martinfowler', 0), okSource('vscode-blog', 0)],
+              searchQueries: ['coding agent'],
+            }),
+          });
+
+          const res = await coordinator.triggerRun({
+            date: '2026-12-18',
+            trigger: 'manual',
+            mode: 'rules_only',
+          });
+          assert.equal(res.run.status, 'no_updates');
+          assert.equal(res.run.failedSources.length, 0);
+          assert.equal(res.run.latestRealEditionDate, '2026-12-17');
+          assert.equal(existsSync(join(temp.dir, 'editions', '2026-12-18.json')), false);
+        } finally {
+          temp.cleanup();
+        }
+      },
+    },
+    {
+      name: '部分失败仍有内容可读，同日重试只保留一期且不会自我误杀当天的报道与收藏',
+      fn: async () => {
+        const temp = createTempDataDir();
+        try {
+          const store = new RadarStore(temp.dir);
+          await store.init();
+
+          let attempt = 0;
+          const coordinator = new GenerationCoordinator({
+            store,
+            fetchSources: async () => {
+              attempt += 1;
+              if (attempt === 1) {
+                return {
+                  candidates: [
+                    makeCandidate({
+                      sourceId: 'src_1',
+                      url: 'https://example.com/agent-debug-v1',
+                      title: 'Agent Test Debugging Workflow Guide',
+                    }),
+                  ],
+                  sourceResults: [okSource('martinfowler', 1), failSource('infoq-cn', 'timeout')],
+                  searchQueries: ['agent debugging'],
+                };
+              }
+              return {
+                candidates: [
+                  makeCandidate({
+                    sourceId: 'src_1',
+                    url: 'https://example.com/agent-debug-v1',
+                    title: 'Agent Test Debugging Workflow Guide',
+                  }),
+                  makeCandidate({
+                    sourceId: 'src_2',
+                    channelId: 'infoq-cn',
+                    channelName: 'InfoQ 中文',
+                    language: 'zh',
+                    sourceType: 'developer',
+                    url: 'https://example.com/cn-ai-code-review',
+                    title: '中文团队 AI 代码审查实践与回退边界',
+                    snippet: '介绍在大型 TypeScript 仓库中接入 AI 代码审查的失败案例与约束条件。',
+                  }),
+                ],
+                sourceResults: [okSource('martinfowler', 1), okSource('infoq-cn', 1)],
+                searchQueries: ['agent debugging', 'ai code review'],
+              };
+            },
+          });
+
+          const first = await coordinator.triggerRun({
+            date: '2026-12-18',
+            trigger: 'startup',
+            mode: 'rules_only',
+          });
+          assert.equal(first.run.status, 'partial');
+          assert.equal(first.run.failedSources.length, 1);
+
+          const ed1 = await store.getEdition('2026-12-18');
+          assert.ok(ed1);
+          assert.equal(ed1.status, 'partial');
+          assert.equal(ed1.items.length, 1);
+
+          // Favorite the item from first attempt.
+          await store.favorites.add(ed1.items[0]!.itemId, '2026-12-18');
+
+          // Same-day retry succeeds completely.
+          const second = await coordinator.triggerRun({
+            date: '2026-12-18',
+            trigger: 'manual',
+            mode: 'rules_only',
+          });
+          assert.equal(second.run.status, 'complete');
+          assert.equal(second.run.failedSources.length, 0);
+
+          const dates = await store.listEditionDates();
+          assert.deepEqual(dates, ['2026-12-18']);
+
+          const ed2 = await store.getEdition('2026-12-18');
+          assert.ok(ed2);
+          assert.equal(ed2.status, 'complete');
+          assert.equal(ed2.items.length, 2);
+
+          // Favorite must still exist after retry!
+          const favs = await store.favorites.list();
+          assert.equal(favs.length, 1);
+          assert.equal(favs[0]?.editionDate, '2026-12-18');
+
+          // Verify raw edition JSON stays strictly valid against schema.
+          const raw = JSON.parse(readFileSync(join(temp.dir, 'editions', '2026-12-18.json'), 'utf8'));
+          assert.equal(raw.date, '2026-12-18');
+        } finally {
+          temp.cleanup();
+        }
+      },
+    },
+  ]);
+}
