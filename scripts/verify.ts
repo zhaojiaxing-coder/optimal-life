@@ -24,6 +24,7 @@ interface TaskResult {
 const pnpm = (...args: string[]): CommandStep => ({ cmd: 'pnpm', args });
 
 const UNIT_TASKS: Task[] = [
+  { id: 'test:verification', steps: [pnpm('exec', 'tsx', 'tests/unit/verification.ts')] },
   { id: 'test:schema', steps: [pnpm('exec', 'tsx', 'scripts/test-content-schema.ts')] },
   { id: 'test:storage', steps: [pnpm('exec', 'tsx', 'scripts/test-storage.ts')] },
   { id: 'test:sources:fetch', steps: [pnpm('exec', 'tsx', 'scripts/test-sources.ts')] },
@@ -182,8 +183,11 @@ function changedTasks(): { tasks: Task[]; files: string[]; escalatedBy?: string 
       needTypecheck = true;
     }
 
-    if (file === 'scripts/check-boundaries.ts') {
-      needBoundaryCheck = true;
+    if (file === 'scripts/check-boundaries.ts' || file === 'tests/unit/verification.ts') {
+      unitIds.add('test:verification');
+    } else if (file === 'scripts/start-private.ts') {
+      needBuildPrivate = true;
+      specs.add('tests/private-rebuild.spec.ts');
     } else if (
       file.startsWith('src/content/') ||
       file === 'scripts/validate-content.ts' ||

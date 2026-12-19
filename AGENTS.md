@@ -14,7 +14,7 @@
 
 ```bash
 pnpm run verify:fast      # 日常快速闭环：边界检查 + Astro 同步 + 内容校验 + 单元快测 + 类型检查
-pnpm run verify:changed   # 按当前改动路由增量验收
+pnpm run verify:changed   # 验证当前工作区改动，提交前可加 --dry-run 核对选中的测试
 pnpm run verify           # 全量验证：三站构建 + Playwright E2E（覆盖视口回流与 Axe 无障碍）
 ```
 
@@ -45,13 +45,14 @@ pnpm shared build && pnpm shared preview  # 本机生成与预览公开精选（
   - `src/`：共享前端组件、样式、Zod 契约与静态演示样刊（`src/content/`）。
   - `server/`：纯 Node 领域层（`storage/`、`sources/`、`editorial/`、`shared/`）。
   - `private/`：本机 Loopback SSR 私人阅读站，保持薄路由。
-  - `shared/`：静态精选站（只可从 `server/` 做仅类型导入，如 `StoredWork`）。
+  - `shared/`：静态精选站。
   - `scripts/`：纯 CLI 运维入口与测试编排。
   - **仓外私人根目录**（默认 `~/Library/Application Support/Optimal Life`，可用 `OPTIMAL_LIFE_HOME` 覆盖）：存放 `reading.sqlite`、`study.sqlite`、`objects/`、`editorial/`、`ai.env`。
 - **路径别名**：`tsconfig.json` 已配置 `@/*`（`src/*`）、`@server/*`（`server/*`）、`@private/*`（`private/*`）、`@scripts/*`（`scripts/*`）。跨层引用统一用别名，禁止新增多级 `../../`。
 - **自动化隔离红线**（由 `scripts/check-boundaries.ts` 强制拦截）：
   - `src/` 禁止引入 `node:sqlite`、`server/` 或 `scripts/`。
   - `private/`、`shared/`、`server/` 禁止反向引入 `scripts/`。
+  - `shared/` 引用 `server/` 只用 `import type` 或 `export type`，避免静态站加载服务端模块。
   - `private/static/` 浏览器脚本（以及任何前端客户端脚本）禁止在运行时引入后端或脚本代码。
 
 ## 4. 前期打磨期数据与旧版本策略

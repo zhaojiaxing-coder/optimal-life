@@ -200,6 +200,15 @@ function checkFile(absFile: string): Violation[] {
       continue;
     }
 
+    if (sourceLayer === 'shared' && target.layer === 'server' && !ref.isTypeOnly) {
+      violations.push({
+        file: relFile,
+        specifier: ref.specifier,
+        reason: 'shared/ 仅可使用 import type 或 export type 引用 server/',
+      });
+      continue;
+    }
+
     if (sourceLayer === 'private' || sourceLayer === 'shared' || sourceLayer === 'server') {
       if (target.layer === 'scripts') {
         violations.push({
