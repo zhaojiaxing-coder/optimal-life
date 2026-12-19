@@ -3,10 +3,24 @@
   "compilerOptions": {
     "baseUrl": ".",
     "paths": {
-      "@/*": ["src/*"],
-      "@server/*": ["server/*"],
-      "@private/*": ["private/*"],
-      "@scripts/*": ["scripts/*"]
+      "@/*": [
+        "apps/magazine/src/reader/*"
+      ],
+      "@server/*": [
+        "apps/magazine/src/*"
+      ],
+      "@private/*": [
+        "apps/magazine/sites/private/*"
+      ],
+      "@scripts/*": [
+        "apps/magazine/cli/*"
+      ],
+      "@curated/*": [
+        "apps/magazine/sites/curated/*"
+      ],
+      "@demo/*": [
+        "apps/magazine/sites/demo/*"
+      ]
     },
     "noUncheckedIndexedAccess": true,
     "exactOptionalPropertyTypes": false,
@@ -16,16 +30,14 @@
   },
   "include": [
     ".astro/types.d.ts",
-    "src/**/*",
-    "server/**/*",
-    "private/**/*",
-    "shared/**/*",
-    "scripts/**/*",
-    "tests/**/*",
-    "playwright.config.ts",
-    "astro.config.ts",
-    "astro.private.config.ts",
-    "astro.shared.config.ts"
+    "apps/magazine/**/*.ts",
+    "apps/magazine/**/*.astro",
+    "tools/**/*.ts"
   ],
-  "exclude": ["dist", "build", "node_modules"]
+  "exclude": [
+    "apps/magazine/build",
+    "apps/magazine/dist",
+    "node_modules",
+    "**/node_modules"
+  ]
 }

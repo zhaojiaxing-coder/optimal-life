@@ -1,0 +1,81 @@
+/* ==========================================================================
+   Personal Article View (/works/* on private daily edition)
+   Swapped Prototype A layout:
+   - Compact sticky horizontal top bar (brand, nav, bookmark, prefs, share)
+   - Persistent ~25% left sidebar (TOC, article info, sources, issue peers)
+   - Wide right reading column (title, deck, prose aligned on one left line)
+   Strictly scoped to html[data-surface='personal-article'] so static demo,
+   shared curated site, and other private pages remain untouched.
+   ========================================================================== */
+
+html[data-surface='personal-article'] {
+  --font-deck: 'Kaiti SC', 'STKaiti', 'KaiTi', 'STFangsong', 'FangSong', 'BiauKai', 'LXGW WenKai',
+    serif;
+  --paper: #f9f7f1;
+  --paper-subtle: #f1ede3;
+  --paper-elevated: #fdfbf6;
+  --ink: #222923;
+  --ink-secondary: #596159;
+  --accent: #08766b;
+  --accent-hover: #065c53;
+  --accent-tint: #eaf2ef;
+  --rule: #ddd5c5;
+  --rule-strong: #b8ae9c;
+  --focus-ring: #08766b;
+  --pa-shadow: 0 10px 32px rgba(34, 41, 35, 0.12);
+  --pa-scroll-offset: 84px;
+}
+
+@media (prefers-color-scheme: dark) {
+  html[data-surface='personal-article']:not([data-theme='light']) {
+    color-scheme: dark;
+    --paper: #152126;
+    --paper-subtle: #1c2d32;
+    --paper-elevated: #1c2d32;
+    --ink: #e2ebf1;
+    --ink-secondary: #a4b8be;
+    --accent: #70d8cb;
+    --accent-hover: #97e4da;
+    --accent-tint: #233e42;
+    --rule: #31464b;
+    --rule-strong: #466066;
+    --focus-ring: #70d8cb;
+    --pa-shadow: 0 12px 36px rgba(0, 0, 0, 0.45);
+  }
+}
+
+html[data-surface='personal-article'][data-theme='dark'] {
+  color-scheme: dark;
+  --paper: #152126;
+  --paper-subtle: #1c2d32;
+  --paper-elevated: #1c2d32;
+  --ink: #e2ebf1;
+  --ink-secondary: #a4b8be;
+  --accent: #70d8cb;
+  --accent-hover: #97e4da;
+  --accent-tint: #233e42;
+  --rule: #31464b;
+  --rule-strong: #466066;
+  --focus-ring: #70d8cb;
+  --pa-shadow: 0 12px 36px rgba(0, 0, 0, 0.45);
+}
+
+html[data-surface='personal-article'] body {
+  font-family: var(--font-sans);
+  overflow-wrap: break-word;
+}
+
+html[data-surface='personal-article'] h1,
+html[data-surface='personal-article'] h2,
+html[data-surface='personal-article'] h3,
+html[data-surface='personal-article'] h4 {
+  font-family: var(--font-sans);
+  scroll-margin-top: var(--pa-scroll-offset);
+}
+
+html[data-surface='personal-article'] #article-start,
+html[data-surface='personal-article'] #sources,
+html[data-surface='personal-article'] #tomato-timeline-band,
+html[data-surface='personal-article'] .photo-plate {
+  scroll-margin-top: var(--pa-scroll-offset);
+}

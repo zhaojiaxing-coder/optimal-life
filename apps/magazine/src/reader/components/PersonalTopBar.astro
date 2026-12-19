@@ -1,0 +1,59 @@
+---
+import ReadingPreferences from './ReadingPreferences.astro';
+
+interface Props {
+  currentPath: string;
+  showProgress?: boolean;
+}
+
+const { currentPath, showProgress = false } = Astro.props;
+
+const navLinks = [
+  { href: '/', label: '今日' },
+  { href: '/library/', label: '文章库' },
+  { href: '/issues/', label: '往期' },
+  { href: '/search/', label: '检索' },
+  { href: '/study/', label: '书房' },
+  { href: '/shelf', label: '选题书架' },
+];
+---
+
+<header class="pa-bar">
+  <div class="pa-bar-inner">
+    <div class="pa-bar-left">
+      <slot name="bar-start" />
+      <a class="pa-brand" href="/" aria-label="高品质生活 首页">
+        <svg
+          class="pa-brand-mark"
+          width="28"
+          height="28"
+          viewBox="0 0 32 32"
+          aria-hidden="true"
+        >
+          <rect width="32" height="32" rx="8" fill="currentColor" />
+          <path fill="var(--paper, #f9f7f1)" d="M6 21 16 6h6L12 21zm8 4 9-14 3 5-6 9Z" />
+        </svg>
+        <span>高品质生活</span>
+      </a>
+    </div>
+
+    <nav class="pa-nav" aria-label="站点导航">
+      {navLinks.map((item) => (
+        <a
+          href={item.href}
+          aria-current={currentPath === item.href ? 'page' : undefined}
+        >
+          {item.label}
+        </a>
+      ))}
+      <a href="http://127.0.0.1:4325/" target="_blank" rel="noreferrer">AI 日报</a>
+    </nav>
+
+    <div class="pa-actions">
+      <slot name="actions-start" />
+      <ReadingPreferences compact />
+      <slot name="actions-end" />
+    </div>
+  </div>
+  {showProgress && <div class="pa-progress-line" data-reading-progress aria-hidden="true"></div>}
+</header>

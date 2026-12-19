@@ -1,5 +1,26 @@
 # optimal-life · 高品质生活
 
+## 快速找代码
+
+业务代码在 [apps](apps)，按产品选择[生活杂志](apps/magazine/README.md)或 [AI 日报](apps/ai-radar/README.md)。运行命令和配置请看[开发说明](docs/DEVELOPMENT.md)。
+
+| 我要做什么 | 从哪里开始 | 怎么验证 |
+| --- | --- | --- |
+| 改私人首页 | [首页](apps/magazine/sites/private/pages/index.astro)与[刊期视图](apps/magazine/src/reader/components/IssueView.astro) | `pnpm run verify:changed` |
+| 调整正文和阅读时长 | [文章视图](apps/magazine/src/reader/components/ReadingView.astro)与[字数标准](apps/magazine/src/publishing/reading-length.ts) | `pnpm run test:daily` |
+| 修改搜索 | [搜索与摘要定位](apps/magazine/src/search/search.ts) | `pnpm run test:storage` |
+| 给日报加来源 | [订阅清单](apps/ai-radar/src/sources/subscriptions.ts) | `pnpm --dir apps/ai-radar test -- sources` |
+| 改日报评分 | [选稿规则](apps/ai-radar/src/selection/policy.ts)与[计算顺序](apps/ai-radar/src/selection/score.ts) | `pnpm --dir apps/ai-radar test -- selection` |
+| 改日报收藏 | [收藏与快照](apps/ai-radar/src/favorites/favorites.ts) | `pnpm --dir apps/ai-radar test -- editions` |
+| 改 Agent 评估 | [只读评估](apps/ai-radar/src/evaluation)与[页面操作](apps/ai-radar/src/web/evaluation.js) | `pnpm run test:radar-browser` |
+| 改测试调度 | [任务选择](tools/verification-plan.ts)与[执行顺序](tools/run-tasks.ts) | `pnpm run verify:changed --dry-run` |
+
+首次开发在仓库根目录运行 `pnpm install` 和 `pnpm --dir apps/ai-radar install`。平时用 `pnpm run verify:fast`，完整验收用 `pnpm run verify`。构建产物与浏览器记录都留在各应用内。
+
+新增一个可独立运行的产品时，在 `apps/` 下新增目录，登记[导入边界](tools/check-boundaries.ts)与[验证任务](tools/verification-plan.ts)。已有产品的功能归入对应模块，测试放在该产品的 `tests/`。两边确有长期同步需求后再评估共享包。
+
+## 项目初衷
+
 十年后，希望自己看事情有更开阔的眼界，做判断有清晰的逻辑，遇到难题知道怎样着手。平常的一天，打开这里，能享受一篇好文章。
 
 这是一个从个人长期使用出发的阅读与生活研究项目。希望通过好文章、影像、人物故事和亲身体验，潜移默化地拓宽眼界，培养独立思考和解决问题的能力。
@@ -12,9 +33,11 @@
 
 以后由本人逐篇选定并确认公开版本，供大家学习。私人期次、收藏和批注留在本机，第三方原作通过原出处阅读。仓库当前采用 [MIT 许可](LICENSE)。
 
-**启动私人阅读版**。安装依赖后，首次试读用 `pnpm library seed` 在仓外建立样刊库，然后运行 `pnpm run private` 打开[本机私人日刊](http://127.0.0.1:4323/)。支持往期、中文检索、收藏和续读。运行 `pnpm daily preview` 预览当日选稿，`pnpm run read:today` 从已核实储备中编排当天一期并启动私人站。没有合格主文时继续读上一期。见[采编与发刊步骤](DEVELOPMENT.md#采编与私人发刊)。私人阅读与共享精选共用一份内容库。文章默认仅自己可见，阅读页可按版本确认共享。[生成和预览精选](DEVELOPMENT.md#共享精选)只在本机执行。
+**启动私人阅读版**。安装依赖后，首次试读用 `pnpm library seed` 在仓外建立样刊库，然后运行 `pnpm run private` 打开[本机私人日刊](http://127.0.0.1:4323/)。支持往期、中文检索、收藏和续读。运行 `pnpm daily preview` 预览当日选稿，`pnpm run read:today` 从已核实储备中编排当天一期并启动私人站。没有合格主文时继续读上一期。见[采编与发刊步骤](docs/DEVELOPMENT.md#采编与私人发刊)。私人阅读与共享精选共用一份内容库。文章默认仅自己可见，阅读页可按版本确认共享。[生成和预览精选](docs/DEVELOPMENT.md#共享精选)只在本机执行。
 
-只看固定样刊可用 `pnpm dev` 打开[静态演示](http://127.0.0.1:4321/)。两套入口共享版式，演示站不读取个人数据库。安装、导入、备份和恢复见[启动与验收说明](DEVELOPMENT.md)。
+只看固定样刊可用 `pnpm dev` 打开[静态演示](http://127.0.0.1:4321/)。两套入口共享版式，演示站不读取个人数据库。安装、导入、备份和恢复见[启动与验收说明](docs/DEVELOPMENT.md)。
+
+**AI Radar 技术日报** 独立运行。首次使用按[专栏说明](apps/ai-radar/README.md)配置模型，运行 `pnpm --dir apps/ai-radar install` 和 `pnpm --dir apps/ai-radar run build`，之后用 `pnpm --dir apps/ai-radar start` 启动。点击私人站的「AI 日报」或直接打开[本机专栏](http://127.0.0.1:4325/)。单独使用专栏无需建立杂志库。
 
 样刊文字由 AI 辅助编写，散文为虚构样稿。第三方照片沿用各自的 [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/) 或 [CC BY-SA 2.0](https://creativecommons.org/licenses/by-sa/2.0/) 许可，摄影者与原始链接见各作品图注。代码仓的 MIT 许可不覆盖这些照片。
 
@@ -23,3 +46,4 @@
 - [桌面网页与系统设计](docs/system-research.md) · 页面行为、异常恢复、分阶段验收、私人发刊、公开发布、检索、书房与技术取舍
 - [全领域内容采编与信源评估](docs/content-sourcing-research.md) · 七大领域信源、开放协议与 API、版权边界、降噪核实与分阶段接入
 - [长期存储评估](docs/storage-research.md) · 容量、索引、媒体去重与恢复策略
+- [AI Radar 产品与验收](docs/ai-radar.md) · 多元信源、中文选稿、按需实践评估与独立应用边界

@@ -1,0 +1,26 @@
+---
+import BaseLayout from '@/layouts/BaseLayout.astro';
+import { getLatestIssuedIssue } from '@/lib/demo';
+
+const resolved = await getLatestIssuedIssue();
+---
+
+<BaseLayout
+  title="页面未找到 · 高品质生活"
+  description="请求的页面不存在，可返回当前期次目录。"
+  issue={resolved.issue}
+  currentPath="/404"
+>
+  <section class="reading-shell">
+    <div class="article-header article-header--text-only">
+      <div class="kicker"><span>404 · 页面未找到</span></div>
+      <h1 class="article-title">这里没有对应的篇目</h1>
+      <p class="article-deck">
+        你访问的地址不存在或已移除。可以回到当前期次的今日目录，继续翻阅已发布的篇目。
+      </p>
+      <p style="margin-block-start: 1.5rem;">
+        <a class="lead-cta" href="/">← 返回 {resolved.issue.issueCode} 今日页</a>
+      </p>
+    </div>
+  </section>
+</BaseLayout>

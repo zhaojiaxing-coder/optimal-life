@@ -1,0 +1,30 @@
+---
+import '@/styles/personal-article.css';
+import '@/styles/pages-common.css';
+import BaseLayout from '@/layouts/BaseLayout.astro';
+import PersonalTopBar from '@/components/PersonalTopBar.astro';
+
+interface Props {
+  title: string;
+  description?: string;
+  currentPath?: string;
+}
+
+const { title, description = title, currentPath = '/' } = Astro.props;
+---
+
+<BaseLayout
+  title={`${title} · 高品质生活`}
+  description={description}
+  currentPath={currentPath}
+  personal
+  compactArticle
+>
+  <PersonalTopBar slot="header" currentPath={currentPath} />
+  <section class="library">
+    <span class="kicker">高品质生活 · 私人阅读版</span>
+    <h1>{title}</h1>
+    <div><slot /></div>
+    <p><a href="/">返回今日</a></p>
+  </section>
+</BaseLayout>

@@ -1,0 +1,244 @@
+/* ==========================================================================
+   Responsive Breakpoints:
+   - >= 1500px (wide desktop up to 1920+): Gradually widen container, sidebar,
+     gap, and prose so wide screens avoid excess side margins while keeping
+     1440×900 and narrower viewports unchanged.
+   - >= 900px (including 1024×768 and 1440×900): Persistent 2-column layout
+   - < 900px (tablets, mobile, 320px): Single column, collapsed TOC, prose first
+   ========================================================================== */
+
+@media (min-width: 1500px) {
+  html[data-surface='personal-article'] .pa-bar-inner,
+  html[data-surface='personal-article'] .pa-layout,
+  html[data-surface='personal-article'] .site-footer .site-shell {
+    max-width: 1608px;
+    width: min(
+      clamp(1360px, calc(1360px + (100vw - 1500px) * 0.5905), 1608px),
+      calc(100% - 96px)
+    );
+  }
+
+  html[data-surface='personal-article'] .pa-layout {
+    grid-template-columns:
+      clamp(336px, calc(336px + (100vw - 1500px) * 0.1524), 400px)
+      minmax(0, 1fr);
+    column-gap: clamp(64px, calc(64px + (100vw - 1500px) * 0.0571), 88px);
+  }
+
+  html[data-surface='personal-article'] .pa-sidebar {
+    padding-right: clamp(30px, calc(30px + (100vw - 1500px) * 0.019), 38px);
+  }
+
+  html[data-surface='personal-article'] .pa-article,
+  html[data-surface='personal-article'] .pa-issue-main {
+    max-width: clamp(900px, calc(900px + (100vw - 1500px) * 0.5238), 1120px);
+  }
+
+  html[data-surface='personal-article'] .pa-title,
+  html[data-surface='personal-article'] .lead-headline {
+    font-size: clamp(2.4375rem, 2.6vw, 2.9375rem);
+  }
+
+  html[data-surface='personal-article'] .pa-subtitle,
+  html[data-surface='personal-article'] .lead-subtitle {
+    font-size: clamp(1.0625rem, calc(1.0625rem + (100vw - 1500px) * 0.0015), 1.125rem);
+  }
+
+  html[data-surface='personal-article'] .pa-deck,
+  html[data-surface='personal-article'] .lead-deck {
+    font-size: clamp(1.09375rem, calc(1.09375rem + (100vw - 1500px) * 0.0022), 1.1875rem);
+  }
+}
+
+@media (max-width: 1180px) {
+  html[data-surface='personal-article'] .pa-bar-inner,
+  html[data-surface='personal-article'] .pa-layout,
+  html[data-surface='personal-article'] .site-footer .site-shell {
+    width: calc(100% - 48px);
+  }
+
+  html[data-surface='personal-article'] .pa-bar-inner {
+    gap: 16px;
+  }
+
+  html[data-surface='personal-article'] .pa-nav {
+    gap: 14px;
+    font-size: 0.9rem;
+  }
+
+  html[data-surface='personal-article'] .pa-layout {
+    grid-template-columns: 244px minmax(0, 1fr);
+    column-gap: 28px;
+  }
+
+  html[data-surface='personal-article'] .pa-sidebar {
+    padding-right: 18px;
+  }
+
+  html[data-surface='personal-article'] .pa-related-thumb {
+    width: 60px;
+    height: 48px;
+  }
+}
+
+@media (max-width: 899px) {
+  html[data-surface='personal-article'] {
+    --pa-scroll-offset: 116px;
+  }
+
+  html[data-surface='personal-article'] .pa-bar-inner {
+    flex-wrap: wrap;
+    row-gap: 0;
+    column-gap: 10px;
+    min-height: 0;
+    padding-top: 8px;
+  }
+
+  html[data-surface='personal-article'] .pa-bar-left {
+    order: 1;
+    gap: 0;
+  }
+
+  html[data-surface='personal-article'] .pa-sidebar-toggle {
+    display: none;
+  }
+
+  html[data-surface='personal-article'] .pa-brand {
+    order: 1;
+    font-size: 1.0625rem;
+    gap: 7px;
+  }
+
+  html[data-surface='personal-article'] .pa-actions {
+    order: 2;
+    gap: 4px;
+  }
+
+  html[data-surface='personal-article'] .pa-nav {
+    order: 3;
+    flex-basis: 100%;
+    margin-top: 6px;
+    padding: 4px 0 6px;
+    border-top: 1px solid var(--rule);
+    gap: 14px;
+    overflow-x: auto;
+    font-size: 0.875rem;
+  }
+
+  html[data-surface='personal-article'] .pa-nav a {
+    min-height: 32px;
+  }
+
+  html[data-surface='personal-article'] .pa-layout {
+    display: block;
+    width: calc(100% - 32px);
+    padding: 20px 0 48px;
+  }
+
+  html[data-surface='personal-article'] .pa-article,
+  html[data-surface='personal-article'] .pa-issue-main {
+    max-width: 100%;
+  }
+
+  html[data-surface='personal-article'] .pa-mobile-toc {
+    display: block;
+  }
+
+  html[data-surface='personal-article'] .pa-sidebar {
+    position: static;
+    max-height: none;
+    overflow: visible;
+    border-right: 0;
+    border-top: 1px solid var(--rule);
+    padding: 24px 0 0;
+    margin-top: 32px;
+  }
+
+  html[data-surface='personal-article'] .pa-side-toc {
+    display: none;
+  }
+
+  html[data-surface='personal-article'] .site-footer .site-shell {
+    width: calc(100% - 32px);
+  }
+}
+
+@media (max-width: 560px) {
+  html[data-surface='personal-article'] .pa-bar-inner,
+  html[data-surface='personal-article'] .pa-layout,
+  html[data-surface='personal-article'] .site-footer .site-shell {
+    width: calc(100% - 24px);
+  }
+
+  html[data-surface='personal-article'] .pa-tool-text {
+    display: none;
+  }
+
+  html[data-surface='personal-article'] .pa-tool,
+  html[data-surface='personal-article'] .study-tools--compact .pa-book {
+    padding: 6px 8px;
+  }
+
+  html[data-surface='personal-article'] .pa-brand-mark {
+    width: 24px;
+    height: 24px;
+  }
+
+  html[data-surface='personal-article'] .pa-title,
+  html[data-surface='personal-article'] .lead-headline {
+    font-size: 1.625rem;
+  }
+
+  html[data-surface='personal-article'] .pa-popover-panel {
+    position: fixed;
+    top: 56px;
+    left: 12px;
+    right: 12px;
+    width: auto;
+    max-height: calc(100vh - 76px);
+    overflow-y: auto;
+  }
+}
+
+@media (min-width: 900px) {
+  html[data-surface='personal-article'][data-article-sidebar='collapsed'] .pa-layout--article {
+    grid-template-columns: minmax(0, 1fr);
+    column-gap: 0;
+  }
+
+  html[data-surface='personal-article'][data-article-sidebar='collapsed']
+    .pa-layout--article
+    .pa-sidebar {
+    display: none;
+  }
+
+  html[data-surface='personal-article'][data-article-sidebar='collapsed']
+    .pa-layout--article
+    .pa-article {
+    grid-column: 1;
+    max-width: min(1040px, 100%);
+    margin-inline: auto;
+  }
+}
+
+@media (min-width: 1500px) {
+  html[data-surface='personal-article'][data-article-sidebar='collapsed']
+    .pa-layout--article
+    .pa-article {
+    max-width: clamp(1040px, calc(1040px + (100vw - 1500px) * 0.1905), 1120px);
+  }
+}
+
+@media (min-width: 900px) {
+  html[data-surface='personal-article'][data-article-sidebar='collapsed'][data-measure='32']
+    .pa-layout--article
+    .pa-article {
+    max-width: min(calc(32 * var(--reading-font-size)), 100%);
+  }
+
+  html[data-surface='personal-article'][data-article-sidebar='collapsed'][data-measure='36']
+    .pa-layout--article
+    .pa-article {
+    max-width: min(calc(36 * var(--reading-font-size)), 100%);
+  }
+}

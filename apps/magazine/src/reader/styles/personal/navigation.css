@@ -1,0 +1,354 @@
+/* ==========================================================================
+   Compact Sticky Top Navigation Bar
+   ========================================================================== */
+
+html[data-surface='personal-article'] .pa-bar {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  background-color: var(--paper);
+  border-bottom: 1px solid var(--rule);
+}
+
+html[data-surface='personal-article'] .pa-bar-inner,
+html[data-surface='personal-article'] .pa-layout {
+  width: min(1360px, calc(100% - clamp(48px, 6.5vw, 108px)));
+  margin-inline: auto;
+}
+
+html[data-surface='personal-article'] .pa-bar-inner {
+  display: flex;
+  align-items: center;
+  gap: clamp(16px, 2.5vw, 44px);
+  min-height: 56px;
+}
+
+html[data-surface='personal-article'] .pa-bar-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-shrink: 0;
+}
+
+html[data-surface='personal-article'] .pa-sidebar-toggle {
+  border-color: var(--rule);
+  background-color: var(--paper);
+}
+
+html[data-surface='personal-article'] .pa-sidebar-toggle[hidden] {
+  display: none;
+}
+
+html[data-surface='personal-article'] .pa-sidebar-toggle:hover {
+  border-color: color-mix(in srgb, var(--accent) 40%, var(--rule));
+}
+
+html[data-surface='personal-article'] .pa-sidebar-toggle[aria-expanded='false'] {
+  background-color: var(--accent-tint);
+  border-color: color-mix(in srgb, var(--accent) 40%, var(--rule));
+  color: var(--accent);
+}
+
+html[data-surface='personal-article'] .pa-sidebar-toggle[aria-expanded='false'] .pa-sidebar-toggle-pane {
+  opacity: 0;
+}
+
+html[data-surface='personal-article'] .pa-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 1.1875rem;
+  font-weight: 740;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+  text-decoration: none;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+html[data-surface='personal-article'] .pa-brand:hover {
+  color: var(--accent);
+}
+
+html[data-surface='personal-article'] .pa-brand-mark {
+  color: var(--accent);
+  flex-shrink: 0;
+}
+
+html[data-surface='personal-article'] .pa-nav {
+  display: flex;
+  align-items: center;
+  gap: clamp(14px, 1.8vw, 24px);
+  font-size: 0.9375rem;
+  color: var(--ink-secondary);
+}
+
+html[data-surface='personal-article'] .pa-nav a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  color: var(--ink-secondary);
+  text-decoration: none;
+  white-space: nowrap;
+  font-weight: 500;
+}
+
+html[data-surface='personal-article'] .pa-nav a:hover {
+  color: var(--accent);
+}
+
+html[data-surface='personal-article'] .pa-nav a[aria-current='page'] {
+  color: var(--accent);
+  font-weight: 640;
+}
+
+html[data-surface='personal-article'] .pa-actions {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+html[data-surface='personal-article'] .pa-tool {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 6px 11px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 0.875rem;
+  font-weight: 560;
+  line-height: 1.25;
+  white-space: nowrap;
+  cursor: pointer;
+  list-style: none;
+  text-decoration: none;
+}
+
+html[data-surface='personal-article'] .pa-tool::-webkit-details-marker {
+  display: none;
+}
+
+html[data-surface='personal-article'] .pa-tool:hover {
+  background-color: var(--accent-tint);
+  color: var(--accent);
+}
+
+html[data-surface='personal-article'] .pa-book {
+  border-color: var(--rule);
+  background-color: var(--paper);
+}
+
+html[data-surface='personal-article'] .pa-book[aria-pressed='true'] {
+  background-color: var(--accent-tint);
+  border-color: color-mix(in srgb, var(--accent) 40%, var(--rule));
+  color: var(--accent);
+}
+
+html[data-surface='personal-article'] .pa-book[aria-pressed='true'] .pa-book-icon {
+  fill: currentColor;
+}
+
+html[data-surface='personal-article'] .pa-book:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+html[data-surface='personal-article'] .pa-tool-aa {
+  display: block;
+  flex-shrink: 0;
+}
+
+html[data-surface='personal-article'] .pa-share-trigger {
+  position: relative;
+}
+
+html[data-surface='personal-article'] .pa-share-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background-color: var(--accent);
+  flex-shrink: 0;
+}
+
+html[data-surface='personal-article'] .pa-progress-line {
+  position: absolute;
+  left: 0;
+  bottom: -1px;
+  height: 2px;
+  width: 0;
+  background-color: var(--accent);
+  pointer-events: none;
+}
+
+/* Compact Popovers (Reading Settings & Share Tools) */
+html[data-surface='personal-article'] .pa-popover {
+  position: relative;
+}
+
+html[data-surface='personal-article'] .pa-popover[open] > summary.pa-tool {
+  background-color: var(--accent-tint);
+  color: var(--accent);
+}
+
+html[data-surface='personal-article'] .pa-popover-panel {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: 0;
+  width: min(350px, calc(100vw - 24px));
+  padding: 16px 18px;
+  background-color: var(--paper-elevated);
+  color: var(--ink);
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  box-shadow: var(--pa-shadow);
+  z-index: 40;
+}
+
+html[data-surface='personal-article'] .pa-popover-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 10px;
+  margin-bottom: 12px;
+  border-bottom: 1px solid var(--rule);
+}
+
+html[data-surface='personal-article'] .pa-popover-title {
+  font-size: 0.9375rem;
+  font-weight: 680;
+  color: var(--ink);
+}
+
+html[data-surface='personal-article'] .pa-popover-close {
+  padding: 4px 10px;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink-secondary);
+  font-size: 0.8125rem;
+}
+
+html[data-surface='personal-article'] .pa-popover-close:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+html[data-surface='personal-article'] .pa-share-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  background-color: var(--accent-tint);
+  color: var(--accent);
+}
+
+html[data-surface='personal-article'] .pa-prefs-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+html[data-surface='personal-article'] .pa-prefs-panel .pref-group {
+  justify-content: flex-start;
+  gap: 6px;
+}
+
+html[data-surface='personal-article'] .pa-prefs-panel .pref-label {
+  min-width: 34px;
+  font-size: 0.84rem;
+  color: var(--ink-secondary);
+}
+
+html[data-surface='personal-article'] .pa-prefs-panel .pref-btn {
+  min-height: 32px;
+  min-width: 0;
+  padding: 4px 10px;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  background-color: var(--paper);
+  color: var(--ink);
+  font-size: 0.84rem;
+}
+
+html[data-surface='personal-article'] .pa-prefs-panel .pref-btn:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+html[data-surface='personal-article'] .pa-prefs-panel .pref-btn[aria-pressed='true'] {
+  background-color: var(--accent);
+  border-color: var(--accent);
+  color: var(--paper);
+  font-weight: 600;
+}
+
+html[data-surface='personal-article'] .pa-prefs-panel .prefs-status {
+  margin-top: 12px;
+  padding: 10px 0 0;
+  border-top: 1px solid var(--rule);
+  font-size: 0.8rem;
+  line-height: 1.5;
+  color: var(--ink-secondary);
+}
+
+/* Override library.css .study-tools spacing inside compact top bar */
+html[data-surface='personal-article'] .study-tools--compact {
+  margin-block: 0;
+  gap: 0;
+}
+
+html[data-surface='personal-article'] .study-tools--compact .pa-book {
+  padding: 6px 11px;
+  border-radius: 7px;
+  border: 1px solid var(--rule);
+  background-color: var(--paper);
+  color: var(--ink);
+}
+
+html[data-surface='personal-article'] .study-tools--compact .pa-book:hover {
+  background-color: var(--accent-tint);
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 40%, var(--rule));
+}
+
+html[data-surface='personal-article'] .study-tools--compact .pa-book[aria-pressed='true'] {
+  background-color: var(--accent-tint);
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--rule));
+}
+
+html[data-surface='personal-article'] .pa-study-status:empty {
+  display: none;
+}
+
+html[data-surface='personal-article'] .pa-study-status:not(:empty) {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 45;
+  padding: 8px 14px;
+  border-radius: 8px;
+  background-color: var(--ink);
+  color: var(--paper);
+  font-size: 0.84rem;
+  line-height: 1.4;
+  box-shadow: var(--pa-shadow);
+  pointer-events: none;
+}
+
+html[data-surface='personal-article'] .pa-study-status[data-kind='quiet']:not(:empty) {
+  background-color: var(--paper-subtle);
+  color: var(--ink-secondary);
+  border: 1px solid var(--rule);
+  box-shadow: 0 4px 14px rgba(16, 38, 51, 0.08);
+}

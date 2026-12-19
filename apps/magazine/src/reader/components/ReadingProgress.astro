@@ -1,0 +1,156 @@
+<script is:inline>
+  (function () {
+    var root = document.documentElement;
+    var progressEl = document.querySelector('[data-reading-progress]');
+    var sidebarEl = document.getElementById('pa-article-sidebar');
+    var toggleBtn = document.querySelector('[data-sidebar-toggle]');
+    var toggleLabel = document.querySelector('[data-sidebar-toggle-label]');
+    var tocLinks = Array.prototype.slice.call(
+      document.querySelectorAll('.pa-side-toc [data-toc-link]')
+    );
+    var items = [];
+    for (var i = 0; i < tocLinks.length; i++) {
+      var link = tocLinks[i];
+      var id = link.getAttribute('data-toc-link');
+      var target = id ? document.getElementById(id) : null;
+      if (target) items.push({ link: link, target: target });
+    }
+
+    function syncSidebarToggle() {
+      if (!(toggleBtn instanceof HTMLButtonElement)) return;
+      var collapsed = root.dataset.articleSidebar === 'collapsed';
+      var nextLabel = collapsed ? '展开侧栏' : '收起侧栏';
+      toggleBtn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+      toggleBtn.setAttribute('title', nextLabel);
+      if (toggleLabel instanceof HTMLElement) {
+        toggleLabel.textContent = nextLabel;
+      } else {
+        toggleBtn.setAttribute('aria-label', nextLabel);
+      }
+    }
+
+    function findVisibleReadingAnchor() {
+      var bar = document.querySelector('.pa-bar');
+      var minBottom = bar ? bar.getBoundingClientRect().bottom + 4 : 72;
+      var blocks = document.querySelectorAll(
+        '.prose > p, .prose > h2, .prose > h3, .prose > blockquote, .prose > details.sidenote, .prose > ul, .prose > ol, .photo-plate, .editorial-chart, .article-feedback, .colophon-block'
+      );
+      for (var b = 0; b < blocks.length; b++) {
+        var el = blocks[b];
+        var rect = el.getBoundingClientRect();
+        if (rect.bottom > minBottom && rect.top < window.innerHeight) {
+          return { el: el, top: rect.top };
+        }
+      }
+      return null;
+    }
+
+    function updateScrollState() {
+      if (progressEl instanceof HTMLElement) {
+        var maxScroll = Math.max(
+          1,
+          document.documentElement.scrollHeight - window.innerHeight
+        );
+        var pct = Math.min(100, Math.max(0, (window.scrollY / maxScroll) * 100));
+        progressEl.style.width = pct + '%';
+      }
+
+      if (!items.length) return;
+      var activeIdx = 0;
+      for (var j = 0; j < items.length; j++) {
+        if (items[j].target.getBoundingClientRect().top <= 120) {
+          activeIdx = j;
+        }
+      }
+      if (
+        window.scrollY > 0 &&
+        window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 4
+      ) {
+        activeIdx = items.length - 1;
+      }
+      for (var k = 0; k < items.length; k++) {
+        var isCurrent = k === activeIdx;
+        items[k].link.classList.toggle('is-active', isCurrent);
+        if (isCurrent) {
+          items[k].link.setAttribute('aria-current', 'location');
+        } else {
+          items[k].link.removeAttribute('aria-current');
+        }
+      }
+    }
+
+    if (toggleBtn instanceof HTMLButtonElement) {
+      toggleBtn.hidden = false;
+      syncSidebarToggle();
+      toggleBtn.addEventListener('click', function () {
+        var nextCollapsed = root.dataset.articleSidebar !== 'collapsed';
+        var anchor = window.scrollY > 40 ? findVisibleReadingAnchor() : null;
+
+        if (
+          nextCollapsed &&
+          sidebarEl &&
+          document.activeElement &&
+          sidebarEl.contains(document.activeElement)
+        ) {
+          toggleBtn.focus();
+        }
+
+        root.dataset.articleSidebar = nextCollapsed ? 'collapsed' : 'expanded';
+
+        if (anchor) {
+          var nextTop = anchor.el.getBoundingClientRect().top;
+          var delta = nextTop - anchor.top;
+          if (Math.abs(delta) > 1) {
+            window.scrollBy(0, delta);
+          }
+        }
+
+        try {
+          window.localStorage.setItem(
+            'ol:articleSidebar',
+            nextCollapsed ? 'collapsed' : 'expanded'
+          );
+        } catch (_err) {
+          // Storage blocked: continue using in-memory toggle state cleanly.
+        }
+
+        syncSidebarToggle();
+        updateScrollState();
+      });
+
+      if (typeof window.matchMedia === 'function') {
+        var desktopMq = window.matchMedia('(min-width: 900px)');
+        var onDesktopChange = function () {
+          if (
+            desktopMq.matches &&
+            root.dataset.articleSidebar === 'collapsed' &&
+            sidebarEl &&
+            document.activeElement &&
+            sidebarEl.contains(document.activeElement)
+          ) {
+            toggleBtn.focus();
+          }
+          updateScrollState();
+        };
+        if (typeof desktopMq.addEventListener === 'function') {
+          desktopMq.addEventListener('change', onDesktopChange);
+        }
+      }
+    }
+
+    var mobileToc = document.querySelector('[data-mobile-toc]');
+    if (mobileToc instanceof HTMLDetailsElement) {
+      mobileToc.addEventListener('click', function (ev) {
+        var el = ev.target;
+        if (el instanceof Element && el.closest('a[href^="#"]')) {
+          mobileToc.open = false;
+        }
+      });
+    }
+
+    window.addEventListener('scroll', updateScrollState, { passive: true });
+    window.addEventListener('resize', updateScrollState);
+    window.addEventListener('hashchange', updateScrollState);
+    updateScrollState();
+  })();
+</script>

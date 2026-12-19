@@ -8,7 +8,6 @@ build/
 .astro/
 playwright-report/
 test-results/
-/verification/screenshots/
 __pycache__/
 *.pyc
 .venv/

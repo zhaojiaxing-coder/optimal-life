@@ -1,4 +1,6 @@
-# 架构调整评估与演进方案
+# 架构调整评估与演进方案（历史记录）
+
+> 下文保留迁移前的分析与路径。当前入口请查阅[项目导航](../README.md)和[杂志模块指南](../apps/magazine/README.md)。
 
 > 评估基线：`optimal-life`（`10abac1` + 2026-12-17 收口修复后工作区）
 > 文档定位：面向高速迭代期的低风险结构演进蓝图，只整理目录边界与类型契约，不改变产品定位与三端隔离契约。
@@ -178,14 +180,14 @@ flowchart TD
    - 服务端路由（`record.ts`、`share.ts`、`shelf.ts`）与客户端脚本（`StudyTools.astro`、`ShareTools.astro`、`private/static/feedback.js`）共享同一类型契约。保留静态脚本 `/feedback.js` 的加载方式，用类型检查实际覆盖其请求对象和响应读取。
    - **安全补充**：在 `private/pages/works/[slug].astro` 或相关测试中确认 `server/` 不被客户端 bundle 误引入（`astro build` 产物 `dist/` 不含任何 `server/` 代码）。
 3. **同步更新 `scripts/verify.ts`**：将 `src/storage/*`、`scripts/sources/*`、`scripts/editorial/*` 规则指向 `server/*`。
-4. **验收与回滚**。执行 `pnpm run verify` 和 `pnpm run test:sharing`，通过[精选端到端测试](../tests/sharing.spec.ts)验证精选生成与撤回。`pnpm shared build` 会激活版本，单独运行时仅使用临时 `OPTIMAL_LIFE_HOME`。
+4. **验收与回滚**。执行 `pnpm run verify` 和 `pnpm run test:sharing`，通过[精选端到端测试](../apps/magazine/tests/sharing.spec.ts)验证精选生成与撤回。`pnpm shared build` 会激活版本，单独运行时仅使用临时 `OPTIMAL_LIFE_HOME`。
 
 ### Phase 2：测试分层下沉与规则脚本化（按需演进，0.5 天）
 
 **目标**：让 `verify:fast`（6 秒闭环）覆盖全部纯业务逻辑，E2E 专注真实浏览器交互与排版。
 
 1. 将 `private-edition.spec.ts`、`private-revision.spec.ts`、`private-library.spec.ts` 中对 `resolveEdition()`、`resolveRevisedLead()`、`listLibraryWorks()`、`loadSourceDirectory()` 的数据层断言拆出到 `tests/unit/`（使用临时 SQLite 和文件夹具，以 `node:test` 或 `tsx` 直接执行），从 Playwright 测试中剥离重复的数据层断言，保留浏览器渲染与交互断言。
-2. 视团队习惯，逐步将 `scripts/test-*.ts` 归并到 `tests/unit/`（保留 `package.json` 中的 `test:storage`、`test:sharing`、`test:sources`、`test:daily`、`test:schema` 脚本名作为别名，保证 [DEVELOPMENT.md](../DEVELOPMENT.md) 文档契约不破坏）。
+2. 视团队习惯，逐步将 `scripts/test-*.ts` 归并到 `tests/unit/`（保留 `package.json` 中的 `test:storage`、`test:sharing`、`test:sources`、`test:daily`、`test:schema` 脚本名作为别名，保证 [DEVELOPMENT.md](DEVELOPMENT.md) 文档契约不破坏）。
 3. **新增自动化边界检查**。覆盖 `src/`、`private/`、`shared/` 和 `server/`。禁止这些目录依赖 `scripts/`，同时禁止 `src/` 引入 `server/` 或 `node:sqlite`。检查本身的耗时目标为 0.1 秒以内。
 
 ---

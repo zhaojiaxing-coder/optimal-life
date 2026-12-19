@@ -1,0 +1,544 @@
+---
+import '../styles/personal-article.css';
+import BaseLayout from '../layouts/BaseLayout.astro';
+import ArticleSidebar from './ArticleSidebar.astro';
+import ReadingProgress from './ReadingProgress.astro';
+import PersonalTopBar from './PersonalTopBar.astro';
+import ReadingPreferences from './ReadingPreferences.astro';
+import SourcesColophon from './SourcesColophon.astro';
+import TomatoTimelineChart from './TomatoTimelineChart.astro';
+import {
+  formatChineseDate,
+  formatCreditsLine,
+  getIssueNavigationForSlug,
+  type ResolvedIssue,
+  type WorkEntry,
+} from '../lib/content';
+import { PROCESSING_MODE_LABELS, WORK_KIND_LABELS } from '../lib/schemas';
+
+interface Props {
+  entry: WorkEntry;
+  headings: { slug: string; text: string; depth: number }[];
+  resolvedIssue?: ResolvedIssue;
+  allWorks: WorkEntry[];
+  personal?: boolean;
+  shared?: boolean;
+  issueQuery?: string;
+  returnTo?: string;
+}
+const {
+  entry,
+  headings,
+  resolvedIssue,
+  allWorks,
+  personal = false,
+  shared = false,
+  issueQuery = '',
+  returnTo = '/',
+} = Astro.props;
+const work = entry.data;
+const navigation = resolvedIssue ? getIssueNavigationForSlug(resolvedIssue, work.slug) : null;
+const worksBySlug = new Map(allWorks.map((w) => [w.data.slug, w]));
+const relatedEntries = work.relatedWorks
+  .map((rel) => {
+    const target = worksBySlug.get(rel.slug);
+    return target ? { entry: target, relation: rel.relation, reason: rel.reason } : null;
+  })
+  .filter((item): item is NonNullable<typeof item> => item !== null);
+
+const isPhotoStory = work.kind === 'photo_story';
+const isTextOnly = !work.cover && !isPhotoStory;
+const tocHeadings = headings.filter((h) => h.depth === 2 || h.depth === 3);
+const kindLabel = WORK_KIND_LABELS[work.kind];
+const modeLabel = PROCESSING_MODE_LABELS[work.processingMode];
+const workMetaLabel = kindLabel === modeLabel ? kindLabel : `${kindLabel} · ${modeLabel}`;
+
+const personalTocItems: Array<{ id: string; text: string; depth: number }> = [
+  { id: 'article-start', text: '开篇', depth: 2 },
+  ...(work.showTomatoChart
+    ? [{ id: 'tomato-timeline-band', text: '核心图解：两项研究时间线', depth: 2 }]
+    : []),
+  ...(isPhotoStory
+    ? work.photos.map((plate) => ({
+        id: plate.id,
+        text: `${plate.plateNumber} · ${plate.caption}`,
+        depth: 2,
+      }))
+    : []),
+  ...tocHeadings.map((h) => ({ id: h.slug, text: h.text, depth: h.depth })),
+  ...(work.sources.length > 0 ? [{ id: 'sources', text: '出处与核实记录', depth: 2 }] : []),
+];
+
+---
+
+<BaseLayout
+  title={`${work.title} · 高品质生活`}
+  description={work.deck}
+  issue={resolvedIssue?.issue}
+  personal={personal}
+  {shared}
+  compactArticle={personal}
+  articleSidebar={personal}
+  currentPath={`/works/${work.slug}/`}
+>
+  {personal ? (
+    <>
+      <PersonalTopBar slot="header" currentPath={`/works/${work.slug}/`} showProgress>
+        <button
+          type="button"
+          slot="bar-start"
+          class="pa-tool pa-sidebar-toggle"
+          data-sidebar-toggle
+          hidden
+          aria-controls="pa-article-sidebar"
+          aria-expanded="true"
+          title="收起侧栏"
+        >
+          <svg
+            class="pa-sidebar-toggle-icon"
+            aria-hidden="true"
+            width="17"
+            height="17"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <rect x="3" y="4" width="18" height="16" rx="2" />
+            <path d="M9 4v16" />
+            <path
+              class="pa-sidebar-toggle-pane"
+              d="M5.5 6.5h2v11h-2z"
+              fill="currentColor"
+              stroke="none"
+            />
+          </svg>
+          <span class="pa-sidebar-toggle-text" data-sidebar-toggle-label>收起侧栏</span>
+        </button>
+        <slot name="bar-bookmark" slot="actions-start" />
+        <slot name="bar-share" slot="actions-end" />
+      </PersonalTopBar>
+
+      <div class="pa-layout pa-layout--article">
+        <article
+          class:list={['pa-article', isPhotoStory && 'pa-article--gallery']}
+          data-work-slug={work.slug}
+          data-work-kind={work.kind}
+        >
+          <div id="article-start" class="pa-crumb">
+            {resolvedIssue ? (
+              <a
+                class="pa-crumb-issue masthead-issue-code"
+                data-issue-code={resolvedIssue.issue.issueCode}
+                href={returnTo}
+              >
+                {resolvedIssue.issue.issueCode}
+              </a>
+            ) : (
+              <a class="pa-crumb-issue" href={returnTo}>阅读库</a>
+            )}
+            <svg
+              aria-hidden="true"
+              width="13"
+              height="13"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="2"
+            >
+              <path d="m9 5 7 7-7 7" />
+            </svg>
+            <span class="pa-crumb-topic">{work.topic}</span>
+          </div>
+
+          <slot name="banner" />
+
+          <header class="pa-header">
+            <h1 class="pa-title">{work.title}</h1>
+            {work.subtitle && <p class="pa-subtitle">{work.subtitle}</p>}
+            <p class="pa-deck">{work.deck}</p>
+          </header>
+
+          {personalTocItems.length > 1 && (
+            <details class="pa-mobile-toc" data-mobile-toc>
+              <summary>
+                <span>本文目录</span>
+                <span class="pa-mobile-toc-meta">
+                  <span class="pa-mobile-toc-count">{personalTocItems.length} 节</span>
+                  <svg
+                    class="pa-toc-chevron"
+                    aria-hidden="true"
+                    width="14"
+                    height="14"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    stroke-width="2"
+                  >
+                    <path d="m6 9 6 6 6-6" />
+                  </svg>
+                </span>
+              </summary>
+              <ol class="pa-toc-list">
+                {personalTocItems.map((item) => (
+                  <li class={item.depth === 3 ? 'pa-toc-sub' : undefined}>
+                    <a href={`#${item.id}`}>{item.text}</a>
+                  </li>
+                ))}
+              </ol>
+            </details>
+          )}
+
+          {work.kind === 'external_curated' && work.externalPrimaryUrl && (
+            <section class="external-source-card" aria-labelledby="external-entry-heading">
+              <h2 id="external-entry-heading">原站阅读入口（外链导读）</h2>
+              {work.externalAccessSummary && (
+                <p class="external-source-meta">{work.externalAccessSummary}</p>
+              )}
+              <p class="external-source-meta">
+                目标地址：
+                <a href={work.externalPrimaryUrl} data-external-primary-link>
+                  {work.externalPrimaryUrl}
+                </a>
+              </p>
+              <a
+                class="external-primary-cta"
+                href={work.externalPrimaryUrl}
+                data-external-primary-cta
+              >
+                {work.externalReadLabel ?? '前往原站阅读全文'} <span aria-hidden="true">→</span>
+              </a>
+            </section>
+          )}
+
+          {work.cover && !isPhotoStory && (
+            <figure class="article-cover">
+              <img
+                src={work.cover.src}
+                width={work.cover.width}
+                height={work.cover.height}
+                alt={work.cover.alt}
+                fetchpriority="high"
+                decoding="async"
+              />
+              <figcaption>
+                <p class="figure-caption">{work.cover.caption}</p>
+                <p class="figure-credit">
+                  {work.cover.credit}
+                  {work.cover.originalTitle && (
+                    <>
+                      {' '}· 原题：<em>{work.cover.originalTitle}</em>
+                    </>
+                  )}
+                  {' '}· 许可：{work.cover.license} ·{' '}
+                  <a href={work.cover.src}>查看完整原图</a> ·{' '}
+                  <a href={work.cover.sourceUrl}>图像出处页</a>
+                </p>
+              </figcaption>
+            </figure>
+          )}
+
+          {work.showTomatoChart && (
+            <section id="tomato-timeline-band" aria-label="两项番茄研究时间线对照图">
+              <TomatoTimelineChart />
+            </section>
+          )}
+
+          {isPhotoStory && work.photos.length > 0 && (
+            <section class="photo-gallery" aria-label="纪实摄影图版">
+              {work.photos.map((plate, index) => (
+                <figure
+                  id={plate.id}
+                  class:list={[
+                    'photo-plate',
+                    plate.orientation === 'portrait' && 'photo-plate--portrait',
+                  ]}
+                >
+                  <div class="photo-plate-frame">
+                    <img
+                      src={plate.src}
+                      width={plate.width}
+                      height={plate.height}
+                      alt={plate.alt}
+                      loading={index === 0 ? 'eager' : 'lazy'}
+                      fetchpriority={index === 0 ? 'high' : undefined}
+                      decoding="async"
+                    />
+                  </div>
+
+                  <figcaption class="photo-plate-meta">
+                    <div class="photo-plate-topline">
+                      <span class="photo-plate-number">{plate.plateNumber}</span>
+                      {plate.location && (
+                        <span class="photo-plate-location">{plate.location}</span>
+                      )}
+                    </div>
+
+                    <p class="photo-plate-credit">
+                      摄影：{plate.credit} · 原题：<em>{plate.originalTitle}</em> · 许可：{plate.license} ·{' '}
+                      <a href={plate.src}>查看完整原图</a> ·{' '}
+                      <a href={plate.sourceUrl}>原始出处</a>
+                    </p>
+
+                    <details class="photo-note">
+                      <summary>查看现场注记（先看画面，按需展开）</summary>
+                      <div class="photo-note-body">
+                        <p class="photo-note-prompt">观察线索：{plate.observationPrompt}</p>
+                        <p>{plate.photographerNote}</p>
+                      </div>
+                    </details>
+                  </figcaption>
+                </figure>
+              ))}
+            </section>
+          )}
+
+          <div class="prose">
+            <slot />
+          </div>
+
+          <script>
+            // Only a reader action may contact the video host. Keep both original links intact.
+            for (const link of document.querySelectorAll<HTMLAnchorElement>('.pa-article .prose a.editorial-video')) {
+              const match = /^https:\/\/www\.youtube\.com\/watch\?v=([A-Za-z0-9_-]{11})$/.exec(link.href);
+              if (!match) continue;
+              const button = document.createElement('button');
+              button.type = 'button';
+              button.className = 'pa-play-video';
+              button.textContent = '▶  在本页播放';
+              button.addEventListener('click', () => {
+                const frame = document.createElement('iframe');
+                frame.title = link.textContent || '配套视频';
+                frame.src = 'https://www.youtube-nocookie.com/embed/' + match[1];
+                frame.referrerPolicy = 'strict-origin';
+                frame.allowFullscreen = true;
+                frame.className = 'pa-inline-video';
+                button.replaceWith(frame);
+                frame.focus();
+              }, { once: true });
+              link.before(button);
+            }
+          </script>
+          <slot name="after-prose" />
+
+          <SourcesColophon
+            work={work}
+            relatedEntries={relatedEntries}
+            navigation={navigation}
+            issueQuery={issueQuery}
+            returnTo={returnTo}
+          />
+        </article>
+
+        <ArticleSidebar {work} {resolvedIssue} {issueQuery} {personalTocItems} />
+      </div>
+
+      <ReadingProgress />
+    </>
+  ) : (
+    <article
+      class:list={['reading-shell', isPhotoStory && 'reading-shell--gallery']}
+      data-work-slug={work.slug}
+      data-work-kind={work.kind}
+    >
+      <div class="reading-breadcrumb">
+        <a href={returnTo}>
+          ← 返回 {shared ? '精选' : resolvedIssue ? resolvedIssue.issue.issueCode + '（' + formatChineseDate(resolvedIssue.issue.issuedAt) + '）' : '阅读库'}
+        </a>
+        <span>
+          {workMetaLabel} · v{work.version}
+        </span>
+      </div>
+
+      <slot name="tools" />
+      <header class:list={['article-header', isTextOnly && 'article-header--text-only']}>
+        <div class="kicker">
+          <span>{work.topic}</span>
+          <span aria-hidden="true">·</span>
+          <span>{PROCESSING_MODE_LABELS[work.processingMode]}</span>
+          <span aria-hidden="true">·</span>
+          <span>v{work.version}</span>
+        </div>
+
+        <h1 class="article-title">{work.title}</h1>
+
+        {work.subtitle && <p class="article-subtitle">{work.subtitle}</p>}
+
+        <p class="article-deck">{work.deck}</p>
+
+        <div class="article-byline">
+          <div class="article-byline-primary">{formatCreditsLine(work)}</div>
+          <div class="meta-line">
+            <span>{shared ? '作品日期' : '发刊日期'}：{formatChineseDate(navigation?.issue.issuedAt ?? work.publishedAt)}</span>
+            <span aria-hidden="true">·</span>
+            <span>预计阅读 {work.readingMinutes} 分钟</span>
+            {work.sources.length > 0 && (
+              <>
+                <span aria-hidden="true">·</span>
+                <a href="#sources">查看 {work.sources.length} 项出处与核实记录</a>
+              </>
+            )}
+          </div>
+        </div>
+      </header>
+
+      {work.kind === 'external_curated' && work.externalPrimaryUrl && (
+        <section class="external-source-card" aria-labelledby="external-entry-heading">
+          <h2 id="external-entry-heading">原站阅读入口（外链导读）</h2>
+          {work.externalAccessSummary && (
+            <p class="external-source-meta">{work.externalAccessSummary}</p>
+          )}
+          <p class="external-source-meta">
+            目标地址：
+            <a href={work.externalPrimaryUrl} data-external-primary-link>
+              {work.externalPrimaryUrl}
+            </a>
+          </p>
+          <a
+            class="external-primary-cta"
+            href={work.externalPrimaryUrl}
+            data-external-primary-cta
+          >
+            {work.externalReadLabel ?? '前往原站阅读全文'} <span aria-hidden="true">→</span>
+          </a>
+        </section>
+      )}
+
+      {work.cover && !isPhotoStory && (
+        <figure class="article-cover">
+          <img
+            src={work.cover.src}
+            width={work.cover.width}
+            height={work.cover.height}
+            alt={work.cover.alt}
+            fetchpriority="high"
+            decoding="async"
+          />
+          <figcaption>
+            <p class="figure-caption">{work.cover.caption}</p>
+            <p class="figure-credit">
+              {work.cover.credit}
+              {work.cover.originalTitle && (
+                <>
+                  {' '}· 原题：<em>{work.cover.originalTitle}</em>
+                </>
+              )}
+              {' '}· 许可：{work.cover.license} ·{' '}
+              <a href={work.cover.src}>查看完整原图</a> ·{' '}
+              <a href={work.cover.sourceUrl}>图像出处页</a>
+            </p>
+          </figcaption>
+        </figure>
+      )}
+
+      <!-- Native collapsible TOC + Progressive-enhancement Reading Controls -->
+      <div class="reading-tools-band">
+        {(tocHeadings.length > 0 || work.photos.length > 0) && (
+          <details class="toc-drawer">
+            <summary>文章目录（{isPhotoStory ? `${work.photos.length} 幅图版` : `${tocHeadings.length} 节`}）</summary>
+            <ol class="toc-list">
+              {work.showTomatoChart && (
+                <li>
+                  <a href="#tomato-timeline-band">核心图解：两项研究实验时间线对照</a>
+                </li>
+              )}
+              {isPhotoStory &&
+                work.photos.map((plate) => (
+                  <li>
+                    <a href={`#${plate.id}`}>
+                      {plate.plateNumber} · {plate.caption}
+                    </a>
+                  </li>
+                ))}
+              {tocHeadings.map((h) => (
+                <li class={h.depth === 3 ? 'toc-item--h3' : undefined}>
+                  <a href={`#${h.slug}`}>{h.text}</a>
+                </li>
+              ))}
+              {work.sources.length > 0 && (
+                <li>
+                  <a href="#sources">出处与核实记录</a>
+                </li>
+              )}
+            </ol>
+          </details>
+        )}
+
+        <ReadingPreferences />
+      </div>
+
+      {work.showTomatoChart && (
+        <section id="tomato-timeline-band" aria-label="两项番茄研究时间线对照图">
+          <TomatoTimelineChart />
+        </section>
+      )}
+
+      {isPhotoStory && work.photos.length > 0 && (
+        <section class="photo-gallery" aria-label="纪实摄影图版">
+          {work.photos.map((plate, index) => (
+            <figure
+              id={plate.id}
+              class:list={[
+                'photo-plate',
+                plate.orientation === 'portrait' && 'photo-plate--portrait',
+              ]}
+            >
+              <div class="photo-plate-frame">
+                <img
+                  src={plate.src}
+                  width={plate.width}
+                  height={plate.height}
+                  alt={plate.alt}
+                  loading={index === 0 ? 'eager' : 'lazy'}
+                  fetchpriority={index === 0 ? 'high' : undefined}
+                  decoding="async"
+                />
+              </div>
+
+              <figcaption class="photo-plate-meta">
+                <div class="photo-plate-topline">
+                  <span class="photo-plate-number">{plate.plateNumber}</span>
+                  {plate.location && (
+                    <span class="photo-plate-location">{plate.location}</span>
+                  )}
+                </div>
+
+                <p class="photo-plate-credit">
+                  摄影：{plate.credit} · 原题：<em>{plate.originalTitle}</em> · 许可：{plate.license} ·{' '}
+                  <a href={plate.src}>查看完整原图</a> ·{' '}
+                  <a href={plate.sourceUrl}>原始出处</a>
+                </p>
+
+                <details class="photo-note">
+                  <summary>查看现场注记（先看画面，按需展开）</summary>
+                  <div class="photo-note-body">
+                    <p class="photo-note-prompt">观察线索：{plate.observationPrompt}</p>
+                    <p>{plate.photographerNote}</p>
+                  </div>
+                </details>
+              </figcaption>
+            </figure>
+          ))}
+        </section>
+      )}
+
+      <div class="prose">
+        <slot />
+      </div>
+
+      <SourcesColophon
+        work={work}
+        relatedEntries={relatedEntries}
+        navigation={navigation}
+        issueQuery={issueQuery}
+        returnTo={returnTo}
+      />
+    </article>
+  )}
+</BaseLayout>
