@@ -1,0 +1,12 @@
+---
+import { parseInlineCode } from '../courses/parser';
+
+interface Props {
+  text: string;
+}
+
+const { text } = Astro.props;
+const segments = parseInlineCode(text);
+---
+
+{segments.map((seg) => (seg.kind === 'code' ? <code>{seg.content}</code> : seg.content))}

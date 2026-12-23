@@ -1,0 +1,27 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import CourseRenderer from '../components/CourseRenderer.astro';
+import { COURSES } from '../courses';
+import type { LearningCourse } from '../courses/types';
+
+export function getStaticPaths() {
+  return COURSES.map((course) => ({
+    params: { course: course.slug },
+    props: { course },
+  }));
+}
+
+interface Props {
+  course: LearningCourse;
+}
+
+const { course } = Astro.props;
+---
+
+<BaseLayout
+  title={course.pageTitle}
+  description={course.pageDescription}
+  currentPath={`/${course.slug}/`}
+>
+  <CourseRenderer course={course} />
+</BaseLayout>

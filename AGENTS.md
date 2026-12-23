@@ -30,6 +30,8 @@ pnpm run verify           # 全量验证：三站构建 + Playwright E2E（覆�
 pnpm dev                                  # 静态样刊演示（http://127.0.0.1:4321）
 pnpm run private                          # 构建并启动私人阅读站（http://127.0.0.1:4323）
 pnpm run start:private                    # 仅启动已构建的 apps/magazine/build/private/
+pnpm run learning                         # 构建并启动独立学习应用（http://127.0.0.1:4326，不随 private 启动）
+pnpm run start:learning                   # 仅启动已构建的 apps/learning/dist/
 pnpm library import <仓外目录>             # 导入成稿/期次/图片到私人库
 pnpm library verify                       # 校验库结构、外键、FTS5 索引与媒体摘要
 pnpm library reindex                      # 索引缺失时重建 FTS5
@@ -43,7 +45,7 @@ pnpm shared build && pnpm shared preview  # 本机生成与预览公开精选（
 
 - 项目根目录维护统一命令，工具在 `tools/`，开发说明在 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)。业务代码按应用放在 `apps/`。
 - 杂志在 `apps/magazine/`。`sites/demo` 是固定样刊，`sites/private` 是本机私人阅读站，`sites/curated` 是精选站。`src/reader` 存放共享前端、样式和契约。其余 `src` 业务模块供 Node 使用。`cli` 是命令入口。
-- 日报在 `apps/ai-radar/`，两个应用仅通过本地链接连接，禁止相互导入内部代码。日报数据使用独立仓外目录。杂志的仓外私人根目录默认 `~/Library/Application Support/Optimal Life`，可用 `OPTIMAL_LIFE_HOME` 覆盖，含 `reading.sqlite`、`study.sqlite`、`objects/`、`editorial/` 和 `ai.env`。
+- 编程学习在 `apps/learning/`，日报在 `apps/ai-radar/`；三个应用仅通过本地链接连接（学习 `:4326`、日报 `:4325`），禁止相互导入内部代码。日报数据使用独立仓外目录。杂志的仓外私人根目录默认 `~/Library/Application Support/Optimal Life`，可用 `OPTIMAL_LIFE_HOME` 覆盖，含 `reading.sqlite`、`study.sqlite`、`objects/`、`editorial/` 和 `ai.env`。
 - 路径映射见 [tsconfig.json](tsconfig.json)。`@/` 指向杂志 `src/reader`，`@server/` 指向杂志 `src`，`@private/`、`@demo/`、`@curated/` 分别指向对应站点，`@scripts/` 指向杂志 `cli`。跨层引用统一用别名，禁止新增多级相对引用。
 - [边界检查](tools/check-boundaries.ts)限制根目录与导入方向。样刊与共享前端禁止引入 SQLite、后端和脚本。私人站、精选站和后端禁止反向引入脚本。精选站只允许通过 `import type` 或 `export type` 引用后端。所有浏览器代码禁止运行时引入后端或脚本。
 

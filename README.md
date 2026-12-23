@@ -2,7 +2,7 @@
 
 ## 快速找代码
 
-业务代码在 [apps](apps)，按产品选择[生活杂志](apps/magazine/README.md)或 [AI 日报](apps/ai-radar/README.md)。运行命令和配置请看[开发说明](docs/DEVELOPMENT.md)。
+业务代码在 [apps](apps)，按产品选择[生活杂志](apps/magazine/README.md)、[编程学习](apps/learning/README.md)或 [AI 日报](apps/ai-radar/README.md)。运行命令和配置请看[开发说明](docs/DEVELOPMENT.md)。
 
 | 我要做什么 | 从哪里开始 | 怎么验证 |
 | --- | --- | --- |
@@ -13,6 +13,7 @@
 | 改日报评分 | [选稿规则](apps/ai-radar/src/selection/policy.ts)与[计算顺序](apps/ai-radar/src/selection/score.ts) | `pnpm --dir apps/ai-radar test -- selection` |
 | 改日报收藏 | [收藏与快照](apps/ai-radar/src/favorites/favorites.ts) | `pnpm --dir apps/ai-radar test -- editions` |
 | 改 Agent 评估 | [只读评估](apps/ai-radar/src/evaluation)与[页面操作](apps/ai-radar/src/web/evaluation.js) | `pnpm run test:radar-browser` |
+| 改学习课程与页面 | [课程数据](apps/learning/src/courses)与[统一渲染器](apps/learning/src/components/CourseRenderer.astro) | `pnpm run test:learning:unit` / `test:learning:e2e` |
 | 改测试调度 | [任务选择](tools/verification-plan.ts)与[执行顺序](tools/run-tasks.ts) | `pnpm run verify:changed --dry-run` |
 
 首次开发在仓库根目录运行 `pnpm install` 和 `pnpm --dir apps/ai-radar install`。平时用 `pnpm run verify:fast`，完整验收用 `pnpm run verify`。构建产物与浏览器记录都留在各应用内。
@@ -36,6 +37,8 @@
 **启动私人阅读版**。安装依赖后，首次试读用 `pnpm library seed` 在仓外建立样刊库，然后运行 `pnpm run private` 打开[本机私人日刊](http://127.0.0.1:4323/)。支持往期、中文检索、收藏和续读。运行 `pnpm daily preview` 预览当日选稿，`pnpm run read:today` 从已核实储备中编排当天一期并启动私人站。没有合格主文时继续读上一期。见[采编与发刊步骤](docs/DEVELOPMENT.md#采编与私人发刊)。私人阅读与共享精选共用一份内容库。文章默认仅自己可见，阅读页可按版本确认共享。[生成和预览精选](docs/DEVELOPMENT.md#共享精选)只在本机执行。
 
 只看固定样刊可用 `pnpm dev` 打开[静态演示](http://127.0.0.1:4321/)。两套入口共享版式，演示站不读取个人数据库。安装、导入、备份和恢复见[启动与验收说明](docs/DEVELOPMENT.md)。
+
+**编程学习**（`apps/learning/`）独立运行，不随 `pnpm run private` 启动。复用根目录依赖，在根目录执行 `pnpm run learning` 即可构建并打开[本机学习页](http://127.0.0.1:4326/)（或点击私人站顶栏的「学习」）。当前包含 Python、Go、TypeScript 三门课程与同页自测题库，共 117 道题，每题附参考答案和追问；详见[学习应用说明](apps/learning/README.md)。
 
 **AI Radar 技术日报** 独立运行。首次使用按[专栏说明](apps/ai-radar/README.md)配置模型，运行 `pnpm --dir apps/ai-radar install` 和 `pnpm --dir apps/ai-radar run build`，之后用 `pnpm --dir apps/ai-radar start` 启动。点击私人站的「AI 日报」或直接打开[本机专栏](http://127.0.0.1:4325/)。单独使用专栏无需建立杂志库。
 

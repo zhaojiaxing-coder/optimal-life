@@ -1,0 +1,64 @@
+/* ==========================================================================
+   Learning App Design Tokens (self-contained warm paper + pine green)
+   Zero imports from apps/magazine so apps stay fully decoupled.
+   ========================================================================== */
+
+:root {
+  color-scheme: light;
+
+  --paper: #f9f7f1;
+  --paper-subtle: #f1ede3;
+  --paper-elevated: #fdfbf6;
+  --ink: #222923;
+  --ink-secondary: #596159;
+  --accent: #08766b;
+  --accent-hover: #065c53;
+  --accent-tint: #eaf2ef;
+  --rule: #ddd5c5;
+  --rule-strong: #b8ae9c;
+  --focus-ring: #08766b;
+  --lp-shadow: 0 10px 32px rgba(34, 41, 35, 0.12);
+  --lp-scroll-offset: 84px;
+
+  --font-serif: 'Songti SC', 'STSong', 'Noto Serif SC', 'Source Han Serif SC',
+    'SimSun', Georgia, 'Times New Roman', serif;
+  --font-sans: 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans SC',
+    'Microsoft YaHei', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-deck: 'Kaiti SC', 'STKaiti', 'KaiTi', 'STFangsong', 'FangSong', 'BiauKai',
+    'LXGW WenKai', serif;
+  --font-mono: ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    color-scheme: dark;
+    --paper: #152126;
+    --paper-subtle: #1c2d32;
+    --paper-elevated: #1c2d32;
+    --ink: #e2ebf1;
+    --ink-secondary: #a4b8be;
+    --accent: #70d8cb;
+    --accent-hover: #97e4da;
+    --accent-tint: #233e42;
+    --rule: #31464b;
+    --rule-strong: #466066;
+    --focus-ring: #70d8cb;
+    --lp-shadow: 0 12px 36px rgba(0, 0, 0, 0.45);
+  }
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --paper: #152126;
+  --paper-subtle: #1c2d32;
+  --paper-elevated: #1c2d32;
+  --ink: #e2ebf1;
+  --ink-secondary: #a4b8be;
+  --accent: #70d8cb;
+  --accent-hover: #97e4da;
+  --accent-tint: #233e42;
+  --rule: #31464b;
+  --rule-strong: #466066;
+  --focus-ring: #70d8cb;
+  --lp-shadow: 0 12px 36px rgba(0, 0, 0, 0.45);
+}

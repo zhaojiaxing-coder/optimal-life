@@ -1,12 +1,14 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
+import { isBuiltin } from 'node:module';
 import ts from 'typescript';
 
 const ROOT_DIR = process.cwd();
 const MAGAZINE_DIRS = ['src', 'demo', 'server', 'private', 'shared', 'scripts'];
 const RADAR_DIR = 'apps/ai-radar';
+const LEARNING_DIR = 'apps/learning';
 const MAGAZINE = 'apps/magazine';
-const SCAN_DIRS = [MAGAZINE, RADAR_DIR, 'tools'].filter(dir => existsSync(dir));
+const SCAN_DIRS = [MAGAZINE, RADAR_DIR, LEARNING_DIR, 'tools'].filter(dir => existsSync(dir));
 const ROOT_ENTRIES = new Set([
   'apps', 'tools', 'docs', 'AGENTS.md', 'README.md', 'LICENSE',
   'node_modules', 'package.json', 'pnpm-lock.yaml', 'tsconfig.json',
@@ -89,7 +91,7 @@ function extractTsImports(
       }
     } else if (ts.isCallExpression(node) && node.arguments.length >= 1) {
       const first = node.arguments[0]!;
-      if (ts.isStringLiteral(first)) {
+      if (ts.isStringLiteral(first) || ts.isNoSubstitutionTemplateLiteral(first)) {
         const isDynamicImport = node.expression.kind === ts.SyntaxKind.ImportKeyword;
         const isRequire = ts.isIdentifier(node.expression) && node.expression.text === 'require';
         if (isDynamicImport || isRequire) {
@@ -150,6 +152,7 @@ function extractCssImports(sourceText: string): ImportRef[] {
 
 function layerOf(rel: string): string {
   if (rel === RADAR_DIR || rel.startsWith(RADAR_DIR + '/')) return RADAR_DIR;
+  if (rel === LEARNING_DIR || rel.startsWith(LEARNING_DIR + '/')) return LEARNING_DIR;
   if (rel.startsWith('tools/')) return 'tools';
   if (!rel.startsWith(MAGAZINE + '/')) return rel.split('/')[0]!;
   const local = rel.slice(MAGAZINE.length + 1);
@@ -165,11 +168,14 @@ function resolveTargetLayer(
   absFile: string,
   specifier: string,
 ): { kind: 'node:builtin' | 'layer' | 'external'; layer?: string; targetRel?: string } {
-  if (specifier === 'node:sqlite' || specifier === 'sqlite' || specifier.startsWith('node:')) {
+  if (isBuiltin(specifier) || specifier === 'sqlite' || specifier.startsWith('node:')) {
     return { kind: 'node:builtin' };
   }
   if (specifier === '@optimal-life/ai-radar' || specifier.startsWith('@optimal-life/ai-radar/')) {
     return { kind: 'layer', layer: RADAR_DIR };
+  }
+  if (specifier === '@optimal-life/learning' || specifier.startsWith('@optimal-life/learning/')) {
+    return { kind: 'layer', layer: LEARNING_DIR };
   }
   for (const alias of ALIASES) {
     if (specifier.startsWith(alias.prefix)) {
@@ -219,10 +225,22 @@ function checkFile(absFile: string): Violation[] {
     }
 
     if (sourceLayer !== 'tools' && target.layer && (
-      (sourceLayer === RADAR_DIR && (MAGAZINE_DIRS.includes(target.layer) || target.layer === 'tools')) ||
-      (sourceLayer !== RADAR_DIR && target.layer === RADAR_DIR)
+      (sourceLayer === RADAR_DIR && (MAGAZINE_DIRS.includes(target.layer) || target.layer === LEARNING_DIR || target.layer === 'tools')) ||
+      (sourceLayer === LEARNING_DIR && (MAGAZINE_DIRS.includes(target.layer) || target.layer === RADAR_DIR || target.layer === 'tools')) ||
+      (sourceLayer !== RADAR_DIR && target.layer === RADAR_DIR) ||
+      (sourceLayer !== LEARNING_DIR && target.layer === LEARNING_DIR)
     )) {
-      violations.push({ file: relFile, specifier: ref.specifier, reason: 'AI Radar 与杂志或工具脚本禁止互相导入' });
+      violations.push({ file: relFile, specifier: ref.specifier, reason: '独立应用之间及与工具脚本之间禁止互相导入' });
+      continue;
+    }
+
+    if (relFile.startsWith('apps/learning/src/') && target.kind === 'node:builtin') {
+      violations.push({ file: relFile, specifier: ref.specifier, reason: 'apps/learning/src/ 必须保持纯静态前端，禁止引入 Node 内置模块' });
+      continue;
+    }
+
+    if (sourceLayer === 'src' && ref.specifier === 'astro:content') {
+      violations.push({ file: relFile, specifier: ref.specifier, reason: '样刊集合由 sites/demo 加载，阅读组件只接收数据' });
       continue;
     }
 

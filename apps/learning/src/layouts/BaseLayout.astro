@@ -1,0 +1,33 @@
+---
+import '../styles/tokens.css';
+import '../styles/learning.css';
+import TopBar from '../components/TopBar.astro';
+
+interface Props {
+  title: string;
+  description: string;
+  currentPath: string;
+}
+
+const { title, description, currentPath } = Astro.props;
+const THEME_PREPAINT_SCRIPT =
+  "(function(){try{var t=localStorage.getItem('ol:learning:theme');if(t==='light'||t==='dark'||t==='auto')document.documentElement.dataset.theme=t;}catch(e){}})();";
+---
+
+<!doctype html>
+<html lang="zh-CN" data-surface="learning">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <script is:inline set:html={THEME_PREPAINT_SCRIPT} />
+  </head>
+  <body>
+    <a class="skip-link" href="#main-content">跳到主要内容</a>
+    <TopBar currentPath={currentPath} />
+    <main id="main-content">
+      <slot />
+    </main>
+  </body>
+</html>

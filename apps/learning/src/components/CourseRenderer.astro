@@ -1,0 +1,1186 @@
+---
+import InlineText from './InlineText.astro';
+import { parseQuestionPrompt } from '../courses/parser';
+import {
+  CONTEXT_LABELS,
+  CONTEXT_LEGEND,
+  PROFICIENCY_LABELS,
+  PROFICIENCY_LEGEND,
+  type CourseQuestion,
+  type LearningCourse,
+} from '../courses/types';
+
+interface Props {
+  course: LearningCourse;
+}
+
+const { course } = Astro.props;
+
+const allTopics = course.modules.flatMap((mod) => mod.topics);
+const totalTopics = allTopics.length;
+const totalQuestions = course.questions.length;
+
+const questionById = new Map<string, CourseQuestion>();
+for (const q of course.questions) {
+  questionById.set(q.id, q);
+}
+
+const proficiencyCounts = new Map<string, number>();
+for (const label of PROFICIENCY_LABELS) {
+  proficiencyCounts.set(
+    label,
+    course.questions.filter((q) => q.proficiency === label).length,
+  );
+}
+
+const contextCounts = new Map<string, number>();
+for (const label of CONTEXT_LABELS) {
+  contextCounts.set(
+    label,
+    course.questions.filter((q) => q.contexts.includes(label)).length,
+  );
+}
+
+const videoResources = course.resources.filter(
+  (r) => r.category === 'main-video' || r.category === 'backup-video',
+);
+const officialDocs = course.resources.filter((r) => r.category === 'official');
+const communityRefs = course.resources.filter((r) => r.category === 'community');
+
+function shortModuleTitle(title: string): string {
+  return title.replace(/^模块[一二三四五六七八九十\d]+\s*·\s*/, '');
+}
+
+function proficiencyClass(label: string): string {
+  if (label === '必会') return 'lp-badge lp-badge--prof lp-badge--must';
+  if (label === '熟悉') return 'lp-badge lp-badge--prof lp-badge--familiar';
+  return 'lp-badge lp-badge--prof lp-badge--aware';
+}
+---
+
+<div
+  class="lp-layout"
+  data-lp-root
+  data-storage-key={course.storageKey}
+  data-course-name={course.languageLabel}
+  data-total-lessons={totalTopics}
+  data-total-questions={totalQuestions}
+>
+  <aside class="lp-sidebar" aria-label="学习区导览">
+    <div class="lp-sidepart">
+      <h2 class="lp-side-heading">页面导览</h2>
+      <nav aria-label="学习区章节">
+        <ul class="lp-side-nav-list">
+          <li>
+            <a class="lp-side-nav-link" href="#roadmap">
+              <span class="lp-side-nav-kicker">{course.modules.length} 个模块</span>
+              <span class="lp-side-nav-title">知识点路线（{totalTopics} 项）</span>
+            </a>
+          </li>
+          <li>
+            <a class="lp-side-nav-link" href="#questions">
+              <span class="lp-side-nav-kicker">同页自测</span>
+              <span class="lp-side-nav-title">面试与自测（{totalQuestions} 题）</span>
+            </a>
+          </li>
+          <li>
+            <a class="lp-side-nav-link" href="#resources">
+              <span class="lp-side-nav-kicker">视频与文档</span>
+              <span class="lp-side-nav-title">{course.resourcesHeading}</span>
+            </a>
+          </li>
+          <li>
+            <a class="lp-side-nav-link" href="#label-legend">
+              <span class="lp-side-nav-kicker">标注说明</span>
+              <span class="lp-side-nav-title">掌握程度与出现语境</span>
+            </a>
+          </li>
+          <li>
+            <a class="lp-side-nav-link" href="#study-notes">
+              <span class="lp-side-nav-kicker">目标与说明</span>
+              <span class="lp-side-nav-title">学习目标与阅读说明</span>
+            </a>
+          </li>
+        </ul>
+      </nav>
+    </div>
+
+    <div class="lp-sidepart">
+      <h2 class="lp-side-heading">模块跳转</h2>
+      <ul class="lp-side-nav-list">
+        {course.modules.map((mod, idx) => (
+          <li>
+            <a class="lp-side-nav-link" href={`#${mod.id}`}>
+              <span class="lp-side-nav-head">
+                <span class="lp-side-nav-kicker">模块 {idx + 1}</span>
+                <span class="lp-side-nav-count" data-lp-side-week={mod.id}>
+                  0 / {mod.topics.length} 项
+                </span>
+              </span>
+              <span class="lp-side-nav-title">
+                <InlineText text={shortModuleTitle(mod.title)} />
+              </span>
+            </a>
+          </li>
+        ))}
+      </ul>
+    </div>
+
+    {course.sidebarVideoLinks.length > 0 && (
+      <div class="lp-sidepart">
+        <h2 class="lp-side-heading">资料入口</h2>
+        <ul class="lp-side-video-list">
+          {course.sidebarVideoLinks.map((link) => (
+            <li>
+              <a href={link.url} target="_blank" rel="noreferrer">
+                {link.label}
+              </a>
+            </li>
+          ))}
+        </ul>
+        <p class="lp-side-note">
+          <InlineText text={course.sidebarVideoNote} />
+        </p>
+      </div>
+    )}
+  </aside>
+
+  <div class="lp-main">
+    <header class="lp-header" id="overview">
+      <div class="lp-kicker">
+        <span>{course.overview.kickerLabel}</span>
+        <span class="lp-kicker-sep" aria-hidden="true">·</span>
+        <span>{course.overview.background}</span>
+      </div>
+      <h1 class="lp-title">{course.overview.title}</h1>
+      <p class="lp-deck">{course.overview.deck}</p>
+      <nav class="lp-quick-nav" aria-label="本页直达">
+        <a class="lp-quick-link lp-quick-link--primary" href="#roadmap">
+          <span>知识点</span>
+          <span class="lp-quick-count">{totalTopics}</span>
+        </a>
+        <a class="lp-quick-link" href="#questions">
+          <span>面试题</span>
+          <span class="lp-quick-count">{totalQuestions}</span>
+        </a>
+        <a class="lp-quick-link" href="#resources">
+          <span>视频与资料</span>
+        </a>
+      </nav>
+    </header>
+
+    <div class="lp-alert" role="alert" aria-live="polite" data-lp-storage-alert hidden></div>
+    <p class="lp-status" role="status" aria-live="polite" data-lp-status></p>
+
+    <section class="lp-ledger" aria-label="学习进度概览">
+      <div class="lp-ledger-row">
+        <div class="lp-ledger-grid">
+          <div class="lp-meter">
+            <div class="lp-meter-head">
+              <span class="lp-meter-label">知识点</span>
+              <span class="lp-meter-value" data-lp-lesson-stats>0 / {totalTopics} 项（0%）</span>
+            </div>
+            <div
+              class="lp-bar-track"
+              role="progressbar"
+              aria-label="知识点完成进度"
+              aria-valuemin="0"
+              aria-valuemax={totalTopics}
+              aria-valuenow="0"
+              data-lp-lesson-bar
+            >
+              <div class="lp-bar-fill" data-lp-lesson-fill></div>
+            </div>
+          </div>
+
+          <div class="lp-meter">
+            <div class="lp-meter-head">
+              <span class="lp-meter-label">自测题</span>
+              <span class="lp-meter-value" data-lp-question-stats>0 / {totalQuestions} 题（0%）</span>
+            </div>
+            <div
+              class="lp-bar-track"
+              role="progressbar"
+              aria-label="自测题掌握进度"
+              aria-valuemin="0"
+              aria-valuemax={totalQuestions}
+              aria-valuenow="0"
+              data-lp-question-bar
+            >
+              <div class="lp-bar-fill" data-lp-question-fill></div>
+            </div>
+          </div>
+        </div>
+
+        <button class="lp-btn lp-btn--subtle" type="button" data-lp-clear>
+          清除本机进度
+        </button>
+      </div>
+    </section>
+
+    <details class="lp-legend-fold" id="label-legend">
+      <summary class="lp-legend-summary">
+        <span>标签说明：必会 / 熟悉 / 了解 · 面试常问 / 项目常见 / 深入追问</span>
+        <svg
+          class="lp-chevron"
+          aria-hidden="true"
+          width="14"
+          height="14"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          stroke-width="2"
+        >
+          <path d="m6 9 6 6 6-6" />
+        </svg>
+      </summary>
+      <div class="lp-legend-fold-body">
+        <div class="lp-legend-grid" data-lp-legend>
+          <div class="lp-legend-group">
+            <h3 class="lp-legend-group-title">掌握程度（学到什么程度）</h3>
+            <ul class="lp-legend-list">
+              {PROFICIENCY_LEGEND.map((item) => (
+                <li>
+                  <span class={proficiencyClass(item.label)}>{item.label}</span>
+                  <span class="lp-legend-desc">{item.description}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+          <div class="lp-legend-group">
+            <h3 class="lp-legend-group-title">出现语境（在哪里会用到）</h3>
+            <ul class="lp-legend-list">
+              {CONTEXT_LEGEND.map((item) => (
+                <li>
+                  <span class="lp-badge lp-badge--ctx">{item.label}</span>
+                  <span class="lp-legend-desc">{item.description}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+      </div>
+    </details>
+
+    <section class="lp-section lp-section--lead" id="roadmap" aria-labelledby="roadmap-heading">
+      <div class="lp-section-head">
+        <h2 class="lp-section-title" id="roadmap-heading">
+          {course.roadmapHeading}（{totalTopics} 项）
+        </h2>
+        <p class="lp-section-meta">{course.roadmapMeta}</p>
+      </div>
+
+      {course.modules.map((mod) => (
+        <article class="lp-week" id={mod.id} data-lp-week={mod.id}>
+          <div class="lp-week-head">
+            <h3 class="lp-week-title">
+              <InlineText text={mod.title} />
+            </h3>
+            <span class="lp-week-progress" data-lp-week-progress={mod.id}>
+              0 / {mod.topics.length} 项
+            </span>
+          </div>
+          <p class="lp-week-focus">
+            <InlineText text={mod.focus} />
+          </p>
+
+          <ul class="lp-lesson-list">
+            {mod.topics.map((topic) => {
+              const checkboxId = `lp-lesson-${topic.id}`;
+              return (
+                <li class="lp-lesson" data-lp-lesson-row={topic.id}>
+                  <label class="lp-check-wrap" for={checkboxId}>
+                    <input
+                      id={checkboxId}
+                      class="lp-checkbox"
+                      type="checkbox"
+                      data-lp-lesson={topic.id}
+                      data-lp-topic-code={topic.code}
+                      data-lp-week-id={mod.id}
+                      aria-label={`标记完成：${topic.code} ${topic.title}`}
+                    />
+                  </label>
+                  <div class="lp-lesson-body">
+                    <div class="lp-lesson-top">
+                      <span class="lp-day-code">{topic.code}</span>
+                      <label class="lp-lesson-title" for={checkboxId}>
+                        <InlineText text={topic.title} />
+                      </label>
+                      <span class={proficiencyClass(topic.proficiency)}>{topic.proficiency}</span>
+                      {topic.contexts.map((ctx) => (
+                        <span class="lp-badge lp-badge--ctx">{ctx}</span>
+                      ))}
+                      {topic.videoLinks?.map((vl) => (
+                        <a
+                          class="lp-video-part"
+                          href={vl.url}
+                          target="_blank"
+                          rel="noreferrer"
+                          aria-label={`${course.mainVideoAriaPrefix ?? '打开视频参考'}：${vl.label}`}
+                        >
+                          {vl.label} ↗
+                        </a>
+                      ))}
+                    </div>
+                    <p class="lp-lesson-summary">
+                      <InlineText text={topic.summary} />
+                    </p>
+                    {(topic.javaContrast || topic.pitfall) && (
+                      <div class="lp-topic-notes">
+                        {topic.javaContrast && (
+                          <p class="lp-topic-note">
+                            <span class="lp-topic-note-label">Java 对照：</span>
+                            <InlineText text={topic.javaContrast} />
+                          </p>
+                        )}
+                        {topic.pitfall && (
+                          <p class="lp-topic-note lp-topic-note--pitfall">
+                            <span class="lp-topic-note-label">读代码易坑：</span>
+                            <InlineText text={topic.pitfall} />
+                          </p>
+                        )}
+                      </div>
+                    )}
+                    {topic.codeExample && (
+                      <figure class="lp-example-figure">
+                        {topic.codeExample.caption && (
+                          <figcaption class="lp-example-caption">{topic.codeExample.caption}</figcaption>
+                        )}
+                        <pre
+                          class="lp-code-block"
+                          tabindex="0"
+                          role="region"
+                          aria-label={topic.codeExample.caption ?? `${topic.codeExample.language} 代码示例`}
+                        ><code data-lang={topic.codeExample.language}>{topic.codeExample.code}</code></pre>
+                      </figure>
+                    )}
+                    <ul class="lp-lesson-tasks">
+                      {topic.tasks.map((task) => (
+                        <li>
+                          <InlineText text={task} />
+                        </li>
+                      ))}
+                    </ul>
+                    {topic.questions.length > 0 && (
+                      <div class="lp-lesson-qs">
+                        <span>对应自测题：</span>
+                        {topic.questions.map((qid) => (
+                          <a
+                            class="lp-q-jump"
+                            href={`#question-${qid}`}
+                            data-lp-jump-question={qid}
+                          >
+                            {qid}
+                          </a>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+
+          <div class="lp-milestone" aria-label={mod.checkpoint.title}>
+            <h4 class="lp-milestone-title">阶段自检 · {mod.checkpoint.title}</h4>
+            <ul>
+              {mod.checkpoint.criteria.map((criterion) => (
+                <li>
+                  <InlineText text={criterion} />
+                </li>
+              ))}
+            </ul>
+          </div>
+        </article>
+      ))}
+    </section>
+
+    <section class="lp-section" id="questions" aria-labelledby="questions-heading">
+      <div class="lp-section-head">
+        <h2 class="lp-section-title" id="questions-heading">
+          {course.questionBankHeading}（{totalQuestions} 题）
+        </h2>
+        <p class="lp-section-meta">{course.questionBankMeta}</p>
+      </div>
+
+      <div class="lp-framework" aria-label="口答组织框架">
+        <span class="lp-framework-label">口答框架</span>
+        {course.overview.answerFramework.map((step, idx) => (
+          <>
+            <span class="lp-framework-step">{step}</span>
+            {idx < course.overview.answerFramework.length - 1 && (
+              <span aria-hidden="true">→</span>
+            )}
+          </>
+        ))}
+        <a class="lp-framework-legend-link" href="#label-legend">查看标签含义</a>
+      </div>
+
+      <p class="lp-q-source-note">
+        题目说明：本题库为结合官方文档与公开题单整理改编和补充的自测题，非企业真题或频率统计；各来源参考范围与本地题号见
+        <a href="#reference-index">官方文档与公开题单参考</a>。
+      </p>
+
+      <div class="lp-q-controls">
+        <div class="lp-chip-row" role="group" aria-label="按掌握程度筛选题目">
+          <span class="lp-chip-group-label">掌握程度：</span>
+          <button
+            class="lp-chip"
+            type="button"
+            data-lp-proficiency=""
+            aria-pressed="true"
+          >
+            全部 ({totalQuestions})
+          </button>
+          {PROFICIENCY_LABELS.map((label) => (
+            <button
+              class="lp-chip"
+              type="button"
+              data-lp-proficiency={label}
+              aria-pressed="false"
+            >
+              {label} ({proficiencyCounts.get(label) ?? 0})
+            </button>
+          ))}
+        </div>
+
+        <div class="lp-chip-row" role="group" aria-label="按出现语境筛选题目">
+          <span class="lp-chip-group-label">出现语境：</span>
+          <button
+            class="lp-chip"
+            type="button"
+            data-lp-context=""
+            aria-pressed="true"
+          >
+            全部语境
+          </button>
+          {CONTEXT_LABELS.map((label) => (
+            <button
+              class="lp-chip"
+              type="button"
+              data-lp-context={label}
+              aria-pressed="false"
+            >
+              {label} ({contextCounts.get(label) ?? 0})
+            </button>
+          ))}
+        </div>
+
+        <div class="lp-q-actions-row">
+          <div class="lp-chip-row" role="group" aria-label="按掌握状态筛选">
+            <span class="lp-chip-group-label">状态：</span>
+            <button
+              class="lp-chip"
+              type="button"
+              data-lp-state="all"
+              aria-pressed="true"
+            >
+              全部状态
+            </button>
+            <button
+              class="lp-chip"
+              type="button"
+              data-lp-state="todo"
+              aria-pressed="false"
+            >
+              待复习
+            </button>
+            <button
+              class="lp-chip"
+              type="button"
+              data-lp-state="mastered"
+              aria-pressed="false"
+            >
+              已掌握
+            </button>
+          </div>
+
+          <button
+            class="lp-btn"
+            type="button"
+            data-lp-expand-all
+            data-expanded="false"
+          >
+            展开全部答案
+          </button>
+        </div>
+
+        <p class="lp-q-count" aria-live="polite" data-lp-q-count>
+          当前显示 {totalQuestions} / {totalQuestions} 题
+        </p>
+      </div>
+
+      {course.questionSections.map((section) => (
+        <div class="lp-q-group" id={section.id} data-lp-q-group={section.id}>
+          <div class="lp-q-group-head">
+            <h3 class="lp-q-group-title">{section.code} · {section.title}</h3>
+            <p class="lp-q-group-desc">
+              <InlineText text={section.description} />
+            </p>
+          </div>
+
+          <div class="lp-q-list">
+            {section.questionIds.map((qid) => {
+              const q = questionById.get(qid);
+              if (!q) return null;
+              const promptBlocks = parseQuestionPrompt(q.prompt);
+              return (
+                <article
+                  class="lp-q-card"
+                  id={`question-${q.id}`}
+                  data-lp-q-card={q.id}
+                  data-lp-q-proficiency={q.proficiency}
+                  data-lp-q-contexts={q.contexts.join(',')}
+                  data-lp-q-group-id={section.id}
+                >
+                  <div class="lp-q-card-head">
+                    <div class="lp-q-badges">
+                      <span class="lp-q-id">{q.id}</span>
+                      <span class={proficiencyClass(q.proficiency)}>{q.proficiency}</span>
+                      {q.contexts.map((ctx) => (
+                        <span class="lp-badge lp-badge--ctx">{ctx}</span>
+                      ))}
+                      {q.category && <span class="lp-badge">{q.category}</span>}
+                    </div>
+                    <button
+                      class="lp-master-toggle"
+                      type="button"
+                      data-lp-question={q.id}
+                      aria-pressed="false"
+                      aria-label={`标为已掌握（${q.id}）`}
+                    >
+                      <span data-lp-master-label>标为已掌握</span>
+                    </button>
+                  </div>
+
+                  <div class="lp-q-prompt">
+                    {promptBlocks.map((block) =>
+                      block.kind === 'code' ? (
+                        <pre class="lp-code-block" tabindex="0" role="region" aria-label={block.language ? `${block.language} 代码示例` : '代码示例'}><code data-lang={block.language}>{block.content}</code></pre>
+                      ) : (
+                        <p class="lp-q-prompt-text">
+                          <InlineText text={block.content} />
+                        </p>
+                      ),
+                    )}
+                  </div>
+
+                  <details class="lp-q-details" data-lp-q-details={q.id}>
+                    <summary class="lp-q-summary">
+                      <span>{q.followUp ? '展开参考要点与追问' : '展开参考要点'}</span>
+                      <svg
+                        class="lp-q-chevron"
+                        aria-hidden="true"
+                        width="14"
+                        height="14"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        stroke-width="2"
+                      >
+                        <path d="m6 9 6 6 6-6" />
+                      </svg>
+                    </summary>
+                    <div class="lp-q-body">
+                      <p class="lp-q-answer">
+                        <span class="lp-q-answer-label">参考要点：</span>
+                        <InlineText text={q.answer} />
+                      </p>
+                      {q.followUp && (
+                        <p class="lp-q-followup">
+                          <span class="lp-q-followup-label">追问：</span>
+                          <InlineText text={q.followUp} />
+                        </p>
+                      )}
+                    </div>
+                  </details>
+                </article>
+              );
+            })}
+          </div>
+        </div>
+      ))}
+
+      <p class="lp-empty" data-lp-q-empty hidden>
+        当前筛选条件下没有题目，可切换掌握程度、语境或状态查看全部题目。
+      </p>
+    </section>
+
+    <section class="lp-section" id="resources" aria-labelledby="resources-heading">
+      <div class="lp-section-head">
+        <h2 class="lp-section-title" id="resources-heading">{course.resourcesHeading}</h2>
+        <p class="lp-section-meta">{course.resourcesMeta}</p>
+      </div>
+
+      {videoResources.length > 0 && (
+        <div class="lp-video-grid">
+          {videoResources.map((video) => (
+            <article class="lp-video-card">
+              <span class="lp-video-tag">
+                {video.tag ??
+                  (video.category === 'main-video'
+                    ? (course.mainVideoLabel ?? 'Bilibili 课程 · 主选速览')
+                    : (course.backupVideoLabel ?? 'Bilibili 课程 · 专题查漏'))}
+              </span>
+              <a
+                class="lp-video-link"
+                href={video.url}
+                target="_blank"
+                rel="noreferrer"
+              >
+                {video.title} ↗
+              </a>
+              <p class="lp-video-note">
+                <InlineText text={video.note} />
+              </p>
+            </article>
+          ))}
+        </div>
+      )}
+
+      {(officialDocs.length > 0 || communityRefs.length > 0) && (
+        <details class="lp-resource-details" id="reference-index" open>
+          <summary class="lp-resource-summary">
+            <span>官方文档与公开题单参考（{officialDocs.length + communityRefs.length} 条）</span>
+            <svg
+              class="lp-chevron"
+              aria-hidden="true"
+              width="14"
+              height="14"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="2"
+            >
+              <path d="m6 9 6 6 6-6" />
+            </svg>
+          </summary>
+          <div class="lp-resource-body">
+            {officialDocs.length > 0 && (
+              <div class="lp-resource-group">
+                <h3>官方文档（核验语言与标准库行为）</h3>
+                <ul class="lp-resource-list">
+                  {officialDocs.map((item) => (
+                    <li>
+                      <a href={item.url} target="_blank" rel="noreferrer">{item.title} ↗</a>
+                      <span>
+                        <InlineText text={item.note} />
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {communityRefs.length > 0 && (
+              <div class="lp-resource-group">
+                <h3>公开题单与参考（整理改编用，非真题）</h3>
+                <ul class="lp-resource-list">
+                  {communityRefs.map((item) => (
+                    <li>
+                      <a href={item.url} target="_blank" rel="noreferrer">{item.title} ↗</a>
+                      <span>
+                        <InlineText text={item.note} />
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </div>
+        </details>
+      )}
+    </section>
+
+    <section class="lp-section" id="study-notes" aria-labelledby="study-notes-heading">
+      <div class="lp-section-head">
+        <h2 class="lp-section-title" id="study-notes-heading">学习目标与阅读说明</h2>
+        <p class="lp-section-meta">{course.overview.studyNote} · 进度仅存本机浏览器</p>
+      </div>
+      <p class="lp-goal-line lp-goal-line--plain">
+        <span class="lp-goal-label">学习目标</span>
+        <span>
+          <InlineText text={course.overview.goal} />
+        </span>
+      </p>
+      <aside class="lp-notes" aria-label="阅读与技术说明">
+        <ul>
+          {course.overview.boundaries.map((item) => (
+            <li>
+              <InlineText text={item} />
+            </li>
+          ))}
+        </ul>
+      </aside>
+    </section>
+  </div>
+</div>
+
+<script>
+  import {
+    clearProgress,
+    computeStats,
+    emptyProgress,
+    loadProgress,
+    safeGetLocalStorage,
+    updateAndSaveProgress,
+    type LearningProgress,
+    type ProgressMutation,
+  } from '../lib/progress';
+
+  (() => {
+    const rootEl = document.querySelector('[data-lp-root]');
+    if (!(rootEl instanceof HTMLElement)) return;
+
+    const storageKey = rootEl.dataset.storageKey ?? '';
+    const courseName = rootEl.dataset.courseName ?? '当前课程';
+    if (!storageKey) return;
+
+    const alertEl = document.querySelector<HTMLElement>('[data-lp-storage-alert]');
+    const statusEl = document.querySelector<HTMLElement>('[data-lp-status]');
+    const lessonStatsEl = document.querySelector<HTMLElement>('[data-lp-lesson-stats]');
+    const questionStatsEl = document.querySelector<HTMLElement>('[data-lp-question-stats]');
+    const lessonBarEl = document.querySelector<HTMLElement>('[data-lp-lesson-bar]');
+    const lessonFillEl = document.querySelector<HTMLElement>('[data-lp-lesson-fill]');
+    const questionBarEl = document.querySelector<HTMLElement>('[data-lp-question-bar]');
+    const questionFillEl = document.querySelector<HTMLElement>('[data-lp-question-fill]');
+    const clearBtn = document.querySelector<HTMLButtonElement>('[data-lp-clear]');
+    const expandAllBtn = document.querySelector<HTMLButtonElement>('[data-lp-expand-all]');
+    const qCountEl = document.querySelector<HTMLElement>('[data-lp-q-count]');
+    const qEmptyEl = document.querySelector<HTMLElement>('[data-lp-q-empty]');
+
+    const lessonInputs = Array.from(
+      document.querySelectorAll<HTMLInputElement>('[data-lp-lesson]'),
+    );
+    const questionButtons = Array.from(
+      document.querySelectorAll<HTMLButtonElement>('[data-lp-question]'),
+    );
+    const questionCards = Array.from(
+      document.querySelectorAll<HTMLElement>('[data-lp-q-card]'),
+    );
+    const questionGroups = Array.from(
+      document.querySelectorAll<HTMLElement>('[data-lp-q-group]'),
+    );
+    const questionDetails = Array.from(
+      document.querySelectorAll<HTMLDetailsElement>('[data-lp-q-details]'),
+    );
+    const proficiencyChips = Array.from(
+      document.querySelectorAll<HTMLButtonElement>('[data-lp-proficiency]'),
+    );
+    const contextChips = Array.from(
+      document.querySelectorAll<HTMLButtonElement>('[data-lp-context]'),
+    );
+    const stateChips = Array.from(
+      document.querySelectorAll<HTMLButtonElement>('[data-lp-state]'),
+    );
+    const jumpLinks = Array.from(
+      document.querySelectorAll<HTMLAnchorElement>('[data-lp-jump-question]'),
+    );
+
+    const lessonIds = lessonInputs
+      .map((el) => el.dataset.lpLesson ?? '')
+      .filter(Boolean);
+    const questionIds = questionButtons
+      .map((el) => el.dataset.lpQuestion ?? '')
+      .filter(Boolean);
+    const validLessonIds = new Set(lessonIds);
+    const validQuestionIds = new Set(questionIds);
+
+    const topicCodeById = new Map<string, string>();
+    const moduleLessonMap = new Map<string, string[]>();
+    for (const input of lessonInputs) {
+      const moduleId = input.dataset.lpWeekId ?? '';
+      const lessonId = input.dataset.lpLesson ?? '';
+      const code = input.dataset.lpTopicCode ?? lessonId;
+      if (!moduleId || !lessonId) continue;
+      topicCodeById.set(lessonId, code);
+      const list = moduleLessonMap.get(moduleId) ?? [];
+      list.push(lessonId);
+      moduleLessonMap.set(moduleId, list);
+    }
+
+    const storage = safeGetLocalStorage();
+    const loaded = loadProgress(storage, storageKey, validLessonIds, validQuestionIds);
+    let progress: LearningProgress = loaded.progress;
+    let isCorrupt = loaded.corrupt;
+    let corruptMessage = loaded.corrupt ? loaded.storageError : null;
+    let activeProficiency = '';
+    let activeContext = '';
+    let activeState: 'all' | 'todo' | 'mastered' = 'all';
+    let mutationQueue: Promise<void> = Promise.resolve();
+
+    function showAlert(message: string | null) {
+      if (!alertEl) return;
+      if (message) {
+        alertEl.textContent = message;
+        alertEl.hidden = false;
+      } else {
+        alertEl.textContent = '';
+        alertEl.hidden = true;
+      }
+    }
+
+    function announce(message: string) {
+      if (!statusEl) return;
+      statusEl.textContent = message;
+    }
+
+    function questionCountText(visibleCount: number): string {
+      return `当前显示 ${visibleCount} / ${questionIds.length} 题`;
+    }
+
+    function withProgressLock<T>(task: () => T): Promise<T> {
+      const lockManager = typeof navigator === 'undefined' ? undefined : navigator.locks;
+      if (lockManager) {
+        return lockManager.request(`ol-learning-progress:${storageKey}`, task);
+      }
+      return Promise.resolve(task());
+    }
+
+    function syncExpandAllButton() {
+      if (!expandAllBtn) return;
+      const visibleDetails = questionCards
+        .filter((card) => !card.hidden)
+        .map((card) => card.querySelector<HTMLDetailsElement>('[data-lp-q-details]'))
+        .filter((el): el is HTMLDetailsElement => el instanceof HTMLDetailsElement);
+      const allOpen = visibleDetails.length > 0 && visibleDetails.every((d) => d.open);
+      expandAllBtn.dataset.expanded = allOpen ? 'true' : 'false';
+      expandAllBtn.textContent = allOpen ? '收起全部答案' : '展开全部答案';
+    }
+
+    function renderFilters(announceCount = false): number {
+      const masteredSet = new Set(progress.masteredQuestions);
+      let visibleCount = 0;
+      const groupVisible = new Map<string, number>();
+
+      for (const card of questionCards) {
+        const qid = card.dataset.lpQCard ?? '';
+        const proficiency = card.dataset.lpQProficiency ?? '';
+        const contexts = (card.dataset.lpQContexts ?? '')
+          .split(',')
+          .map((item) => item.trim())
+          .filter(Boolean);
+        const groupId = card.dataset.lpQGroupId ?? '';
+        const isMastered = masteredSet.has(qid);
+
+        const profOk = !activeProficiency || proficiency === activeProficiency;
+        const ctxOk = !activeContext || contexts.includes(activeContext);
+        const stateOk =
+          activeState === 'all' ||
+          (activeState === 'mastered' && isMastered) ||
+          (activeState === 'todo' && !isMastered);
+
+        const show = profOk && ctxOk && stateOk;
+        card.hidden = !show;
+        if (show) {
+          visibleCount += 1;
+          groupVisible.set(groupId, (groupVisible.get(groupId) ?? 0) + 1);
+        }
+      }
+
+      for (const group of questionGroups) {
+        const groupId = group.dataset.lpQGroup ?? '';
+        group.hidden = (groupVisible.get(groupId) ?? 0) === 0;
+      }
+
+      for (const chip of proficiencyChips) {
+        chip.setAttribute(
+          'aria-pressed',
+          (chip.dataset.lpProficiency ?? '') === activeProficiency ? 'true' : 'false',
+        );
+      }
+      for (const chip of contextChips) {
+        chip.setAttribute(
+          'aria-pressed',
+          (chip.dataset.lpContext ?? '') === activeContext ? 'true' : 'false',
+        );
+      }
+      for (const chip of stateChips) {
+        chip.setAttribute(
+          'aria-pressed',
+          (chip.dataset.lpState ?? 'all') === activeState ? 'true' : 'false',
+        );
+      }
+
+      if (qCountEl) {
+        qCountEl.textContent = questionCountText(visibleCount);
+      }
+      if (qEmptyEl) {
+        qEmptyEl.hidden = visibleCount > 0;
+      }
+      if (announceCount) {
+        announce(`已筛选，${questionCountText(visibleCount)}。`);
+      }
+      syncExpandAllButton();
+      return visibleCount;
+    }
+
+    function renderProgress() {
+      const doneSet = new Set(progress.completedLessons);
+      const masteredSet = new Set(progress.masteredQuestions);
+
+      for (const input of lessonInputs) {
+        const id = input.dataset.lpLesson ?? '';
+        const checked = doneSet.has(id);
+        input.checked = checked;
+        const row = input.closest('[data-lp-lesson-row]');
+        if (row) row.classList.toggle('is-done', checked);
+      }
+
+      for (const btn of questionButtons) {
+        const id = btn.dataset.lpQuestion ?? '';
+        const mastered = masteredSet.has(id);
+        btn.setAttribute('aria-pressed', mastered ? 'true' : 'false');
+        btn.setAttribute(
+          'aria-label',
+          mastered ? `已掌握（${id}），点击取消` : `标为已掌握（${id}）`,
+        );
+        const labelSpan = btn.querySelector('[data-lp-master-label]');
+        if (labelSpan) labelSpan.textContent = mastered ? '已掌握' : '标为已掌握';
+        const card = btn.closest('[data-lp-q-card]');
+        if (card) card.classList.toggle('is-mastered', mastered);
+      }
+
+      const lessonStats = computeStats(lessonIds, doneSet);
+      const questionStats = computeStats(questionIds, masteredSet);
+
+      if (lessonStatsEl) {
+        lessonStatsEl.textContent = `${lessonStats.done} / ${lessonStats.total} 项（${lessonStats.percent}%）`;
+      }
+      if (lessonBarEl) {
+        lessonBarEl.setAttribute('aria-valuenow', String(lessonStats.done));
+      }
+      if (lessonFillEl) {
+        lessonFillEl.style.width = `${lessonStats.percent}%`;
+      }
+
+      if (questionStatsEl) {
+        questionStatsEl.textContent = `${questionStats.done} / ${questionStats.total} 题（${questionStats.percent}%）`;
+      }
+      if (questionBarEl) {
+        questionBarEl.setAttribute('aria-valuenow', String(questionStats.done));
+      }
+      if (questionFillEl) {
+        questionFillEl.style.width = `${questionStats.percent}%`;
+      }
+
+      for (const [moduleId, mLessons] of moduleLessonMap.entries()) {
+        const stats = computeStats(mLessons, doneSet);
+        const weekEl = document.querySelector(`[data-lp-week-progress="${moduleId}"]`);
+        const sideEl = document.querySelector(`[data-lp-side-week="${moduleId}"]`);
+        const text = `${stats.done} / ${stats.total} 项`;
+        if (weekEl) weekEl.textContent = text;
+        if (sideEl) sideEl.textContent = text;
+      }
+
+      renderFilters();
+    }
+
+    async function applyAndPersist(mutation: ProgressMutation, message: string) {
+      const result = await withProgressLock(() =>
+        updateAndSaveProgress(
+          storage,
+          storageKey,
+          progress,
+          isCorrupt,
+          mutation,
+          validLessonIds,
+          validQuestionIds,
+        ),
+      );
+      progress = result.progress;
+      isCorrupt = result.corrupt;
+      if (result.corrupt && result.error) corruptMessage = result.error;
+      if (result.ok) corruptMessage = null;
+      renderProgress();
+      if (!result.ok) {
+        showAlert(result.error);
+        announce(
+          result.corrupt
+            ? `${message}（本机进度已损坏，未覆盖原数据）`
+            : `${message}（未能写入本机存储）`,
+        );
+      } else {
+        showAlert(null);
+        announce(message);
+      }
+    }
+
+    function enqueueMutation(factory: () => { mutation: ProgressMutation; message: string }) {
+      mutationQueue = mutationQueue
+        .then(async () => {
+          const next = factory();
+          await applyAndPersist(next.mutation, next.message);
+        })
+        .catch(() => undefined);
+    }
+
+    showAlert(loaded.storageError);
+    renderProgress();
+
+    window.addEventListener('storage', (event) => {
+      if (event.key !== storageKey && event.key !== null) return;
+      if (event.key === storageKey && event.newValue === null) {
+        if (isCorrupt) {
+          showAlert(corruptMessage);
+          return;
+        }
+        progress = emptyProgress();
+        isCorrupt = false;
+        corruptMessage = null;
+        showAlert(null);
+        renderProgress();
+        return;
+      }
+      if (isCorrupt) {
+        showAlert(corruptMessage);
+        return;
+      }
+      const synced = loadProgress(storage, storageKey, validLessonIds, validQuestionIds);
+      if (synced.corrupt) {
+        isCorrupt = true;
+        corruptMessage = synced.storageError;
+        showAlert(corruptMessage);
+        renderProgress();
+        return;
+      }
+      progress = synced.progress;
+      isCorrupt = false;
+      corruptMessage = null;
+      showAlert(synced.storageError);
+      renderProgress();
+    });
+
+    for (const input of lessonInputs) {
+      input.addEventListener('change', () => {
+        const id = input.dataset.lpLesson ?? '';
+        if (!validLessonIds.has(id)) return;
+        const isNowDone = input.checked;
+        const code = topicCodeById.get(id) ?? id;
+        enqueueMutation(() => ({
+          mutation: { kind: 'lesson', id, active: isNowDone },
+          message: isNowDone
+            ? `已标记 ${code} 完成。`
+            : `已取消 ${code} 完成标记。`,
+        }));
+      });
+    }
+
+    for (const btn of questionButtons) {
+      btn.addEventListener('click', () => {
+        const id = btn.dataset.lpQuestion ?? '';
+        if (!validQuestionIds.has(id)) return;
+        enqueueMutation(() => {
+          const isMastered = !progress.masteredQuestions.includes(id);
+          return {
+            mutation: { kind: 'question', id, active: isMastered },
+            message: isMastered
+              ? `已标记 ${id} 为已掌握。`
+              : `已取消 ${id} 的已掌握标记。`,
+          };
+        });
+      });
+    }
+
+    for (const chip of proficiencyChips) {
+      chip.addEventListener('click', () => {
+        activeProficiency = chip.dataset.lpProficiency ?? '';
+        renderFilters(true);
+      });
+    }
+
+    for (const chip of contextChips) {
+      chip.addEventListener('click', () => {
+        activeContext = chip.dataset.lpContext ?? '';
+        renderFilters(true);
+      });
+    }
+
+    for (const chip of stateChips) {
+      chip.addEventListener('click', () => {
+        const raw = chip.dataset.lpState ?? 'all';
+        activeState = raw === 'todo' || raw === 'mastered' ? raw : 'all';
+        renderFilters(true);
+      });
+    }
+
+    if (expandAllBtn) {
+      expandAllBtn.addEventListener('click', () => {
+        const expand = expandAllBtn.dataset.expanded !== 'true';
+        for (const card of questionCards) {
+          if (card.hidden) continue;
+          const details = card.querySelector<HTMLDetailsElement>('[data-lp-q-details]');
+          if (details) details.open = expand;
+        }
+        syncExpandAllButton();
+      });
+    }
+
+    for (const details of questionDetails) {
+      details.addEventListener('toggle', syncExpandAllButton);
+    }
+
+    for (const link of jumpLinks) {
+      link.addEventListener('click', () => {
+        const qid = link.dataset.lpJumpQuestion ?? '';
+        const card = document.getElementById(`question-${qid}`);
+        if (!(card instanceof HTMLElement)) return;
+        if (card.hidden) {
+          activeProficiency = '';
+          activeContext = '';
+          activeState = 'all';
+          renderFilters();
+        }
+        const details = card.querySelector<HTMLDetailsElement>('[data-lp-q-details]');
+        if (details) details.open = true;
+        syncExpandAllButton();
+      });
+    }
+
+    const legendAnchorLinks = Array.from(
+      document.querySelectorAll<HTMLAnchorElement>('a[href="#label-legend"]'),
+    );
+    const legendDetails = document.getElementById('label-legend');
+    for (const link of legendAnchorLinks) {
+      link.addEventListener('click', () => {
+        if (legendDetails instanceof HTMLDetailsElement) {
+          legendDetails.open = true;
+        }
+      });
+    }
+
+    if (clearBtn) {
+      clearBtn.addEventListener('click', async () => {
+        const confirmed = window.confirm(
+          `确定要清除本机保存的全部 ${courseName} 学习进度（知识点与已掌握题目）吗？此操作无法撤销。`,
+        );
+        if (!confirmed) {
+          announce('已取消清除学习进度。');
+          return;
+        }
+        mutationQueue = mutationQueue
+          .then(async () => {
+            const result = await withProgressLock(() => clearProgress(storage, storageKey));
+            if (!result.ok) {
+              showAlert(result.error);
+              renderProgress();
+              announce(`未能清除本机存储，保留本次页面的 ${courseName} 勾选状态。`);
+            } else {
+              progress = emptyProgress();
+              isCorrupt = false;
+              corruptMessage = null;
+              showAlert(null);
+              renderProgress();
+              announce(`已清除本机保存的 ${courseName} 学习进度。`);
+            }
+          })
+          .catch(() => undefined);
+      });
+    }
+  })();
+</script>

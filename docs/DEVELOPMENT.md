@@ -145,6 +145,21 @@ pnpm run verify
 
 日常开发可用 `pnpm run verify:fast`（边界检查 + 同步 + 内容校验 + 全量单元快测 + 类型检查）或 `pnpm run verify:changed`（按变更路由增量验证）；也可单独运行 `pnpm run test:unit` 或 `pnpm run check:boundaries`。单独复测导入冲突、并发、回滚、损坏和恢复可运行 `pnpm run test:storage`。`pnpm run test:daily` 在临时库中验证稿件与原文变更、主文深度下限（含短稿、隐藏标签与标点/实体空白凑字、伪造阅读时长、重复灌水、历史短稿跳过、合格候补接替、旧期冻结、副栏和手动稿核验）、同日并发发刊、中断回滚、缺稿及缺图回退。完整验收为各组用例分配临时私人目录和独立端口（14323 至 14342 之间），并检查 4322 端口的演示站。私人站构建写入 `apps/magazine/build/private/`，静态样刊写入 `apps/magazine/dist/`。
 
+## 编程学习独立应用
+
+[apps/learning](../apps/learning/README.md) 是独立的静态本机学习应用，默认监听 [127.0.0.1:4326](http://127.0.0.1:4326/)，仅通过私人杂志顶栏「学习」链接连接，互不导入内部代码。`pnpm run private` **不会**启动该应用，需另开终端运行：
+
+```bash
+pnpm run learning            # 构建并启动 http://127.0.0.1:4326/
+pnpm run dev:learning        # 开发模式
+pnpm run start:learning      # 仅启动已构建的 apps/learning/dist/
+pnpm run test:learning:unit  # 课程数据、安全解析与进度单测
+pnpm run typecheck:learning  # Astro + TypeScript 检查
+pnpm run test:learning:e2e   # 构建并运行 Playwright 验收（端口 14346）
+```
+
+复用仓库根目录已安装依赖，无需额外安装。只改 `apps/learning/` 时，`pnpm run verify:changed` 仅执行边界检查、学习应用构建、类型检查与单测/E2E。
+
 ## AI Radar 独立验证
 
 专栏[配置和运行说明](../apps/ai-radar/README.md)与[八项验收场景](ai-radar.md#5-首版范围与验收)单独维护。只改专栏时，`pnpm run verify:changed` 选择跨包导入检查、专栏构建和测试，不启动杂志。快速验证执行专栏类型检查和离线测试。全仓验证还会构建专栏，并用浏览器检查收藏、往期和只读评估。专栏外的私人站入口只链接到默认本机端口，修改入口后按原流程重建私人站。

@@ -1,0 +1,20 @@
+{
+  "name": "@optimal-life/learning",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "面向 Java 开发者的 Python、Go、TypeScript 代码阅读与自测本地应用",
+  "engines": {
+    "node": ">=22.23.4",
+    "pnpm": ">=9.0.0"
+  },
+  "scripts": {
+    "build": "node ./bin/run-tool.mjs astro build --config astro.config.ts",
+    "dev": "node ./bin/run-tool.mjs astro dev --config astro.config.ts --host 127.0.0.1 --port 4326",
+    "preview": "node ./bin/run-tool.mjs astro preview --config astro.config.ts --host 127.0.0.1 --port 4326",
+    "start": "node ./bin/serve.ts",
+    "typecheck": "node ./bin/run-tool.mjs astro sync --config astro.config.ts && node ./bin/run-tool.mjs astro check --noSync --root . && node ./bin/run-tool.mjs tsc -p tsconfig.json --noEmit",
+    "test": "node ./bin/run-tool.mjs tsx tests/unit/learning.ts",
+    "test:e2e": "node ./bin/run-tool.mjs astro build --config astro.config.ts && node ./bin/run-tool.mjs playwright test --config playwright.config.ts"
+  }
+}
