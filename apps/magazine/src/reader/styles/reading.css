@@ -406,7 +406,6 @@
   min-width: 0;
 }
 
-.prose > .wide-band,
 .prose > .table-scroll,
 .prose > .editorial-chart {
   grid-column: wide;

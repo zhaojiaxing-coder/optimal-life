@@ -1,5 +1,4 @@
 ---
-import '../styles/personal-article.css';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import PersonalTopBar from './PersonalTopBar.astro';
 import {
@@ -204,7 +203,6 @@ const photoSlot = secondarySlots.find((s) => s.slotKey === 'artWork');
     </>
   ) : (
     <div class="site-shell">
-    {archive && <p><a href="/issues/">← 全部往期</a></p>}
     <slot />
     <!-- Lead Feature Spread -->
     <article style={!leadData.cover ? "display:block; max-width:48rem; margin-inline:auto" : undefined} class="lead-spread" aria-labelledby="lead-article-title" data-issue-card={leadData.slug}>
@@ -307,9 +305,9 @@ const photoSlot = secondarySlots.find((s) => s.slotKey === 'artWork');
 
                 <p class="card-deck">{essaySlot.work.data.deck}</p>
 
-                {!personal && <blockquote class="card-quote">
+                <blockquote class="card-quote">
                   “同样是花在路上的时间，一段只剩下‘赶紧结束’的忍耐，另一段却悄悄接住了白天的余波。”
-                </blockquote>}
+                </blockquote>
               </div>
 
               <div>
@@ -321,7 +319,7 @@ const photoSlot = secondarySlots.find((s) => s.slotKey === 'artWork');
                   <span>{PROCESSING_MODE_LABELS[essaySlot.work.data.processingMode]}</span>
                 </div>
                 <a class="card-footer-link" href={href(essaySlot.work.data.slug)}>
-                  {personal ? "阅读全文" : "翻开散文"} <span aria-hidden="true">→</span>
+                  翻开散文 <span aria-hidden="true">→</span>
                 </a>
               </div>
             </article>
@@ -353,7 +351,7 @@ const photoSlot = secondarySlots.find((s) => s.slotKey === 'artWork');
               <div class="card-badge-row">
                 <span class="kicker">{guideSlot.sectionLabel}</span>
                 <span class="badge badge--accent">
-                  {WORK_KIND_LABELS[guideSlot.work.data.kind]}{!personal && " · 英文原文"}
+                  {WORK_KIND_LABELS[guideSlot.work.data.kind]} · 英文原文
                 </span>
               </div>
 
@@ -368,11 +366,11 @@ const photoSlot = secondarySlots.find((s) => s.slotKey === 'artWork');
               <div class="meta-line">
                 <span>{formatCreditsLine(guideSlot.work.data)}</span>
                 <span aria-hidden="true">·</span>
-                <span>{personal ? guideSlot.work.data.topic : "免费公开原站"}</span>
+                <span>免费公开原站</span>
               </div>
 
               <a class="card-footer-link" href={href(guideSlot.work.data.slug)}>
-                {personal ? "阅读全文" : "阅读导读与原站入口"} <span aria-hidden="true">→</span>
+                阅读导读与原站入口 <span aria-hidden="true">→</span>
               </a>
             </article>
           )}
@@ -406,7 +404,7 @@ const photoSlot = secondarySlots.find((s) => s.slotKey === 'artWork');
             <div class="card-badge-row">
               <span class="kicker">{photoSlot.sectionLabel}</span>
               <span class="badge">
-                {personal ? (photoSlot.work.data.photos.length ? photoSlot.work.data.photos.length + " 幅图版" : WORK_KIND_LABELS[photoSlot.work.data.kind]) : photoSlot.work.data.photos.length+" 幅实景图版 · 横竖幅完整构图"}
+                {photoSlot.work.data.photos.length} 幅实景图版 · 横竖幅完整构图
               </span>
             </div>
 
@@ -421,7 +419,7 @@ const photoSlot = secondarySlots.find((s) => s.slotKey === 'artWork');
             <div class="meta-line">
               <span>{formatCreditsLine(photoSlot.work.data)}</span>
               <span aria-hidden="true">·</span>
-              <span>{personal ? photoSlot.work.data.topic : "先看画面，注记按需展开"}</span>
+              <span>先看画面，注记按需展开</span>
             </div>
 
             <a class="card-footer-link" href={href(photoSlot.work.data.slug)}>

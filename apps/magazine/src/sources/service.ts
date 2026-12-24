@@ -1,5 +1,5 @@
-import { createHash } from 'node:crypto';
 import { load } from 'cheerio';
+import { digest } from '@server/storage/database';
 
 export interface Job {
   topic: string;
@@ -47,7 +47,23 @@ export interface Article {
 }
 
 const clean = (value: string) => value.replace(/\s+/g, ' ').trim();
-export const hash = (text: string) => createHash('sha256').update(text).digest('hex');
+export const hash = (text: string): string => digest(text);
+
+export function parseRetryAfterMs(header?: string | null, now = Date.now()): number | undefined {
+  if (!header) return undefined;
+  const trimmed = header.trim();
+  if (/^\d+$/.test(trimmed)) return Number(trimmed) * 1000;
+  const at = Date.parse(trimmed);
+  return Number.isFinite(at) ? Math.max(0, at - now) : undefined;
+}
+
+export function retryAtFromHeader(
+  header?: string | null,
+  now = Date.now(),
+  fallbackMs = 3_600_000,
+): number {
+  return now + (parseRetryAfterMs(header, now) ?? fallbackMs);
+}
 
 export function parseArticle(job: Job, raw: string, permission = ''): Article {
   return extract(job, raw, permission).article;
@@ -218,7 +234,10 @@ export async function readUrl(url: string, previous: Validators = {}) {
   let size = 0;
   for await (const chunk of response.body) {
     size += chunk.length;
-    if (size > 4_000_000) throw new Error('超出单篇大小限制');
+    if (size > 4_000_000) {
+      await response.body.cancel();
+      throw new Error('超出单篇大小限制');
+    }
     chunks.push(Buffer.from(chunk));
   }
   return { text: Buffer.concat(chunks).toString('utf8'), validators };
@@ -335,6 +354,9 @@ export async function collect<T extends Task, R>(
         );
       try {
         await Promise.race(events);
+      } catch (err) {
+        await Promise.allSettled([...busy.values()].map((b) => b.done));
+        throw err;
       } finally {
         clearTimeout(timer);
       }

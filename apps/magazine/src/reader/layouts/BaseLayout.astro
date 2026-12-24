@@ -86,6 +86,8 @@ const {
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{title}</title>
     <meta name="description" content={description} />
+    <meta name="referrer" content="no-referrer" />
+    <slot name="head" />
 
     <!-- Synchronous pre-paint preference restore to prevent first-frame flash (A4) -->
     <script is:inline>
@@ -135,7 +137,7 @@ const {
     {compactArticle ? (
       <slot name="header" />
     ) : (
-      <Masthead {shared} personal={personal} issue={issue} currentPath={currentPath} />
+      <Masthead {shared} issue={issue} currentPath={currentPath} />
     )}
 
     <main id="main-content" tabindex="-1">

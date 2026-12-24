@@ -8,8 +8,22 @@ import type { StoredWork } from '@server/library/work-queries';
 
 export class ShareConflictError extends Error {}
 
-export const decision = ShareDecisionSchema;
-export type Decision = ShareDecision;
+const MIME_TO_EXT: Readonly<Record<string, string>> = Object.freeze({
+  'image/jpeg': 'jpeg',
+  'image/png': 'png',
+  'image/webp': 'webp',
+  'image/avif': 'avif',
+  'image/gif': 'gif',
+});
+
+function imageExt(mime: unknown): string {
+  const ext = typeof mime === 'string' ? MIME_TO_EXT[mime] : undefined;
+  if (!ext) throw new ShareConflictError('不支持的图片类型');
+  return ext;
+}
+
+const LICENSE_NEGATION_RE =
+  /(?:未经|未获|无|不|禁止|严禁|未取得).{0,4}许可|许可(?:未知|不明|待核|未确认|已过期)/;
 
 function details(db: DB, slug: string, version: string) {
   const row = db.prepare('SELECT * FROM versions WHERE slug=? AND version=?').get(slug, version);
@@ -61,7 +75,7 @@ export function describe(db: DB, slug: string, version: string) {
 function project(item: ReturnType<typeof details>) {
   const { data: d, html, headings } = item.entry;
   const paths = new Map(
-    item.media.map((m) => ['/media/' + m.hash, '/media/' + m.hash + '.' + String(m.mime).slice(6)]),
+    item.media.map((m) => ['/media/' + m.hash, '/media/' + m.hash + '.' + imageExt(m.mime)]),
   );
   const used = new Set<string>();
   const image = (src: string) => {
@@ -74,9 +88,11 @@ function project(item: ReturnType<typeof details>) {
   $('img').each((_, el) => {
     const img = $(el);
     const figure = img.closest('figure');
+    const captionText = figure.find('figcaption').text();
     if (
       !img.attr('alt')?.trim() ||
-      !figure.find('figcaption').text().includes('许可') ||
+      !captionText.includes('许可') ||
+      LICENSE_NEGATION_RE.test(captionText) ||
       !figure.find('figcaption a[href^="https://"]').length
     )
       throw new ShareConflictError('正文图片缺少说明、许可或来源页');
@@ -142,8 +158,8 @@ function removePrevious(root: string, previous: unknown) {
   }
 }
 
-export function change(db: DB, root: string, input: Decision) {
-  const { slug, version, action, assets, token, confirmed } = decision.parse(input);
+export function change(db: DB, root: string, input: ShareDecision) {
+  const { slug, version, action, assets, token, confirmed } = ShareDecisionSchema.parse(input);
   const previous = transaction(db, () => {
     const item = details(db, slug, version);
     const state = describeItem(db, slug, item);
@@ -201,7 +217,7 @@ export function selection(db: DB, root: string) {
     if (item.fingerprint !== row.fingerprint || JSON.stringify(item.assets) !== row.assets)
       throw new ShareConflictError('核准版本摘要不符');
     checkMedia(db, root, item.id);
-    for (const m of item.media) files.set(String(m.hash), String(m.mime).slice(6));
+    for (const m of item.media) files.set(String(m.hash), imageExt(m.mime));
     return project(item);
   });
   return { entries, files, key: digest(JSON.stringify(rows)) };

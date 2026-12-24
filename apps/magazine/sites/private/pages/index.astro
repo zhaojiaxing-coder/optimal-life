@@ -1,5 +1,5 @@
 ---
-import '@/styles/pages-common.css';
+import '@/styles/personal-article.css';
 import { listLibraryWorks } from '../catalog-query';
 import { readEdition } from '@server/publishing/edition';
 import { read, study } from '../db';
@@ -28,7 +28,12 @@ try {
         const entry=readableWork(db,String(pos.slug),String(pos.version));
         if(entry){
           const part=entry.html.indexOf('id="'+pos.anchor+'"');
-          const section=entry.headings.filter(h=>entry.html.indexOf('id="'+h.slug+'"')<=part).at(-1);
+          const section=part===-1
+            ? undefined
+            : entry.headings.filter(h=>{
+                const idx=entry.html.indexOf('id="'+h.slug+'"');
+                return idx!==-1 && idx<=part;
+              }).at(-1);
           return {ready,resolved,revisedLead,editionMode,resume:{title:entry.data.title,section:section?.text,
             href:`/works/${entry.data.slug}/?v=${encodeURIComponent(entry.data.version)}#${encodeURIComponent(String(pos.anchor))}`}};
         }

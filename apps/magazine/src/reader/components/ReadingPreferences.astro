@@ -275,10 +275,11 @@ const { compact = false } = Astro.props;
     document.addEventListener('click', function (ev) {
       var target = ev.target;
       if (!(target instanceof Node)) return;
+      var link = target instanceof Element ? target.closest('a[href]') : null;
+      var shouldCloseForLink = Boolean(link && !link.closest('[data-keep-popover]'));
       var popovers = getCompactPopovers();
       for (var j = 0; j < popovers.length; j++) {
-        if (popovers[j].open && (!popovers[j].contains(target) ||
-          (target instanceof Element && target.closest('a[href]')))) {
+        if (popovers[j].open && (!popovers[j].contains(target) || shouldCloseForLink)) {
           popovers[j].open = false;
         }
       }

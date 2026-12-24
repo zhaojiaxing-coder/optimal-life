@@ -259,6 +259,7 @@ html[data-surface='personal-article'] .pa-edition-banner {
 }
 
 .pa-layout--issue .resume-line .kicker {
+  flex: none;
   color: var(--ink-secondary);
   font-size: 0.875rem;
   font-weight: 450;

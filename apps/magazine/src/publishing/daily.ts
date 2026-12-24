@@ -74,17 +74,17 @@ function select(db: DB, root: string, day: string) {
 // A plan is never a visible row. Retrying after a crash reads the committed issue or rebuilds.
 export function daily(db: DB, root: string, now = new Date(), preview = false) {
   const day = localDay(now);
-  return transaction(db, () => {
+  const run = () => {
     const existing = db.prepare('SELECT data FROM issues WHERE day=?').get(day);
-    const latest = db.prepare('SELECT max(number) AS number,max(day) AS day FROM issues').get();
-    const { picks, leads, skipped } = select(db, root, day);
     if (existing)
       return {
         state: 'issued',
         item: JSON.parse(String(existing.data)) as IssueData,
-        leads,
-        skipped,
+        leads: 0,
+        skipped: [] as string[],
       };
+    const latest = db.prepare('SELECT max(number) AS number,max(day) AS day FROM issues').get();
+    const { picks, leads, skipped } = select(db, root, day);
     if (latest?.day && String(latest.day) > day) throw new Error('已有更晚的期次，请核对本机日期');
     if (!picks.leadWork) return { state: 'waiting', leads, skipped, item: undefined };
     const number = Number(latest?.number ?? 0) + 1;
@@ -109,5 +109,6 @@ export function daily(db: DB, root: string, now = new Date(), preview = false) {
       leads: preview ? leads : leads - 1,
       skipped,
     };
-  });
+  };
+  return transaction(db, run, preview ? 'DEFERRED' : 'IMMEDIATE');
 }

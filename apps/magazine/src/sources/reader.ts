@@ -4,6 +4,7 @@ import { needsReview, type Article } from './service';
 import { controls, historyView, safe, type View } from './feedback-view';
 import { active, labels } from './preferences';
 import { SHELF_THEME_CSS, SURFACE_COLORS, THEME_PREPAINT_SCRIPT } from '@/lib/theme-colors';
+import { parseConfiguredPort } from '@server/storage/database';
 
 function personal(row: Ranked) {
   const amount = row.adjustment;
@@ -102,7 +103,7 @@ export function reader(
   rows: Ranked[] = [],
   view: View = { history: new Map(), now: Date.now() },
 ) {
-  const privateOrigin = `http://127.0.0.1:${process.env.PORT || '4323'}`;
+  const privateOrigin = `http://127.0.0.1:${parseConfiguredPort(process.env.PORT) ?? '4323'}`;
   const reviews = new Map(rows.map((row) => [row.article.digest, row]));
   const score = (a: Article) => reviews.get(a.digest)?.priority ?? -1;
   const rated = (a: Article) => {
@@ -149,18 +150,20 @@ export function reader(
   const themeSync = view.live ? `<script>${THEME_PREPAINT_SCRIPT}</script>` : '';
   const p = SURFACE_COLORS.personal;
   const headerNav = view.live
-    ? `<nav class="shelf-nav" aria-label="站点导航"><a href="/">今日</a><a href="/library/">文章库</a><a href="/issues/">往期</a><a href="/search/">检索</a><a href="/study/">书房</a><a href="#list">按方向找文章</a></nav>`
+    ? `<nav class="shelf-nav" aria-label="站点导航"><a href="/">今日</a><a href="/library/">文章库</a><a href="/issues/">往期</a><a href="/search/">检索</a><a href="/study/">书房</a><a href="/shelf" aria-current="page">选题书架</a><a href="#list">按方向找文章</a></nav>`
     : `<p><a href="${safe(privateOrigin)}/shelf" rel="noreferrer">打开可反馈的私人书架</a> · 如未启动，请在项目内运行 <code>pnpm run private</code>。当前是离线快照。</p>`;
   return `<!doctype html><html lang="zh-Hans" data-theme="auto"><head><meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="referrer" content="no-referrer">
   <title>高品质生活 · 私人采编书架</title>
   ${themeSync}
   ${view.live ? '<link rel="stylesheet" href="/feedback.css"><script defer src="/feedback.js"></script>' : ''}
   <style>
   body{margin:auto;padding:5vh 5vw 15vh;max-width:49rem;color:${p.lightInk};background:${p.lightBg};font:18px/1.8 system-ui;overflow-wrap:anywhere}
   h1,h2,h3{font-family:Georgia,Songti SC,serif;line-height:1.4}h1{font-size:2.3rem}h2{margin:0}
-  a,summary{color:${p.lightAccent};text-underline-offset:4px}summary{cursor:pointer}small{color:${p.lightMuted}}
+  a,summary{color:var(--accent);text-underline-offset:4px}summary{cursor:pointer}small{color:${p.lightMuted}}
   .shelf-nav{display:flex;flex-wrap:wrap;gap:.5rem 1.25rem;margin:.75rem 0}
+  .shelf-nav a[aria-current='page']{font-weight:650;text-decoration:underline 2px;text-underline-offset:.4em}
   #list{display:grid;grid-template-columns:repeat(auto-fit,minmax(218px,1fr));gap:.45rem}
   li{margin:1rem 0;padding-left:.3rem}ol{padding-left:1.5rem}.review{border-left:2px solid #9998;padding-left:1rem;margin:1rem 0}article:target{border-top:3px solid currentColor}article{scroll-margin-top:1.2rem}
   section{border-top:2px solid;margin-top:3rem;padding-top:1.5rem}

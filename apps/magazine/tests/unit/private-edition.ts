@@ -170,7 +170,7 @@ try {
   assert.equal(daily(db, root, tomorrow, true).state, 'waiting');
   const snap = await snapshot(root, join(temp, 'backup'));
   writeFileSync(file, '{}');
-  assert.equal(daily(db, root, tomorrow, true).item?.leadWork.slug, 'replacement');
+  assert.equal(daily(db, root, tomorrow, true).item!.leadWork.slug, 'replacement');
   const target = join(temp, 'restored');
   await restore(snap, target);
   const copy = openLibrary(target);

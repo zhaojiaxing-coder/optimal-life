@@ -1,9 +1,8 @@
-import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
-import path from 'node:path';
+import { readdirSync, readFileSync } from 'node:fs';
 import { resolveIssue, type ResolvedIssue, type WorkEntry } from '@/lib/content';
 import { issueDataSchema, type IssueSlot } from '@/lib/schemas';
 import { assessWork } from '@server/publishing/reading-length';
-import { type DB, home, outside } from '@server/storage/database';
+import { type DB, home, resolveOutsideFile, resolveOutsideSubdir } from '@server/storage/database';
 import { issue, work, localDay } from '@server/library/work-queries';
 
 export interface EditionOptions {
@@ -29,38 +28,14 @@ export function parseIssueNumber(raw: string | number | null | undefined): numbe
   return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : undefined;
 }
 
-function isWithin(parent: string, child: string): boolean {
-  const rel = path.relative(parent, child);
-  return Boolean(rel) && rel !== '..' && !rel.startsWith('..' + path.sep) && !path.isAbsolute(rel);
-}
-
 function resolveEditionsDir(root: string): string | undefined {
-  const safeRoot = outside(root);
-  if (!existsSync(safeRoot)) return undefined;
-  const realRoot = realpathSync(safeRoot);
-  outside(realRoot);
-  const editionsDir = path.join(realRoot, 'editorial', 'editions');
-  if (!existsSync(editionsDir)) return undefined;
-  if (!lstatSync(editionsDir).isDirectory()) return undefined;
-  const realDir = realpathSync(editionsDir);
-  outside(realDir);
-  if (!isWithin(realRoot, realDir)) return undefined;
-  return realDir;
+  return resolveOutsideSubdir(root, 'editorial', 'editions');
 }
 
 function editionFilePath(root: string, issueNumber: number): string | undefined {
   const validNumber = parseIssueNumber(issueNumber);
   if (validNumber === undefined) return undefined;
-  const realDir = resolveEditionsDir(root);
-  if (!realDir) return undefined;
-  const fileName = `${validNumber}.json`;
-  const candidate = path.join(realDir, fileName);
-  if (!existsSync(candidate)) return undefined;
-  if (!lstatSync(candidate).isFile()) return undefined;
-  const realFile = realpathSync(candidate);
-  outside(realFile);
-  if (path.relative(realDir, realFile) !== fileName) return undefined;
-  return realFile;
+  return resolveOutsideFile(root, ['editorial', 'editions'], `${validNumber}.json`);
 }
 
 /**
@@ -133,7 +108,12 @@ export function resolveEdition(
 
     const resolved = resolveIssue(candidate, entries);
     return { resolved, original, isOverridden: true };
-  } catch {
+  } catch (error) {
+    console.warn(
+      '换刊编排读取失败，已回退原始期次',
+      original.issue.issueNumber,
+      error instanceof Error ? error.message : String(error),
+    );
     return fallback;
   }
 }
@@ -170,7 +150,11 @@ export function listOverriddenEditions(
       if (ed?.isOverridden) editions.push(ed);
     }
     return editions;
-  } catch {
+  } catch (error) {
+    console.warn(
+      '读取换刊编排列表失败',
+      error instanceof Error ? error.message : String(error),
+    );
     return [];
   }
 }

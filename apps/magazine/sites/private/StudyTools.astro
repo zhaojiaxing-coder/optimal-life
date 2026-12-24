@@ -3,51 +3,46 @@ interface Props {
   slug: string;
   version: string;
   saved?: boolean;
-  compact?: boolean;
 }
-const { slug, version, saved, compact = false } = Astro.props;
+const { slug, version, saved } = Astro.props;
 const pressed: 'true' | 'false' | undefined =
   saved === undefined ? undefined : saved ? 'true' : 'false';
 ---
 <div
-  class:list={['study-tools', compact && 'study-tools--compact']}
+  class="study-tools study-tools--compact"
   data-slug={slug}
   data-version={version}
-  data-compact={compact ? 'true' : undefined}
 >
-  {compact ? (
-    <button
-      type="button"
-      class="pa-tool pa-book"
-      hidden
-      disabled={saved === undefined}
-      aria-pressed={pressed}
-      aria-label={saved === undefined ? '书房暂不可用' : saved ? '已收藏，取消收藏' : '收藏到书房'}
+  <button
+    type="button"
+    class="pa-tool pa-book"
+    hidden
+    disabled={saved === undefined}
+    aria-pressed={pressed}
+    aria-label={saved === undefined ? '书房暂不可用' : saved ? '已收藏，取消收藏' : '收藏到书房'}
+  >
+    <svg
+      class="pa-book-icon"
+      aria-hidden="true"
+      width="17"
+      height="17"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      stroke-width="1.8"
     >
-      <svg
-        class="pa-book-icon"
-        aria-hidden="true"
-        width="17"
-        height="17"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        stroke-linecap="round"
-        stroke-linejoin="round"
-        stroke-width="1.8"
-      >
-        <path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1Z" />
-      </svg>
-      <span class="pa-tool-text" data-save-label>{saved === undefined ? '不可用' : saved ? '已收藏' : '收藏'}</span>
-    </button>
-  ) : (
-    <button type="button" hidden disabled={saved === undefined} aria-pressed={pressed}>
-      {saved === undefined ? '书房暂不可用' : saved ? '取消收藏' : '收藏到书房'}
-    </button>
-  )}
-  <span class:list={[compact && 'pa-study-status']} role="status" aria-live="polite"></span>
+      <path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1Z" />
+    </svg>
+    <span class="pa-tool-text" data-save-label>{saved === undefined ? '不可用' : saved ? '已收藏' : '收藏'}</span>
+  </button>
+  <div class="pa-study-status-stack">
+    <span class="pa-study-status" data-fav-status role="status" aria-live="polite"></span>
+    <span class="pa-study-status" data-progress-status role="status" aria-live="polite"></span>
+  </div>
   <noscript>
-    <span class:list={[compact && 'sr-only']}>启用脚本可收藏并记录阅读进度。</span>
+    <span class="sr-only">启用脚本可收藏并记录阅读进度。</span>
   </noscript>
 </div>
 <script>
@@ -57,21 +52,23 @@ const pressed: 'true' | 'false' | undefined =
 
   const tools = document.querySelector<HTMLElement>('.study-tools')!;
   const button = tools.querySelector('button')!;
-  const status = tools.querySelector<HTMLElement>('[role=status]')!;
-  const compact = tools.dataset.compact === 'true';
+  const favStatus = tools.querySelector<HTMLElement>('[data-fav-status]')!;
+  const progressStatus = tools.querySelector<HTMLElement>('[data-progress-status]')!;
   const label = tools.querySelector<HTMLElement>('[data-save-label]');
   button.hidden = false;
-  async function save(input: RecordInput) {
-    const payload: RecordUpdate = {
+  function makePayload(input: RecordInput): RecordUpdate {
+    return {
       slug: tools.dataset.slug ?? '',
       version: tools.dataset.version ?? '',
       ...input,
     };
+  }
+  async function save(input: RecordInput) {
     const response = await fetch('/record', {
       method: 'POST',
       keepalive: true,
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
+      body: JSON.stringify(makePayload(input)),
     });
     if (!response.ok) throw new Error();
   }
@@ -81,17 +78,13 @@ const pressed: 'true' | 'false' | undefined =
     try {
       await save({ kind: 'favorite', saved });
       button.setAttribute('aria-pressed', String(saved));
-      if (compact) {
-        button.setAttribute('aria-label', saved ? '已收藏，取消收藏' : '收藏到书房');
-        if (label) label.textContent = saved ? '已收藏' : '收藏';
-      } else {
-        button.textContent = saved ? '取消收藏' : '收藏到书房';
-      }
-      status.dataset.kind = 'ok';
-      status.textContent = saved ? '已收藏' : '已取消收藏';
+      button.setAttribute('aria-label', saved ? '已收藏，取消收藏' : '收藏到书房');
+      if (label) label.textContent = saved ? '已收藏' : '收藏';
+      favStatus.dataset.kind = 'ok';
+      favStatus.textContent = saved ? '已收藏' : '已取消收藏';
     } catch {
-      status.dataset.kind = 'error';
-      status.textContent = '收藏未保存，请重试';
+      favStatus.dataset.kind = 'error';
+      favStatus.textContent = '收藏未保存，请重试';
     } finally {
       button.disabled = false;
     }
@@ -107,25 +100,28 @@ const pressed: 'true' | 'false' | undefined =
     try {
       await save({ kind: 'progress', anchor });
       last = anchor;
-      status.dataset.kind = 'quiet';
-      status.textContent = '进度已保存';
+      progressStatus.dataset.kind = 'quiet';
+      progressStatus.textContent = '进度已保存';
     } catch {
-      status.dataset.kind = 'error';
-      status.textContent = '进度未保存，继续滚动可重试';
+      progressStatus.dataset.kind = 'error';
+      progressStatus.textContent = '进度未保存，继续滚动可重试';
     } finally {
       busy = false;
       if (queued !== anchor) void persist();
     }
   }
-  function track() {
+  function findAnchor(): string | undefined {
     const bar = document.querySelector<HTMLElement>('.pa-bar');
     const topEdge = bar ? Math.max(4, bar.getBoundingClientRect().bottom + 4) : 4;
-    const item = targets.find((el) => {
+    return targets.find((el) => {
       const box = el.getBoundingClientRect();
       return box.bottom > topEdge && box.top < innerHeight;
-    });
-    if (item) {
-      queued = item.id;
+    })?.id;
+  }
+  function track() {
+    const anchor = findAnchor();
+    if (anchor) {
+      queued = anchor;
       void persist();
     }
   }
@@ -158,6 +154,19 @@ const pressed: 'true' | 'false' | undefined =
   );
   window.addEventListener('pagehide', () => {
     window.clearTimeout(timer);
-    if (reading) track();
+    if (!reading) return;
+    const anchor = findAnchor();
+    if (!anchor || anchor === last) return;
+    queued = anchor;
+    if (busy && typeof navigator.sendBeacon === 'function') {
+      const blob = new Blob([JSON.stringify(makePayload({ kind: 'progress', anchor }))], {
+        type: 'application/json',
+      });
+      if (navigator.sendBeacon('/record', blob)) {
+        last = anchor;
+        return;
+      }
+    }
+    void persist();
   });
 </script>

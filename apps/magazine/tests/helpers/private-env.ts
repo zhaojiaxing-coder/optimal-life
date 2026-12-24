@@ -51,7 +51,12 @@ export async function createPrivateEnv(opts: {
       stdio: 'inherit',
     });
     await expect
-      .poll(async () => (await opts.request.get('/').catch(() => null))?.status())
+      .poll(async () => {
+        if (server!.exitCode !== null) {
+          throw new Error(`private server exited early with code ${server!.exitCode}`);
+        }
+        return (await opts.request.get('/').catch(() => null))?.status();
+      })
       .toBe(200);
     expect(server.exitCode).toBeNull();
     return server;

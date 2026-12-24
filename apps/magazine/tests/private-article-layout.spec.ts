@@ -627,8 +627,7 @@ test.describe('侧栏折叠、跨页记忆、首屏主题与存储失败', () =>
         await page.setViewportSize(vp);
         await page.goto('/works/tomato-chilling-comparison/?issue=1');
         await page.evaluate(() => {
-          const target = document.querySelectorAll('.prose > h2')[2];
-          target?.scrollIntoView({ behavior: 'instant', block: 'start' });
+          document.querySelectorAll('.prose > h2')[2]!.scrollIntoView({ behavior: 'instant', block: 'start' });
           window.scrollBy(0, -60);
         });
         const getVisibleSnippet = () =>
@@ -640,17 +639,17 @@ test.describe('侧栏折叠、跨页记忆、首屏主题与存储失败', () =>
             for (const el of blocks) {
               const r = el.getBoundingClientRect();
               if (r.bottom > barBottom && r.top < window.innerHeight) {
-                return (el.textContent ?? '').trim().slice(0, 28);
+                return el.textContent!.trim().slice(0, 28);
               }
             }
-            return null;
+            throw new Error('No visible prose block found');
           });
         const isSnippetVisible = (snippet: string) =>
           page.evaluate((s) => {
             const blocks = Array.from(
               document.querySelectorAll('.prose > p, .prose > h2, .prose > h3, .prose > blockquote, .prose > details.sidenote'),
             );
-            const found = blocks.find((el) => (el.textContent ?? '').trim().startsWith(s));
+            const found = blocks.find((el) => el.textContent!.trim().startsWith(s));
             if (!found) return false;
             const r = found.getBoundingClientRect();
             return r.bottom > 0 && r.top < window.innerHeight;
@@ -760,8 +759,8 @@ test.describe('侧栏折叠、跨页记忆、首屏主题与存储失败', () =>
         await ffPage.goto('/works/morning-route-two-streets/?issue=1');
         const samples = await ffPage.evaluate(
           () =>
-            (window as unknown as { __paFirstFrame?: Array<{ bg: string; sidebar?: string }> })
-              .__paFirstFrame ?? [],
+            (window as unknown as { __paFirstFrame: Array<{ bg: string; sidebar?: string }> })
+              .__paFirstFrame,
         );
         expect(samples.length).toBeGreaterThanOrEqual(1);
         for (const s of samples) {

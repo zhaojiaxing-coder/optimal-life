@@ -1,5 +1,4 @@
 ---
-import '../styles/personal-article.css';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import ArticleSidebar from './ArticleSidebar.astro';
 import ReadingProgress from './ReadingProgress.astro';
@@ -81,6 +80,7 @@ const personalTocItems: Array<{ id: string; text: string; depth: number }> = [
   articleSidebar={personal}
   currentPath={`/works/${work.slug}/`}
 >
+  <slot name="head" slot="head" />
   {personal ? (
     <>
       <PersonalTopBar slot="header" currentPath={`/works/${work.slug}/`} showProgress>

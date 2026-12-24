@@ -78,4 +78,41 @@ assert.equal(
   false,
 );
 
-console.log('负向 Schema 校验断言全部通过（6/6）。');
+// 7. Disallowed URL protocols (javascript:, data:, file:) must fail on all URL fields
+for (const badUrl of ['javascript:alert(1)', 'data:text/html,<h1>x</h1>', 'file:///etc/passwd']) {
+  assert.equal(
+    workFrontmatterSchema.safeParse({
+      ...baseValidWork,
+      sources: [{ ...baseValidWork.sources[0]!, url: badUrl }],
+    }).success,
+    false,
+    `source url should reject ${badUrl}`,
+  );
+  assert.equal(
+    workFrontmatterSchema.safeParse({
+      ...baseValidWork,
+      externalPrimaryUrl: badUrl,
+    }).success,
+    false,
+    `externalPrimaryUrl should reject ${badUrl}`,
+  );
+  assert.equal(
+    workFrontmatterSchema.safeParse({
+      ...baseValidWork,
+      cover: {
+        src: '/images/test.jpg',
+        width: 100,
+        height: 100,
+        alt: 'alt',
+        caption: 'caption',
+        credit: 'credit',
+        license: 'CC BY 4.0',
+        sourceUrl: badUrl,
+      },
+    }).success,
+    false,
+    `cover.sourceUrl should reject ${badUrl}`,
+  );
+}
+
+console.log('负向 Schema 校验断言全部通过（7/7）。');

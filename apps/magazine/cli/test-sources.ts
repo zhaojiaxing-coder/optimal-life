@@ -350,9 +350,9 @@ try {
   await sync(tmp, { offline: true });
   assert.equal(readFileSync(join(tmp, 'index.html'), 'utf8'), firstHTML);
   assert.equal(calls.length, 2);
-  const conditional: string[] = [];
+  const conditional: Array<string | null> = [];
   globalThis.fetch = async (url, init) => {
-    conditional.push(new Headers(init?.headers).get('If-None-Match') ?? '');
+    conditional.push(new Headers(init?.headers).get('If-None-Match'));
     return String(url) === social.url
       ? new Response('<rss><channel>', { headers: { ETag: '"broken"' } })
       : new Response(null, { status: 304 });

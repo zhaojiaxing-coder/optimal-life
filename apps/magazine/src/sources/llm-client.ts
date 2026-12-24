@@ -43,17 +43,20 @@ export class LlmError extends Error {
 }
 
 function readAiEnv(root?: string): Record<string, string> {
-  if (!root) return {};
+  if (!root) return Object.create(null) as Record<string, string>;
   const file = join(root, 'ai.env');
   let stat;
   try {
     stat = lstatSync(file);
   } catch {
-    return {};
+    return Object.create(null) as Record<string, string>;
   }
   // Reject symlinks and non-regular files to keep credentials bounded to the local data root.
-  if (!stat.isFile()) return {};
-  const entries: Record<string, string> = {};
+  if (!stat.isFile()) return Object.create(null) as Record<string, string>;
+  if ((stat.mode & 0o077) !== 0) {
+    throw new Error('ai.env 文件权限过宽，请执行 chmod 600 后重试');
+  }
+  const entries: Record<string, string> = Object.create(null) as Record<string, string>;
   for (const rawLine of readFileSync(file, 'utf8').split(/\r?\n/)) {
     const line = rawLine.trim();
     if (!line || line.startsWith('#')) continue;
@@ -70,6 +73,38 @@ function readAiEnv(root?: string): Record<string, string> {
     entries[key] = value;
   }
   return entries;
+}
+
+async function readBoundedText(
+  res: Response,
+  limitBytes: number,
+  options: { failOnOverflow: boolean },
+): Promise<string> {
+  if (!res.body) return '';
+  const reader = res.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (total + value.byteLength > limitBytes) {
+        if (options.failOnOverflow) {
+          await reader.cancel();
+          throw new LlmError('外部模型响应体过大', { fatal: false });
+        }
+        const remaining = limitBytes - total;
+        if (remaining > 0) chunks.push(value.subarray(0, remaining));
+        await reader.cancel();
+        break;
+      }
+      chunks.push(value);
+      total += value.byteLength;
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  return Buffer.concat(chunks).toString('utf8');
 }
 
 export function resolveLlmConfig(
@@ -167,11 +202,12 @@ export function createLlmClient(config: LlmConfig): ScreeningModel {
           Authorization: `Bearer ${config.apiKey}`,
         },
         body: JSON.stringify(body),
+        redirect: 'error',
         signal: AbortSignal.timeout(timeoutMs),
       });
 
       if (!res.ok) {
-        const rawText = await res.text().catch(() => '');
+        const rawText = await readBoundedText(res, 4096, { failOnOverflow: false }).catch(() => '');
         const safeHint = rawText.replaceAll(config.apiKey, '[REDACTED]').replace(/\s+/g, ' ').trim().slice(0, 160);
         const fatal = res.status === 401 || res.status === 402 || res.status === 403 || res.status === 404;
         throw new LlmError(
@@ -186,12 +222,10 @@ export function createLlmClient(config: LlmConfig): ScreeningModel {
 
       const contentLength = Number(res.headers.get('content-length') ?? '0');
       if (Number.isFinite(contentLength) && contentLength > MAX_RESPONSE_BYTES) {
+        await res.body?.cancel();
         throw new LlmError('外部模型响应体过大', { fatal: false });
       }
-      const rawPayload = await res.text();
-      if (Buffer.byteLength(rawPayload, 'utf8') > MAX_RESPONSE_BYTES) {
-        throw new LlmError('外部模型响应体过大', { fatal: false });
-      }
+      const rawPayload = await readBoundedText(res, MAX_RESPONSE_BYTES, { failOnOverflow: true });
       let payload: { choices?: { message?: { content?: unknown } }[] };
       try {
         payload = JSON.parse(rawPayload) as {

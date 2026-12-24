@@ -6,15 +6,18 @@ import {
   mkdtempSync,
   readFileSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { once } from 'node:events';
 import { openStudy, openLibrary, objectFile } from '@server/storage/database';
 import { importFolder } from '@server/storage/import';
 import { snapshot, restore } from '@server/storage/archive';
 import { activate, change, describe, selection, ShareConflictError } from '@server/storage/sharing';
 import { buildShared, currentSite } from '@server/shared/build';
+import { serve } from '@scripts/static-server';
 
 // docs/system-research D1–D4: no ambient bookcase, old version pinned, no mixed release.
 const tmp = mkdtempSync(join(tmpdir(), 'optimal-selection-'));
@@ -122,6 +125,39 @@ try {
   act('queue', '3.0');
   assert.throws(() => act('approve', '3.0'), /内部引用/);
   assert.equal(selection(db, root).entries.length, 0);
+
+  // static-server hardening: symlink escape blocked, non-GET/HEAD -> 405, security headers present.
+  const secretFile = join(tmp, 'secret.txt');
+  writeFileSync(secretFile, 'do-not-leak');
+  const distDir = join(tmp, 'dist');
+  mkdirSync(distDir, { recursive: true });
+  writeFileSync(join(distDir, 'index.html'), '<h1>ok</h1>');
+  writeFileSync(join(distDir, 'icon.svg'), '<svg xmlns="http://www.w3.org/2000/svg"></svg>');
+  symlinkSync(secretFile, join(distDir, 'escape.txt'));
+  const server = serve(() => distDir, 0);
+  await once(server, 'listening');
+  try {
+    const addr = server.address();
+    assert.ok(addr && typeof addr === 'object');
+    const url = `http://127.0.0.1:${addr.port}`;
+    const okRes = await fetch(url + '/');
+    assert.equal(okRes.status, 200);
+    assert.equal(okRes.headers.get('x-content-type-options'), 'nosniff');
+    assert.equal(okRes.headers.get('x-frame-options'), 'DENY');
+    assert.equal(okRes.headers.get('referrer-policy'), 'no-referrer');
+    assert.equal(okRes.headers.get('cache-control'), 'no-store');
+    const svgRes = await fetch(url + '/icon.svg');
+    assert.equal(svgRes.status, 200);
+    assert.match(svgRes.headers.get('content-security-policy')!, /default-src 'none'/);
+    const escRes = await fetch(url + '/escape.txt');
+    assert.equal(escRes.status, 404);
+    const badMethod = await fetch(url + '/', { method: 'POST' });
+    assert.equal(badMethod.status, 405);
+    assert.equal(badMethod.headers.get('allow'), 'GET, HEAD');
+  } finally {
+    server.close();
+    await once(server, 'close');
+  }
   console.log('通过 · 旧库升级、默认私人、逐图确认、并发冲突、冻结版本、构建失败与撤回');
 } finally {
   db.close();

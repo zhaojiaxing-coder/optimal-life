@@ -95,6 +95,14 @@ test('私人站 /library/ 文章库：成稿全量排序与筛选、专题原文
     await expect(page.locator('[data-works-count]')).toContainText('共 ' + expectedWorkCount + ' 篇');
 
     // Direct navigation to reserve work /works/reserve-gamma/
+    const cspViolations: string[] = [];
+    await page.addInitScript(() => {
+      const store = window as unknown as { __csp: string[] };
+      store.__csp = [];
+      document.addEventListener('securitypolicyviolation', (ev) => {
+        store.__csp.push(ev.violatedDirective + ':' + ev.blockedURI);
+      });
+    });
     await page.locator('.lib-work-title a[href="/works/reserve-gamma/"]').click();
     await expect(page).toHaveURL('/works/reserve-gamma/');
     // Desktop reader must not load the player before an explicit request.
@@ -105,6 +113,26 @@ test('私人站 /library/ 文章库：成稿全量排序与筛选、专题原文
       'src', 'https://www.youtube-nocookie.com/embed/SNJduzbAzdY',
     );
     await expect(page.locator('a.editorial-video')).toBeVisible();
+    const violations = await page.evaluate(
+      () => (window as unknown as { __csp: string[] }).__csp,
+    );
+    cspViolations.push(...violations);
+    expect(cspViolations).toEqual([]);
+    const pageRes = await request.get('/');
+    expect(pageRes.headers()['content-security-policy']).toContain(
+      'frame-src https://www.youtube-nocookie.com',
+    );
+    expect((await request.put('/record', { data: { kind: 'favorite', slug: 'x', version: '1.0', saved: true } })).status()).toBe(403);
+    expect((await request.patch('/share', { data: {} })).status()).toBe(403);
+    expect((await request.delete('/shelf', { data: {} })).status()).toBe(403);
+    expect(
+      (
+        await request.post('/record', {
+          headers: { origin: baseURL, 'content-type': 'application/json' },
+          data: JSON.stringify({ pad: 'x'.repeat(70 * 1024) }),
+        })
+      ).status(),
+    ).toBe(413);
     await expect(page.locator('.pa-title')).toHaveText('未入刊成稿丙：同日最新入库');
     await page.locator('.pa-crumb-issue').click();
     await expect(page).toHaveURL('/library/');
@@ -247,7 +275,6 @@ test.describe('独立作品', () => {
       await page.goto('/study/');
       await expect(page.getByRole('heading', { name: '书房' })).toBeVisible();
       await publish('2.0', '候鸟新修订', '2099-01-01');
-      await env.start();
       await page.goto('/study/');
       await expect(page.locator('article a', { hasText: '白鹭观察' })).toHaveCount(2);
       await page.goto('/');

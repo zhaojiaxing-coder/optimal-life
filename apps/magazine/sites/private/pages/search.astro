@@ -9,30 +9,45 @@ import PersonalTopBar from '@/components/PersonalTopBar.astro';
 import type {IssueData} from '@/lib/schemas';
 
 const q=(Astro.url.searchParams.get('q')??'').trim().slice(0,120);
-const {latest,results,issues,failed}=read(db=>{
-  const latest=readEdition(db)?.resolved;
-  try {
-    const results=search(db,q);
-    let issues: IssueData[]=[];
-    if(q){
-      const byNumber=new Map<number,IssueData>();
-      for(const row of db.prepare("SELECT data FROM issues WHERE instr(json_extract(data,'$.issueCode')||' '||day||' '||json_extract(data,'$.themeTitle'),?)>0 ORDER BY number DESC LIMIT 20").all(q)){
-        const base=JSON.parse(String(row.data)) as IssueData;
-        const effective=readEdition(db,base.issueNumber)?.resolved.issue ?? base;
-        if (`${effective.issueCode} ${effective.issuedAt} ${effective.themeTitle}`.includes(q))
-          byNumber.set(effective.issueNumber,effective);
-      }
-      for(const ed of listOverriddenEditions(db)){
-        const item=ed.resolved.issue;
-        if(`${item.issueCode} ${item.issuedAt} ${item.themeTitle}`.includes(q)){
-          byNumber.set(item.issueNumber,item);
+const qLower=q.toLowerCase();
+let latest;
+let results: ReturnType<typeof search> = [];
+let issues: IssueData[] = [];
+let failed = false;
+try {
+  const outcome = read(db=>{
+    const latest=readEdition(db)?.resolved;
+    try {
+      const results=search(db,q);
+      let issues: IssueData[]=[];
+      if(q){
+        const byNumber=new Map<number,IssueData>();
+        for(const row of db.prepare("SELECT data FROM issues WHERE instr(lower(json_extract(data,'$.issueCode')||' '||day||' '||json_extract(data,'$.themeTitle')),lower(?))>0 ORDER BY number DESC LIMIT 20").all(q)){
+          const base=JSON.parse(String(row.data)) as IssueData;
+          const effective=readEdition(db,base.issueNumber)?.resolved.issue ?? base;
+          if (`${effective.issueCode} ${effective.issuedAt} ${effective.themeTitle}`.toLowerCase().includes(qLower))
+            byNumber.set(effective.issueNumber,effective);
         }
+        for(const ed of listOverriddenEditions(db)){
+          const item=ed.resolved.issue;
+          if(`${item.issueCode} ${item.issuedAt} ${item.themeTitle}`.toLowerCase().includes(qLower)){
+            byNumber.set(item.issueNumber,item);
+          }
+        }
+        issues=[...byNumber.values()].sort((a,b)=>b.issueNumber-a.issueNumber).slice(0,20);
       }
-      issues=[...byNumber.values()].sort((a,b)=>b.issueNumber-a.issueNumber).slice(0,20);
+      return {latest,results,issues,failed:false};
+    } catch (error) {
+      console.warn('检索执行失败', error instanceof Error ? error.message : String(error));
+      return {latest,results:[],issues:[],failed:true};
     }
-    return {latest,results,issues,failed:false};
-  } catch { return {latest,results:[],issues:[],failed:true}; }
-});
+  });
+  ({latest,results,issues,failed}=outcome);
+} catch (error) {
+  console.warn('检索页读取阅读库失败', error instanceof Error ? error.message : String(error));
+  failed=true;
+  Astro.response.status=503;
+}
 ---
 <BaseLayout title="检索 · 高品质生活" description="在私人可读作品和期次中查找" personal compactArticle issue={latest?.issue} currentPath="/search/">
   <PersonalTopBar slot="header" currentPath="/search/" />
@@ -49,7 +64,7 @@ const {latest,results,issues,failed}=read(db=>{
     {issues.map(i=><article><a href={`/issues/${i.issueNumber}/`}>{i.issueCode} · {i.themeTitle}</a></article>)}
     {results.map(r=><article>
       <span class="kicker">{r.field}命中</span>
-      <h2><a href={`/works/${r.slug}/${r.anchor?'#'+r.anchor:''}`}>{r.title}</a></h2><p>{r.excerpt}</p>
+      <h2><a href={`/works/${r.slug}/${r.anchor?'#'+encodeURIComponent(r.anchor):''}`}>{r.title}</a></h2><p>{r.excerpt}</p>
     </article>)}
   </section>
 </BaseLayout>

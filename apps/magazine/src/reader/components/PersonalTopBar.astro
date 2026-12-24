@@ -49,8 +49,9 @@ const navLinks = [
           <path d="m2 4 4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5" />
         </svg></summary>
         <div class="pa-popover-panel">
-          <a href="http://127.0.0.1:4326/" target="_blank" rel="noreferrer">学习</a>
-          <a href="http://127.0.0.1:4325/" target="_blank" rel="noreferrer">AI 日报</a>
+          <a href="http://127.0.0.1:4326/" target="_blank" rel="noreferrer" aria-describedby="pa-new-tab-hint">学习</a>
+          <a href="http://127.0.0.1:4325/" target="_blank" rel="noreferrer" aria-describedby="pa-new-tab-hint">AI 日报</a>
+          <span id="pa-new-tab-hint" class="sr-only">在新标签页打开</span>
         </div>
       </details>
     </nav>

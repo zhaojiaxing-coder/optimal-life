@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { listLibraryWorks, loadSourceDirectory } from '@private/catalog-query';
+import { formatDisplayHtml } from '@/lib/display-html';
 import { localDay } from '@server/library/work-queries';
 import { createTempLibrary } from '../helpers/fixtures';
 import { seedLibrarySourcesFixture, seedLibraryWorksFixture } from '../helpers/private-fixtures';
@@ -53,6 +54,14 @@ try {
     ['金融', '股票', '基金', 'AI'],
   );
   assert.equal(JSON.stringify(srcDir).includes('UNEXPECTED_RAW_BODY_MUST_NOT_APPEAR'), false);
+
+  // formatDisplayHtml skips code/pre/kbd/samp/script/style/textarea and tags/comments
+  assert.equal(
+    formatDisplayHtml(
+      '<p data-x="a>b">测试**重点**与<code>foo**bar**baz</code>还有<kbd>**k**</kbd>、<samp>**s**</samp>和<!-- **c** -->以及**另一处**。</p><pre>**nope**</pre>',
+    ),
+    '<p data-x="a>b">测试<strong>重点</strong>与<code>foo**bar**baz</code>还有<kbd>**k**</kbd>、<samp>**s**</samp>和<!-- **c** -->以及<strong>另一处</strong>。</p><pre>**nope**</pre>',
+  );
 } finally {
   cleanup();
 }

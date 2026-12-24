@@ -1,6 +1,7 @@
 ---
 import { selected } from '@curated/content';
 import ReadingView from '@/components/ReadingView.astro';
+import { formatDisplayHtml } from '@/lib/display-html';
 import type { StoredWork } from '@server/library/work-queries';
 
 export function getStaticPaths() {
@@ -8,7 +9,8 @@ export function getStaticPaths() {
 }
 interface Props { entry: StoredWork }
 const {entry}=Astro.props;
+const displayHtml = formatDisplayHtml(entry.html);
 ---
 <ReadingView {entry} headings={entry.headings} allWorks={[]} shared>
-  <Fragment set:html={entry.html} />
+  <Fragment set:html={displayHtml} />
 </ReadingView>

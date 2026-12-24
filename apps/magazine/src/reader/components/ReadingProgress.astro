@@ -51,8 +51,8 @@
           1,
           document.documentElement.scrollHeight - window.innerHeight
         );
-        var pct = Math.min(100, Math.max(0, (window.scrollY / maxScroll) * 100));
-        progressEl.style.width = pct + '%';
+        var ratio = Math.min(1, Math.max(0, window.scrollY / maxScroll));
+        progressEl.style.transform = 'scaleX(' + ratio + ')';
       }
 
       if (!items.length) return;
@@ -148,8 +148,18 @@
       });
     }
 
-    window.addEventListener('scroll', updateScrollState, { passive: true });
-    window.addEventListener('resize', updateScrollState);
+    var rafPending = false;
+    function scheduleScrollState() {
+      if (rafPending) return;
+      rafPending = true;
+      window.requestAnimationFrame(function () {
+        rafPending = false;
+        updateScrollState();
+      });
+    }
+
+    window.addEventListener('scroll', scheduleScrollState, { passive: true });
+    window.addEventListener('resize', scheduleScrollState);
     window.addEventListener('hashchange', updateScrollState);
     updateScrollState();
   })();

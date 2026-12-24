@@ -7,7 +7,6 @@ export default defineConfig({
   root: './apps/magazine/sites/curated',
   srcDir: './apps/magazine/sites/curated',
   outDir: process.env.OL_SHARED_STAGE + '/site',
-  publicDir: './apps/magazine/sites/curated/static',
   cacheDir: './node_modules/.astro-shared',
   output: 'static',
   vite: {

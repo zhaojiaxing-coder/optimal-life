@@ -16,7 +16,7 @@ test('私人首页修订版展示与归档隔离、旧链接、旧进度及文�
   request,
 }) => {
   test.setTimeout(90000);
-  const { temp, root, db, start, stop, cleanup } = await createPrivateEnv({
+  const { temp, root, db, start, cleanup } = await createPrivateEnv({
     prefix: 'optimal-revision-',
     port,
     request,
@@ -36,7 +36,6 @@ test('私人首页修订版展示与归档隔离、旧链接、旧进度及文�
     await expect(page.locator('.pa-revised-badge')).toHaveCount(0);
     await page.goto(`/works/${leadSlug}/?issue=2`);
     await expect(page.locator('.pa-version-banner')).toHaveCount(0);
-    await stop();
 
     // Now import v2.0 of leadSlug WITHOUT dailyIntro and WITHOUT cover (text-only revision)
     const rev2Dir = join(temp, 'rev2');
@@ -59,8 +58,6 @@ test('私人首页修订版展示与归档隔离、旧链接、旧进度及文�
       }),
     );
     await importFolder(db, root, rev2Dir);
-
-    await start();
 
     // 1. Homepage (/) with v2.0 (no dailyIntro, no cover):
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -99,7 +96,6 @@ test('私人首页修订版展示与归档隔离、旧链接、旧进度及文�
     await expect(page.locator('.resume-line a')).toContainText(oldTitle);
 
     // 2. Import v3.0 WITH dailyIntro AND new cover -> verify homepage updates cover + sidebar dailyIntro
-    await stop();
     const rev3Dir = join(temp, 'rev3');
     mkdirSync(join(rev3Dir, 'works'), { recursive: true });
     mkdirSync(join(rev3Dir, 'images'), { recursive: true });
@@ -133,7 +129,6 @@ test('私人首页修订版展示与归档隔离、旧链接、旧进度及文�
       }),
     );
     await importFolder(db, root, rev3Dir);
-    await start();
 
     await page.goto('/');
     await expect(page.locator('#lead-article-title')).toHaveText(v3Title);

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {
+  chmodSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -305,7 +306,11 @@ try {
   writeFileSync(
     join(envDir, 'ai.env'),
     '# comment\nOPTIMAL_LIFE_AI_API_KEY="file-secret-key"\nOPTIMAL_LIFE_AI_MODEL=deepseek-flash\nOPTIMAL_LIFE_AI_EFFORT=low\n',
+    { mode: 0o644 },
   );
+  chmodSync(join(envDir, 'ai.env'), 0o644);
+  assert.throws(() => resolveLlmConfig(envDir, {}), /权限过宽/);
+  chmodSync(join(envDir, 'ai.env'), 0o600);
   const fromFile = resolveLlmConfig(envDir, {})!;
   assert.equal(fromFile.apiKey, 'file-secret-key');
   assert.equal(fromFile.baseUrl, 'https://api.deepseek.com/v1');
@@ -343,20 +348,51 @@ try {
   assert.deepEqual(parsed, valid);
   assert.equal(capturedUrl, 'https://api.deepseek.com/v1/chat/completions');
   assert.equal(
-    (capturedInit?.headers as Record<string, string>)?.Authorization,
+    (capturedInit!.headers as Record<string, string>).Authorization,
     'Bearer file-secret-key',
   );
-  const reqBody = JSON.parse(String(capturedInit?.body));
+  const reqBody = JSON.parse(String(capturedInit!.body));
   assert.equal(reqBody.model, 'deepseek-flash');
   assert.equal(reqBody.reasoning_effort, 'low');
+  assert.equal(capturedInit!.redirect, 'error');
   assert.deepEqual(reqBody.response_format, { type: 'json_object' });
   assert.equal(reqBody.max_tokens, 2048);
 
   const noneClient = createLlmClient(fromEnv);
   await noneClient.infer(modelInput(article, excerpts));
-  const noneBody = JSON.parse(String(capturedInit?.body));
+  const noneBody = JSON.parse(String(capturedInit!.body));
   assert.equal(noneBody.reasoning_effort, 'none');
   assert.deepEqual(noneBody.thinking, { type: 'disabled' });
+
+  // Redirect responses must be rejected (never followed).
+  globalThis.fetch = async (_input, init) => {
+    assert.equal(init!.redirect, 'error');
+    throw new TypeError('redirect mode is set to error');
+  };
+  await assert.rejects(() => client.infer(modelInput(article, excerpts)), /redirect/);
+
+  // Chunked response exceeding 1MB without Content-Length must cancel stream and throw LlmError.
+  let streamCancelled = false;
+  let emitted = 0;
+  globalThis.fetch = async () =>
+    new Response(
+      new ReadableStream<Uint8Array>({
+        pull(controller) {
+          emitted++;
+          controller.enqueue(new Uint8Array(600 * 1024));
+          if (emitted >= 5) controller.close();
+        },
+        cancel() {
+          streamCancelled = true;
+        },
+      }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } },
+    );
+  await assert.rejects(
+    () => client.infer(modelInput(article, excerpts)),
+    (err: unknown) => err instanceof LlmError && /过大/.test(err.message),
+  );
+  assert.equal(streamCancelled, true);
 
   // Fatal HTTP 401 never exposes the API key and stops subsequent API calls in screen().
   let apiCalls = 0;

@@ -1,10 +1,30 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
-import { join, basename } from 'node:path';
+import { join, basename, resolve } from 'node:path';
 import { load } from 'cheerio';
 import { activate, selection } from '../storage/sharing';
 import { digest, objectFile, openLibrary, outside } from '../storage/database';
+
+const REPO_ROOT = resolve(import.meta.dirname, '../../../..');
+const ALLOWED_ENV_KEYS = [
+  'PATH',
+  'HOME',
+  'USER',
+  'TMPDIR',
+  'TMP',
+  'TEMP',
+  'LANG',
+  'LC_ALL',
+  'TERM',
+  'NODE_OPTIONS',
+  'NODE_EXTRA_CA_CERTS',
+  'SSL_CERT_FILE',
+  'PNPM_HOME',
+  'COREPACK_HOME',
+  'XDG_CACHE_HOME',
+  'XDG_CONFIG_HOME',
+] as const;
 
 export function currentSite(root: string) {
   const db = openLibrary(root, false, true);
@@ -34,12 +54,16 @@ export async function buildShared(root: string) {
       db.exec('COMMIT');
       const input = join(stage, 'entries.json');
       writeFileSync(input, JSON.stringify(entries), { mode: 0o600 });
-      const env: NodeJS.ProcessEnv = { ...process.env, OL_SHARED_STAGE: stage };
-      delete env.OPTIMAL_LIFE_HOME;
+      const env: NodeJS.ProcessEnv = {};
+      for (const key of ALLOWED_ENV_KEYS) {
+        const value = process.env[key];
+        if (value !== undefined) env[key] = value;
+      }
+      env.OL_SHARED_STAGE = stage;
       await promisify(execFile)(
         'pnpm',
         ['exec', 'astro', 'build', '--config', 'apps/magazine/astro.shared.config.ts'],
-        { env },
+        { env, cwd: REPO_ROOT },
       );
       rmSync(input);
       if (!existsSync(join(site, 'index.html'))) throw new Error('缺少精选目录');

@@ -20,11 +20,7 @@ test.describe('P0 桌面杂志行为验收（A1–A5、排版与无障碍）', (
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/');
 
-    const issueCode = await page
-      .locator('[data-issue-code]')
-      .first()
-      .textContent();
-    expect(issueCode?.trim()).toBe('第 01 期');
+    await expect(page.locator('[data-issue-code]').first()).toHaveText('第 01 期');
 
     const guideCard = page.locator('[data-issue-card="paris-movable-seating"]');
     await guideCard.scrollIntoViewIfNeeded();
@@ -99,39 +95,28 @@ test.describe('P0 桌面杂志行为验收（A1–A5、排版与无障碍）', (
 
       // Verify zero geometric overlap between consecutive open sidenotes and adjacent prose
       const boxes = await page.evaluate(() => {
-        const n1 = document.querySelector('[data-sidenote-id="note-pnas-panel"]');
-        const n2 = document.querySelector(
-          '[data-sidenote-id="note-pnas-methylation"]',
-        );
-        const prev = n1?.previousElementSibling;
-        const next = n2?.nextElementSibling;
-        if (!n1 || !n2 || !prev || !next) return null;
+        const n1 = document.querySelector('[data-sidenote-id="note-pnas-panel"]')!;
+        const n2 = document.querySelector('[data-sidenote-id="note-pnas-methylation"]')!;
         return {
-          prev: prev.getBoundingClientRect().toJSON(),
+          prev: n1.previousElementSibling!.getBoundingClientRect().toJSON(),
           n1: n1.getBoundingClientRect().toJSON(),
           n2: n2.getBoundingClientRect().toJSON(),
-          next: next.getBoundingClientRect().toJSON(),
+          next: n2.nextElementSibling!.getBoundingClientRect().toJSON(),
         };
       });
 
-      expect(boxes).not.toBeNull();
-      if (boxes) {
-        expect(boxes.n1.top).toBeGreaterThanOrEqual(boxes.prev.bottom - 1);
-        expect(boxes.n2.top).toBeGreaterThanOrEqual(boxes.n1.bottom - 1);
-        expect(boxes.next.top).toBeGreaterThanOrEqual(boxes.n2.bottom - 1);
-      }
+      expect(boxes.n1.top).toBeGreaterThanOrEqual(boxes.prev.bottom - 1);
+      expect(boxes.n2.top).toBeGreaterThanOrEqual(boxes.n1.bottom - 1);
+      expect(boxes.next.top).toBeGreaterThanOrEqual(boxes.n2.bottom - 1);
 
       // Collapse second sidenote with keyboard and verify focus stays visible on its summary
       await sum2.focus();
       await page.keyboard.press('Enter');
       await expect(note2).not.toHaveAttribute('open', '');
       await expect(sum2).toBeFocused();
-      const focusBox = await sum2.boundingBox();
-      expect(focusBox).not.toBeNull();
-      if (focusBox) {
-        expect(focusBox.y).toBeGreaterThanOrEqual(0);
-        expect(focusBox.y + focusBox.height).toBeLessThanOrEqual(vp.height);
-      }
+      const focusBox = (await sum2.boundingBox())!;
+      expect(focusBox.y).toBeGreaterThanOrEqual(0);
+      expect(focusBox.y + focusBox.height).toBeLessThanOrEqual(vp.height);
     });
   }
 
@@ -143,8 +128,7 @@ test.describe('P0 桌面杂志行为验收（A1–A5、排版与无障碍）', (
 
     // Scroll to the middle of the article
     await page.evaluate(() => {
-      const target = document.querySelectorAll('.prose > h2')[2];
-      target?.scrollIntoView({ behavior: 'instant', block: 'start' });
+      document.querySelectorAll('.prose > h2')[2]!.scrollIntoView({ behavior: 'instant', block: 'start' });
       window.scrollBy(0, -60);
     });
 
@@ -159,13 +143,13 @@ test.describe('P0 桌面杂志行为验收（A1–A5、排版与无障碍）', (
           const rect = el.getBoundingClientRect();
           if (rect.bottom > 16 && rect.top < window.innerHeight) {
             return {
-              text: (el.textContent ?? '').trim().slice(0, 32),
+              text: el.textContent!.trim().slice(0, 32),
               top: rect.top,
               bottom: rect.bottom,
             };
           }
         }
-        return null;
+        throw new Error('No visible prose block found');
       });
 
     const before = await getFirstVisibleParagraphText();
@@ -194,7 +178,7 @@ test.describe('P0 桌面杂志行为验收（A1–A5、排版与无障碍）', (
           ),
         );
         const found = blocks.find((el) =>
-          (el.textContent ?? '').trim().startsWith(targetSnippet),
+          el.textContent!.trim().startsWith(targetSnippet),
         );
         if (!found) return false;
         const rect = found.getBoundingClientRect();
@@ -270,13 +254,13 @@ test.describe('P0 桌面杂志行为验收（A1–A5、排版与无障碍）', (
       () =>
         (
           window as unknown as {
-            __firstFrameAudit?: Array<{
+            __firstFrameAudit: Array<{
               stage: string;
               theme?: string;
               bg: string;
             }>;
           }
-        ).__firstFrameAudit ?? [],
+        ).__firstFrameAudit,
     );
     expect(audit.length).toBeGreaterThanOrEqual(1);
     for (const sample of audit) {

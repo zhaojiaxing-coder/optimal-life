@@ -97,8 +97,16 @@ const isPhotoStory = work.kind === 'photo_story';
             )}
           </div>
 
+          <p class="photo-plate-caption">{plate.caption}</p>
+
           <p class="photo-plate-credit">
-            摄影：{plate.credit} · 原题：<em>{plate.originalTitle}</em> · 许可：{plate.license} ·{' '}
+            摄影：{plate.credit}
+            {plate.originalTitle && (
+              <>
+                {' '}· 原题：<em>{plate.originalTitle}</em>
+              </>
+            )}
+            {' '}· 许可：{plate.license} ·{' '}
             <a href={plate.src}>查看完整原图</a> ·{' '}
             <a href={plate.sourceUrl}>原始出处</a>
           </p>

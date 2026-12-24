@@ -37,6 +37,11 @@ test('共享需要本人确认，公开站只读取选中版本，撤回立即�
     await expect(panel.getByRole('status')).toContainText('逐张');
     const boxes = panel.getByRole('checkbox');
     await expect(boxes).toHaveCount(3);
+    const popupPromise = page.context().waitForEvent('page');
+    await panel.locator('a[href^="/media/"]').first().click();
+    const popup = await popupPromise;
+    await popup.close();
+    await expect(panel).toHaveAttribute('open', '');
     for (const box of await boxes.all()) await box.check();
     await page.screenshot({ path: 'apps/magazine/build/screenshots/11-share-confirm.png' });
     await panel.getByText('确认共享 v1.0').click();

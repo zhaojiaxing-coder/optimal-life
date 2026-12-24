@@ -1,9 +1,19 @@
 import { chmodSync, closeSync, existsSync, mkdirSync, openSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { z } from 'zod';
+import { SHELF_VOTES } from '@/lib/api-contracts';
 import { outside, transaction } from '../storage/database';
 import type { Assessment, Candidate } from './ranking';
 import type { Article } from './service';
+
+const storedFeaturesSchema = z.object({
+  title: z.string().default(''),
+  topic: z.string().default(''),
+  concept: z.string().default(''),
+  signals: z.array(z.string()).default([]),
+});
+const storedVoteSchema = z.enum(SHELF_VOTES).nullable();
 
 export const labels = {
   useful: '很有收获',
@@ -34,18 +44,32 @@ export function feedback(dir: string): Feedback {
   try {
     db.exec('PRAGMA busy_timeout=3000');
     const records = db.prepare('SELECT * FROM feedback ORDER BY updated DESC,digest').all();
-    return new Map(
-      records.map((r) => {
-        const e: Entry = {
-          ...JSON.parse(String(r.features)),
-          digest: String(r.digest),
-          vote: r.vote as Vote | null,
-          updated: Number(r.updated),
-          revision: Number(r.revision),
-        };
-        return [e.digest, e];
-      }),
-    );
+    const map = new Map<string, Entry>();
+    for (const r of records) {
+      const voteParsed = storedVoteSchema.safeParse(r.vote);
+      if (!voteParsed.success) continue;
+      let rawFeatures: unknown;
+      try {
+        rawFeatures = JSON.parse(String(r.features));
+      } catch {
+        console.warn('跳过损坏的反馈记录', String(r.digest));
+        continue;
+      }
+      const featParsed = storedFeaturesSchema.safeParse(rawFeatures);
+      if (!featParsed.success) continue;
+      const digest = String(r.digest);
+      const updated = Number(r.updated);
+      const revision = Number(r.revision);
+      if (!Number.isFinite(updated) || !Number.isFinite(revision)) continue;
+      map.set(digest, {
+        ...featParsed.data,
+        digest,
+        vote: voteParsed.data,
+        updated,
+        revision,
+      });
+    }
+    return map;
   } finally {
     db.close();
   }

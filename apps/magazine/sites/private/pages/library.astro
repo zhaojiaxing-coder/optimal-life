@@ -172,7 +172,7 @@ const sourceSummaryText = !sources.available
         <div class="section-heading-row">
           <h2 id="sources-heading" class="section-heading">专题原文</h2>
           <div class="lib-section-head-meta">
-            <p class="section-subnote" data-sources-summary>{sourceSummaryText}</p>
+            <p class="section-subnote" data-sources-summary aria-live="polite">{sourceSummaryText}</p>
             <a class="lib-shelf-jump" href="/shelf">打开选题书架 ↗</a>
           </div>
         </div>
@@ -379,9 +379,23 @@ const sourceSummaryText = !sources.available
         if (worksEmptyEl) {
           worksEmptyEl.hidden = visible > 0;
         }
-        const hiddenTopicInput = document.querySelector('[data-topic-hidden]');
-        if (hiddenTopicInput instanceof HTMLInputElement) {
-          hiddenTopicInput.value = nextTopic;
+        const existingHidden = document.querySelector('[data-topic-hidden]');
+        if (nextTopic) {
+          if (existingHidden instanceof HTMLInputElement) {
+            existingHidden.value = nextTopic;
+          } else {
+            const sourceForm = document.querySelector('[data-source-form]');
+            if (sourceForm instanceof HTMLFormElement) {
+              const hidden = document.createElement('input');
+              hidden.type = 'hidden';
+              hidden.name = 'topic';
+              hidden.value = nextTopic;
+              hidden.setAttribute('data-topic-hidden', '');
+              sourceForm.prepend(hidden);
+            }
+          }
+        } else if (existingHidden) {
+          existingHidden.remove();
         }
         syncUrlParam('topic', nextTopic);
         if (selectedTopicEl) selectedTopicEl.textContent = nextTopic || '全部';

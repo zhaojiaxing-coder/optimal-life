@@ -80,7 +80,7 @@ test('私人阅读库与书房跨期、跨进程保持独立，默认站不含�
     await page.mouse.wheel(0, 120);
     await expect.poll(()=>page.evaluate(()=>window.scrollY)).toBeGreaterThan(0);
     await section.evaluate((el) => el.scrollIntoView());
-    await expect(page.locator('.study-tools [role=status]')).toHaveText('进度已保存');
+    await expect(page.locator('.study-tools [data-progress-status]')).toHaveText('进度已保存');
     await page.close();
     await stop();
     const next = issue(db)!.issue;

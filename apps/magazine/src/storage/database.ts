@@ -1,5 +1,15 @@
 import { createHash } from 'node:crypto';
-import { readFileSync, chmodSync, existsSync, mkdirSync, realpathSync } from 'node:fs';
+import {
+  chmodSync,
+  closeSync,
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  openSync,
+  readlinkSync,
+  readSync,
+  realpathSync,
+} from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -7,17 +17,102 @@ import { DatabaseSync } from 'node:sqlite';
 export type DB = DatabaseSync;
 export const digest = (bytes: Buffer | string) => createHash('sha256').update(bytes).digest('hex');
 
+const REPO_ROOT = realpathSync(path.resolve(import.meta.dirname, '../../../..'));
+const MAX_SYMLINK_DEPTH = 40;
+
+export function fileDigestSync(file: string): { hash: string; bytes: number } {
+  const fd = openSync(file, 'r');
+  try {
+    const hasher = createHash('sha256');
+    const buf = Buffer.allocUnsafe(64 * 1024);
+    let total = 0;
+    let n = 0;
+    while ((n = readSync(fd, buf, 0, buf.length, null)) > 0) {
+      hasher.update(n === buf.length ? buf : buf.subarray(0, n));
+      total += n;
+    }
+    return { hash: hasher.digest('hex'), bytes: total };
+  } finally {
+    closeSync(fd);
+  }
+}
+
+function resolveWithBrokenSymlinks(input: string): string {
+  let current = path.resolve(input);
+  for (let depth = 0; depth < MAX_SYMLINK_DEPTH; depth++) {
+    let probe = current;
+    const remainder: string[] = [];
+    while (true) {
+      let stat;
+      try {
+        stat = lstatSync(probe);
+      } catch (err) {
+        const code = (err as NodeJS.ErrnoException).code;
+        if (code === 'ENOENT' || code === 'ENOTDIR' || code === 'ELOOP') {
+          const parent = path.dirname(probe);
+          if (parent === probe) throw new Error('符号链接层级过深或存在循环');
+          remainder.unshift(path.basename(probe));
+          probe = parent;
+          continue;
+        }
+        throw err;
+      }
+      if (stat.isSymbolicLink()) {
+        const linkTarget = readlinkSync(probe);
+        current = path.resolve(path.dirname(probe), linkTarget, ...remainder);
+        break;
+      }
+      return path.resolve(realpathSync(probe), ...remainder);
+    }
+  }
+  throw new Error('符号链接层级过深或存在循环');
+}
+
 export function outside(dir: string) {
-  const target = path.resolve(dir);
-  let parent = target;
-  while (!existsSync(parent)) parent = path.dirname(parent);
-  const actual = path.resolve(realpathSync(parent), path.relative(parent, target));
-  const repo = realpathSync(process.cwd());
-  const rel = path.relative(repo, actual);
+  const actual = resolveWithBrokenSymlinks(dir);
+  const rel = path.relative(REPO_ROOT, actual);
   if (!rel || (!rel.startsWith('..' + path.sep) && !path.isAbsolute(rel))) {
     throw new Error('私人数据必须存放在代码仓库以外');
   }
   return actual;
+}
+
+export function parseConfiguredPort(raw: string | undefined): string | undefined {
+  const trimmed = raw?.trim() ?? '';
+  if (!/^[1-9]\d{0,4}$/.test(trimmed)) return undefined;
+  const num = Number(trimmed);
+  return num >= 1 && num <= 65535 ? trimmed : undefined;
+}
+
+export function isWithin(parent: string, child: string): boolean {
+  const rel = path.relative(parent, child);
+  return Boolean(rel) && rel !== '..' && !rel.startsWith('..' + path.sep) && !path.isAbsolute(rel);
+}
+
+export function resolveOutsideSubdir(root: string, ...segments: string[]): string | undefined {
+  const safeRoot = outside(root);
+  if (!existsSync(safeRoot)) return undefined;
+  const realRoot = realpathSync(safeRoot);
+  outside(realRoot);
+  const dir = path.join(realRoot, ...segments);
+  if (!existsSync(dir) || !lstatSync(dir).isDirectory()) return undefined;
+  const realDir = realpathSync(dir);
+  outside(realDir);
+  return isWithin(realRoot, realDir) ? realDir : undefined;
+}
+
+export function resolveOutsideFile(
+  root: string,
+  dirSegments: readonly string[],
+  fileName: string,
+): string | undefined {
+  const realDir = resolveOutsideSubdir(root, ...dirSegments);
+  if (!realDir) return undefined;
+  const candidate = path.join(realDir, fileName);
+  if (!existsSync(candidate) || !lstatSync(candidate).isFile()) return undefined;
+  const realFile = realpathSync(candidate);
+  outside(realFile);
+  return path.relative(realDir, realFile) === fileName ? realFile : undefined;
 }
 
 export function home() {
@@ -30,8 +125,8 @@ export function objectFile(root: string, hash: string) {
   return outside(path.join(root, 'objects', hash.slice(0, 2), hash.slice(2, 4), hash));
 }
 
-export function transaction<T>(db: DB, run: () => T) {
-  db.exec('BEGIN IMMEDIATE');
+export function transaction<T>(db: DB, run: () => T, mode: 'DEFERRED' | 'IMMEDIATE' = 'IMMEDIATE') {
+  db.exec(mode === 'DEFERRED' ? 'BEGIN' : 'BEGIN IMMEDIATE');
   try {
     const value = run();
     db.exec('COMMIT');
@@ -98,10 +193,14 @@ const study = `
 
 function open(root: string, name: string, schema: string, init: boolean, readOnly: boolean) {
   const file = outside(path.join(root, name));
-  if (init) mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
+  if (init && !readOnly) {
+    mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
+    closeSync(openSync(file, 'a', 0o600));
+    chmodSync(file, 0o600);
+  }
   if (!existsSync(file) && !init) throw new Error(`找不到 ${file}，请先初始化或从备份恢复`);
   const db = new DatabaseSync(file, { readOnly });
-  if (init) chmodSync(file, 0o600);
+  if (init && !readOnly) chmodSync(file, 0o600);
   try {
     db.exec('PRAGMA busy_timeout=10000; PRAGMA foreign_keys=ON;');
     if (!readOnly) db.exec('PRAGMA journal_mode=WAL;');
@@ -130,8 +229,12 @@ export function openLibrary(root: string, init = false, readOnly = false) {
 }
 
 export function checkMedia(db: DB, root: string, id: number) {
-  for (const a of db.prepare('SELECT hash FROM refs WHERE id=?').all(id)) {
-    if (digest(readFileSync(objectFile(root, String(a.hash)))) !== a.hash)
-      throw new Error('期次图片损坏');
+  for (const a of db
+    .prepare('SELECT refs.hash, objects.bytes FROM refs JOIN objects USING(hash) WHERE refs.id=?')
+    .all(id)) {
+    const expectedHash = String(a.hash);
+    const expectedBytes = Number(a.bytes);
+    const { hash, bytes } = fileDigestSync(objectFile(root, expectedHash));
+    if (bytes !== expectedBytes || hash !== expectedHash) throw new Error('期次图片损坏');
   }
 }

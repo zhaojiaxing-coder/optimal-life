@@ -47,6 +47,11 @@ export const PROCESSING_MODE_LABELS: Record<
   photo_curation: '摄影编选',
 };
 
+export const httpUrlSchema = z.url({
+  protocol: /^https?$/,
+  error: '链接须为 HTTP 或 HTTPS URL',
+});
+
 const isoDateString = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/, '日期须为 YYYY-MM-DD 格式');
@@ -66,7 +71,7 @@ export const mediaAssetSchema = z.object({
   credit: z.string().min(1, '图像署名不能为空'),
   originalTitle: z.string().min(1).optional(),
   license: z.string().min(1, '图像许可不能为空'),
-  sourceUrl: z.url('图像出处链接无效'),
+  sourceUrl: httpUrlSchema,
   focalPoint: z.string().default('50% 50%'),
 });
 
@@ -84,7 +89,7 @@ export const sourceEntrySchema = z.object({
   author: z.string().min(1).optional(),
   publisher: z.string().min(1).optional(),
   year: z.string().min(1).optional(),
-  url: z.url('来源链接必须为有效 URL'),
+  url: httpUrlSchema,
   language: z.string().min(1, '须注明来源语言'),
   accessNote: z.string().min(1, '须注明访问条件'),
   verifiedAt: isoDateString,
@@ -123,7 +128,7 @@ export const workFrontmatterSchema = z
     editors: z.array(personCreditSchema).default([]),
     cover: mediaAssetSchema.optional(),
     sources: z.array(sourceEntrySchema).default([]),
-    externalPrimaryUrl: z.url().optional(),
+    externalPrimaryUrl: httpUrlSchema.optional(),
     externalReadLabel: z.string().min(1).optional(),
     externalAccessSummary: z.string().min(1).optional(),
     photos: z.array(photoPlateSchema).default([]),

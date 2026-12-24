@@ -156,11 +156,7 @@ export async function createTempLibrary(opts: {
     await importFolder(db, root, process.cwd(), true);
   }
   const cleanup = () => {
-    try {
-      db.close();
-    } catch {
-      // Ignore already-closed DB handles during teardown.
-    }
+    if (db.isOpen) db.close();
     rmSync(temp, { recursive: true, force: true });
   };
   return { temp, root, db, cleanup };

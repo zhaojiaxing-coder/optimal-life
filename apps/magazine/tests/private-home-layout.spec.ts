@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { openLibrary, openStudy } from '@server/storage/database';
+import { openStudy } from '@server/storage/database';
 import { importFolder } from '@server/storage/import';
 import { issue } from '@server/library/work-queries';
 import { assertNoAxeViolations, createPrivateEnv, padProse } from './helpers/private-env';
@@ -16,12 +16,11 @@ test('私人首页与单期突出原图和主文，无图时文字居中成列�
   request,
 }) => {
   test.setTimeout(90000);
-  const { temp, root, db, start, stop, cleanup } = await createPrivateEnv({
+  const { temp, root, db, start, cleanup } = await createPrivateEnv({
     prefix: 'optimal-home-layout-',
     port,
     request,
   });
-  db.close();
 
   await start();
 
@@ -266,10 +265,8 @@ test('私人首页与单期突出原图和主文，无图时文字居中成列�
     await noJsContext.close();
 
     // 3. Seed a single-work NO-COVER daily issue (with editorialNote == deck) + historical v1.0 & resume progress
-    await stop();
-    const db2 = openLibrary(root);
     const study2 = openStudy(root);
-    const baseIssue = issue(db2)!.issue;
+    const baseIssue = issue(db)!.issue;
     baseIssue.issueNumber = 2;
     baseIssue.issueCode = '第 02 期';
     baseIssue.plannedDate = baseIssue.issuedAt = '2026-12-17';
@@ -294,15 +291,12 @@ test('私人首页与单期突出原图和主文，无图时文字居中成列�
       .replace(/relatedWorks:[\s\S]*?(?=^[a-zA-Z])/m, 'relatedWorks: []\n');
     writeFileSync(join(synthDir, 'works/morning-v2.md'), essayMd + '\n\n' + padProse());
     writeFileSync(join(synthDir, 'issues/2.json'), JSON.stringify(baseIssue));
-    await importFolder(db2, root, synthDir);
+    await importFolder(db, root, synthDir);
 
     study2
       .prepare('INSERT INTO progress(slug,version,anchor,updated) VALUES(?,?,?,?)')
       .run('tomato-chilling-comparison', '1.0', 'sources', 1);
     study2.close();
-    db2.close();
-
-    await start();
 
     // Verify no-cover single-work home layout on 1440×900, 1024×768, 768×1024, 390×844, 320×720
     for (const vp of [

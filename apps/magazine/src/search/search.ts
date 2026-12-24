@@ -58,18 +58,49 @@ export function search(db: DB, query: string, day = localDay()) {
   const q = normalize(query);
   if (!q || q.length > MAX_QUERY_LENGTH) return [];
   const phrase = tokens(q);
-  const where = phrase ? 'search MATCH ?' : 'instr(lower(excerpt),?)>0';
-  const rows = db
-    .prepare(
-      `WITH hits AS (
+  const rows = phrase
+    ? db
+        .prepare(
+          `WITH hits AS (
     SELECT slug,field,anchor,excerpt,json_extract(data,'$.title') AS title,
     row_number() OVER(PARTITION BY slug ORDER BY
       CASE field WHEN '正文' THEN 0 WHEN '标题' THEN 1 ELSE 2 END, sections.rowid) AS n
     FROM search JOIN sections ON sections.rowid=search.rowid JOIN (${releasedIds}) USING(id) JOIN versions USING(slug,id)
-    WHERE ${where})
+    WHERE search MATCH ?)
     SELECT * FROM hits WHERE n=1 ORDER BY title,slug LIMIT 100`,
-    )
-    .all(day, phrase ? '"' + phrase + '"' : q);
+        )
+        .all(day, '"' + phrase + '"')
+    : (() => {
+        // SQLite lower() only folds ASCII; filter single-character queries via Unicode normalize().
+        const priority: Record<string, number> = { 正文: 0, 标题: 1 };
+        const bestBySlug = new Map<string, Record<string, unknown> & { _rank: number; _rowid: number }>();
+        const candidates = db
+          .prepare(
+            `SELECT sections.rowid AS rowid,slug,field,anchor,excerpt,json_extract(data,'$.title') AS title
+             FROM sections JOIN (${releasedIds}) USING(id) JOIN versions USING(slug,id)`,
+          )
+          .all(day);
+        for (const r of candidates) {
+          if (!normalize(String(r.excerpt)).includes(q)) continue;
+          const slug = String(r.slug);
+          const rank = priority[String(r.field)] ?? 2;
+          const rowid = Number(r.rowid);
+          const prev = bestBySlug.get(slug);
+          if (!prev || rank < prev._rank || (rank === prev._rank && rowid < prev._rowid)) {
+            bestBySlug.set(slug, { ...r, _rank: rank, _rowid: rowid });
+          }
+        }
+        return [...bestBySlug.values()]
+          .sort((a, b) => {
+            const ta = String(a.title);
+            const tb = String(b.title);
+            if (ta !== tb) return ta < tb ? -1 : 1;
+            const sa = String(a.slug);
+            const sb = String(b.slug);
+            return sa < sb ? -1 : sa > sb ? 1 : 0;
+          })
+          .slice(0, 100);
+      })();
   return rows.map((r) => {
     const body = String(r.excerpt);
     const start = findExcerptStart(body, q);
@@ -90,7 +121,8 @@ export function rebuild(db: DB, index: (db: DB, id: number, item: StoredWork) =>
   transaction(db, () => {
     db.exec('DROP TABLE IF EXISTS sections; DROP TABLE IF EXISTS search;' + indexSchema);
     for (const row of db.prepare('SELECT slug,id,version FROM versions').iterate()) {
-      index(db, Number(row.id), work(db, String(row.slug), String(row.version))!);
+      const entry = work(db, String(row.slug), String(row.version));
+      if (entry) index(db, Number(row.id), entry);
     }
   });
 }

@@ -5,7 +5,8 @@ export function safe(text: string) {
     .replaceAll('&', '&amp;')
     .replaceAll('<', '&lt;')
     .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;');
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;');
 }
 export type View = { history: Feedback; now: number; live?: boolean };
 

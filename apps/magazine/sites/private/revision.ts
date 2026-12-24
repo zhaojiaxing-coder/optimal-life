@@ -146,13 +146,3 @@ export function resolveIssueContextForWork(
   }
   return undefined;
 }
-
-export function resolveIssueForWork(
-  db: DB,
-  slug: string,
-  entry: StoredWork,
-  explicitVersion: string | null,
-  day = localDay(),
-): ResolvedIssue | undefined {
-  return resolveIssueContextForWork(db, slug, entry, explicitVersion, { day })?.resolved;
-}

@@ -1,10 +1,21 @@
 import { feedback } from './preferences';
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { setTimeout as pause } from 'node:timers/promises';
 import { jobs } from './catalog';
 import { channels } from './channels';
 import { matchLink } from './discovery';
-import { extract, host, HttpError, readUrl, promotesProducts, type Article } from './service';
+import {
+  extract,
+  host,
+  HttpError,
+  parseRetryAfterMs,
+  promotesProducts,
+  readUrl,
+  retryAtFromHeader,
+  type Article,
+} from './service';
+import { atomicWriteJson, withFileLock } from './storage-utils';
 import {
   checkedReview,
   evaluateByRules,
@@ -19,10 +30,26 @@ import {
 } from './ranking';
 import { createLlmClient, LlmError, resolveLlmConfig, type ScreeningModel } from './llm-client';
 
-function store(path: string, data: unknown) {
-  const temp = path + '.' + process.pid + '.tmp';
-  writeFileSync(temp, JSON.stringify(data, null, 2) + '\n', { mode: 0o600 });
-  renameSync(temp, path);
+const MAX_INLINE_RETRY_MS = 5000;
+const DEFAULT_429_BACKOFF_MS = 500;
+
+function loadRetryMap(path: string): Record<string, number> {
+  if (!existsSync(path)) return {};
+  try {
+    const parsed = JSON.parse(readFileSync(path, 'utf8'));
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      console.warn('冷却记录格式异常，已忽略', path);
+      return {};
+    }
+    const clean: Record<string, number> = {};
+    for (const [site, until] of Object.entries(parsed)) {
+      if (typeof until === 'number' && Number.isFinite(until)) clean[site] = until;
+    }
+    return clean;
+  } catch (error) {
+    console.warn('冷却记录不可读，已忽略', path, error instanceof Error ? error.message : String(error));
+    return {};
+  }
 }
 function original(a: Article) {
   const fixed = jobs.find((j) => j.url === a.url);
@@ -58,10 +85,9 @@ export async function screen(
 
   const folder = join(dir, 'screening');
   mkdirSync(folder, { recursive: true, mode: 0o700 });
+  return withFileLock(join(folder, '.lock'), async () => {
   const cooldowns = join(folder, 'retry.json');
-  const retry: Record<string, number> = existsSync(cooldowns)
-    ? JSON.parse(readFileSync(cooldowns, 'utf8'))
-    : {};
+  const retry: Record<string, number> = loadRetryMap(cooldowns);
   for (const [site, until] of Object.entries(retry)) if (until > Date.now()) paused.add(site);
 
   const worker = rulesOnly ? undefined : resolveModel();
@@ -73,7 +99,8 @@ export async function screen(
     calls = 0,
     ruled = 0,
     fetched = 0,
-    apiFatal = false;
+    apiFatal = false,
+    apiCooldownUntil = 0;
   try {
     for (const a of articles) {
       const status = excluded.get(a.digest);
@@ -113,7 +140,8 @@ export async function screen(
             }
           }
         }
-        if (worker && apiFatal) throw new Error('外部模型暂不可用');
+        if (worker && (apiFatal || apiCooldownUntil > Date.now()))
+          throw new Error('外部模型暂不可用');
         if (!a.body && (offline || paused.has(host(a)))) throw new Error('原站暂缓');
         let body = a.body;
         if (!body) {
@@ -151,6 +179,15 @@ export async function screen(
                 apiFatal = true;
                 throw e;
               }
+              if (e instanceof LlmError && e.status === 429) {
+                const waitMs = parseRetryAfterMs(e.retryAfter) ?? DEFAULT_429_BACKOFF_MS;
+                if (attempt === 0 && waitMs <= MAX_INLINE_RETRY_MS) {
+                  await pause(waitMs);
+                  continue;
+                }
+                apiCooldownUntil = Date.now() + waitMs;
+                throw e;
+              }
               if (attempt === 1)
                 throw new Error(
                   e instanceof Error && (e.message === '原文定位不匹配' || e instanceof LlmError)
@@ -161,7 +198,7 @@ export async function screen(
           }
         }
         if (!review) throw new Error('未通过初审');
-        store(file, {
+        atomicWriteJson(file, {
           key,
           model: activeModelId,
           at: new Date().toISOString(),
@@ -176,13 +213,9 @@ export async function screen(
         );
       } catch (e) {
         if (e instanceof HttpError && ([401, 403, 429].includes(e.status) || e.after)) {
-          const wait = e.after;
           paused.add(host(a));
-          retry[host(a)] =
-            wait && /^\d+$/.test(wait)
-              ? Date.now() + Number(wait) * 1000
-              : Date.parse(wait || '') || Date.now() + 3600000;
-          store(cooldowns, retry);
+          retry[host(a)] = retryAtFromHeader(e.after);
+          atomicWriteJson(cooldowns, retry);
         }
         const reason = e instanceof Error ? e.message : '初审失败';
         console.warn(a.digest.slice(0, 10), reason);
@@ -214,6 +247,7 @@ export async function screen(
       };
     }),
   };
-  store(join(dir, 'ranking.json'), report);
+  atomicWriteJson(join(dir, 'ranking.json'), report);
   return report;
+  });
 }

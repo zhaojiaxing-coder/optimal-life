@@ -1,11 +1,12 @@
 import { feedback } from './preferences';
-import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { jobs, topics } from './catalog';
 import { channels } from './channels';
 import { discover, matchLink, prioritize, type Link } from './discovery';
 import { rankedArticles } from './ranking';
 import { reader } from './reader';
+import { atomicWriteFile, atomicWriteJson, withFileLock } from './storage-utils';
 import {
   collect,
   createReader,
@@ -14,6 +15,7 @@ import {
   readUrl,
   unique,
   needsReview,
+  retryAtFromHeader,
   type Job,
   type Article,
   type Failure,
@@ -33,10 +35,11 @@ const hour = 3_600_000;
 
 function failureState(failure: Failure): Status {
   const now = Date.now();
-  const wait = failure.after;
-  const retryAt =
-    wait && /^\d+$/.test(wait) ? now + Number(wait) * 1000 : Date.parse(wait || '') || now + hour;
-  return { checkedAt: new Date(now).toISOString(), failure, retryAt };
+  return {
+    checkedAt: new Date(now).toISOString(),
+    failure,
+    retryAt: retryAtFromHeader(failure.after, now, hour),
+  };
 }
 
 export async function sync(
@@ -44,17 +47,22 @@ export async function sync(
   { offline, refresh, more, topic, limit = topic ? 3 : 18 }: Options = {},
 ) {
   if (topic !== undefined && !Object.hasOwn(topics, topic)) throw new Error('未知方向 ' + topic);
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  return withFileLock(join(dir, '.sync.lock'), async () => {
   function write(name: string, data: unknown) {
     const dest = join(dir, name);
-    const tmp = dest + '.' + process.pid + '.tmp';
-    writeFileSync(tmp, typeof data === 'string' ? data : JSON.stringify(data, null, 2) + '\n', {
-      mode: 0o600,
-    });
-    renameSync(tmp, dest);
+    if (typeof data === 'string') atomicWriteFile(dest, data);
+    else atomicWriteJson(dest, data);
   }
   function load<T>(name: string): T | undefined {
     const file = join(dir, name);
-    return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : undefined;
+    if (!existsSync(file)) return undefined;
+    try {
+      return JSON.parse(readFileSync(file, 'utf8')) as T;
+    } catch (error) {
+      console.warn('采编缓存 JSON 损坏，已忽略', name, error instanceof Error ? error.message : String(error));
+      return undefined;
+    }
   }
   const now = Date.now();
   const retry = load<Record<string, number>>('screening/retry.json') ?? {};
@@ -292,4 +300,5 @@ export async function sync(
     })),
   });
   return { coverage, report, summary, failures, articles, paused };
+  });
 }

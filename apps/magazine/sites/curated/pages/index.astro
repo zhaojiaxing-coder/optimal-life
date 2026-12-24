@@ -10,10 +10,13 @@ const works=selected();
   <span class="kicker">高品质生活 · 选读</span>
   <h1>精选作品</h1>
   {works.length===0?<p>暂时没有公开作品。</p>:(
-    <form id="find" role="search" hidden>
-      <input type="search" placeholder="在精选中查找标题或正文" aria-label="检索精选" />
-      <button type="submit">查找</button>
-    </form>
+    <>
+      <form id="find" role="search" hidden>
+        <input type="search" placeholder="在精选中查找标题或正文" aria-label="检索精选" />
+        <button type="submit">查找</button>
+      </form>
+      <noscript><p>当前已禁用脚本，可直接浏览下方精选目录。</p></noscript>
+    </>
   )}
   <p role="status" id="result"></p>
   {works.map(({data})=><article data-work={data.slug}>
@@ -31,19 +34,46 @@ const works=selected();
    const status=document.querySelector('#result')!;
    const input=form.querySelector('input')!;
    let index: {slug:string,text:string}[]|undefined;
+   let indexPromise: Promise<{slug:string,text:string}[]>|undefined;
+   let reqId = 0;
    const norm=(s:string)=>s.normalize('NFKC').toLowerCase().replace(/\s+/g,'');
+   function loadIndex(){
+     if(index) return Promise.resolve(index);
+     if(!indexPromise){
+       indexPromise=fetch('/search.json')
+         .then(response=>{
+           if(!response.ok) throw new Error();
+           return response.json() as Promise<{slug:string,text:string}[]>;
+         })
+         .then(data=>{
+           index=data;
+           return data;
+         })
+         .catch(err=>{
+           indexPromise=undefined;
+           throw err;
+         });
+     }
+     return indexPromise;
+   }
    async function filter(){
+     const myId = ++reqId;
+     const query = norm(input.value);
+     if(!query && !index){
+       for(const el of document.querySelectorAll<HTMLElement>('[data-work]')) el.hidden=false;
+       status.textContent='';
+       return;
+     }
      try{
-       if(!index){
-         const response=await fetch('/search.json');
-         if(!response.ok) throw new Error();
-         index=await response.json();
-       }
-       const query=norm(input.value);
-       const hits=new Set(index!.filter(d=>norm(d.text).includes(query)).map(d=>d.slug));
+       const data = await loadIndex();
+       if(myId !== reqId) return;
+       const hits=new Set(data.filter(d=>norm(d.text).includes(query)).map(d=>d.slug));
        for(const el of document.querySelectorAll<HTMLElement>('[data-work]')) el.hidden=!hits.has(el.dataset.work!);
        status.textContent=query?(hits.size?'找到 '+hits.size+' 篇作品':'没有匹配的精选作品'):'';
-     }catch {status.textContent='检索暂不可用，可以直接浏览目录。';}
+     }catch {
+       if(myId !== reqId) return;
+       status.textContent='检索暂不可用，可以直接浏览目录。';
+     }
    }
    form.addEventListener('submit',e=>{e.preventDefault();void filter();});
    input.addEventListener('input',()=>{if(!input.value)void filter();});

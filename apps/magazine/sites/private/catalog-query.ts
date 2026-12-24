@@ -1,4 +1,4 @@
-import { existsSync, lstatSync, readFileSync, realpathSync } from 'node:fs';
+import { lstatSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
 import { hash, type Article } from '@server/sources/service';
@@ -6,7 +6,7 @@ import { topics as catalogTopics } from '@server/sources/catalog';
 import { workFrontmatterSchema } from '@/lib/schemas';
 import { assessWork } from '@server/publishing/reading-length';
 import { localDay } from '@server/library/work-queries';
-import { type DB, home, outside } from '@server/storage/database';
+import { type DB, home, resolveOutsideFile } from '@server/storage/database';
 import { issue, work, releasedIds } from '@server/library/work-queries';
 import sample from '@demo/content/issues/issue-01.json' with { type: 'json' };
 import { listOverriddenEditions } from '@server/publishing/edition';
@@ -56,29 +56,25 @@ const sourceItemSchema = z.object({
   language: z.string().trim().min(1).optional(),
 });
 
-function isWithin(parent: string, child: string): boolean {
-  const rel = path.relative(parent, child);
-  return Boolean(rel) && rel !== '..' && !rel.startsWith('..' + path.sep) && !path.isAbsolute(rel);
-}
+const storedArticleSchema = z.object({
+  url: z.url({ protocol: /^https$/ }),
+  digest: z.string().regex(/^[a-f0-9]{64}$/),
+  title: z.string().min(1),
+  fetchedAt: z.string(),
+  language: z.string(),
+  publisher: z.string(),
+  characters: z.number().optional(),
+  body: z.string().optional(),
+  license: z.string().optional(),
+  basis: z.string().optional(),
+  notice: z.string().optional(),
+  author: z.string().optional(),
+  published: z.string().optional(),
+  stale: z.boolean().optional(),
+});
 
 function resolveSourcesIndexFile(root: string): string | undefined {
-  const safeRoot = outside(root);
-  if (!existsSync(safeRoot)) return undefined;
-  const realRoot = realpathSync(safeRoot);
-  outside(realRoot);
-
-  const sourcesDir = path.join(realRoot, 'editorial', 'sources');
-  if (!existsSync(sourcesDir) || !lstatSync(sourcesDir).isDirectory()) return undefined;
-  const realDir = realpathSync(sourcesDir);
-  outside(realDir);
-  if (!isWithin(realRoot, realDir)) return undefined;
-
-  const indexFile = path.join(realDir, 'index.json');
-  if (!existsSync(indexFile) || !lstatSync(indexFile).isFile()) return undefined;
-  const realFile = realpathSync(indexFile);
-  outside(realFile);
-  if (path.relative(realDir, realFile) !== 'index.json') return undefined;
-  return realFile;
+  return resolveOutsideFile(root, ['editorial', 'sources'], 'index.json');
 }
 
 // Match the seed by its actual contents. A personal issue numbered 1 can be unrelated.
@@ -161,13 +157,18 @@ export function readShelfIndex(root: string) {
       const file = path.join(dir, hash(meta.url) + '.json');
       if (!lstatSync(file).isFile()) continue;
       const stored = JSON.parse(readFileSync(file, 'utf8'));
-      const a: Article = stored.article;
-      if (a.url !== meta.url || a.digest !== meta.digest || a.title !== meta.title ||
-          typeof a.fetchedAt !== 'string' || typeof a.language !== 'string' ||
-          typeof a.publisher !== 'string' || (a.body != null && typeof a.body !== 'string')) continue;
+      const articleParsed = storedArticleSchema.safeParse(stored?.article);
+      if (!articleParsed.success) continue;
+      const a = articleParsed.data;
+      if (a.url !== meta.url || a.digest !== meta.digest || a.title !== meta.title) continue;
       digests.add(meta.digest);
       urls.add(meta.url);
-      articles.push({ ...a, topic: meta.topic, guide: meta.guide, stale: !!stored.failure || meta.stale });
+      articles.push({
+        ...(stored.article as Article),
+        topic: meta.topic,
+        guide: meta.guide,
+        stale: !!stored.failure || meta.stale,
+      });
     } catch {
       continue;
     }

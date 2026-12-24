@@ -187,7 +187,7 @@ const otherIssueSlots = resolvedIssue
             {work.sources.map((src) => (
               <div class="pa-cite-item">
                 <a rel="noreferrer" target="_blank" href={src.url}>
-                  {src.title} ↗
+                  {src.title} ↗<span class="sr-only">（新标签页打开）</span>
                 </a>
                 <span class="pa-cite-meta">
                   {[src.publisher, src.language].filter(Boolean).join(' · ')}
@@ -228,6 +228,7 @@ const otherIssueSlots = resolvedIssue
                     alt=""
                     width="72"
                     height="58"
+                    loading="lazy"
                     decoding="async"
                   />
                 )}

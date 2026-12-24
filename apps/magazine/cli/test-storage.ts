@@ -1,5 +1,14 @@
 import assert from 'node:assert/strict';
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, unlinkSync } from 'node:fs';
+import {
+  cpSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+  unlinkSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFile } from 'node:child_process';
@@ -17,6 +26,22 @@ const input = join(tmp, 'input');
 const slug = 'tomato-chilling-comparison';
 try {
   assert.throws(() => outside('apps/magazine/sites/demo/content'), /仓库/);
+  const brokenLink = join(tmp, 'broken-to-repo');
+  symlinkSync(join(process.cwd(), 'nonexistent-inside-repo'), brokenLink);
+  assert.throws(() => outside(join(brokenLink, 'nested/data')), /仓库/);
+  const prevCwd = process.cwd();
+  try {
+    process.chdir(tmpdir());
+    assert.throws(() => outside(join(prevCwd, 'apps/magazine/sites/demo/content')), /仓库/);
+    assert.throws(() => outside(join(brokenLink, 'nested/data')), /仓库/);
+  } finally {
+    process.chdir(prevCwd);
+  }
+  const cycleA = join(tmp, 'cycle-a');
+  const cycleB = join(tmp, 'cycle-b');
+  symlinkSync(cycleB, cycleA);
+  symlinkSync(cycleA, cycleB);
+  assert.throws(() => outside(join(cycleA, 'x')), /循环|符号链接/);
   const db = openLibrary(root, true);
   openStudy(root, true).close();
   assert.equal(issue(db), undefined);
@@ -29,7 +54,7 @@ try {
   assert.equal(issue(db), undefined);
   writeFileSync(img, original);
   const run = () =>
-    promisify(execFile)('pnpm', ['exec', 'tsx', 'apps/magazine/cli/library.ts', 'import', input], {
+    promisify(execFile)(process.execPath, ['--import', 'tsx', 'apps/magazine/cli/library.ts', 'import', input], {
       env: { ...process.env, OPTIMAL_LIFE_HOME: root },
     });
   await Promise.all([run(), run()]);

@@ -28,9 +28,9 @@ fieldset.feedback {
   border-color: currentColor;
 }
 .feedback button[aria-pressed='true'] {
-  background: #18574d;
-  color: #fff;
-  border-color: #18574d;
+  background: var(--accent, #1959d1);
+  color: var(--paper, #ffffff);
+  border-color: var(--accent, #1959d1);
 }
 .feedback button[data-vote=''] {
   border-color: transparent;

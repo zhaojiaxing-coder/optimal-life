@@ -1,6 +1,7 @@
 import type { APIRoute } from 'astro';
 import { RecordUpdateSchema } from '@/lib/api-contracts';
 import { read, study } from '../db';
+import { readJsonBody } from '../request';
 import { readableWork } from '@server/library/work-queries';
 
 function hasHtmlAnchor(html: string, anchor: string): boolean {
@@ -9,7 +10,9 @@ function hasHtmlAnchor(html: string, anchor: string): boolean {
 }
 
 export const POST: APIRoute = async ({ request }) => {
-  const parsed = RecordUpdateSchema.safeParse(await request.json().catch(() => null));
+  const body = await readJsonBody(request);
+  if (!body.ok) return new Response(null, { status: body.status });
+  const parsed = RecordUpdateSchema.safeParse(body.data);
   if (!parsed.success) return new Response(null, { status: 400 });
   const input = parsed.data;
   try {

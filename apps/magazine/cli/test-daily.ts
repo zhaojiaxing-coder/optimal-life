@@ -246,8 +246,8 @@ try {
   assert.throws(() => daily(db, root), /中断/);
   assert.equal(issue(db), undefined);
   const startup = await promisify(execFile)(
-    'pnpm',
-    ['exec', 'tsx', 'apps/magazine/cli/daily.ts', 'startup'],
+    process.execPath,
+    ['--import', 'tsx', 'apps/magazine/cli/daily.ts', 'startup'],
     {
       env: { ...process.env, OPTIMAL_LIFE_HOME: root },
     },
@@ -257,7 +257,7 @@ try {
   assert.equal(issue(db), undefined);
   db.exec('DROP TRIGGER interrupt');
   const run = () =>
-    promisify(execFile)('pnpm', ['exec', 'tsx', 'apps/magazine/cli/daily.ts', 'publish'], {
+    promisify(execFile)(process.execPath, ['--import', 'tsx', 'apps/magazine/cli/daily.ts', 'publish'], {
       env: { ...process.env, OPTIMAL_LIFE_HOME: root },
     });
   await Promise.all([run(), run()]);
@@ -416,6 +416,33 @@ try {
   assert.deepEqual(issue(db, 1), original);
   assert.deepEqual(issue(db, 2), issue2);
   assert.equal(existsSync(join(root, 'study.sqlite')), false);
+  // addReviewedText handles works without sources or sourceDigest safely and does not equate empty source lists.
+  const noSourceMd = (slugName: string) =>
+    '---\n' +
+    JSON.stringify({
+      slug: slugName,
+      version: '1.0',
+      title: '无来源稿件 · ' + slugName,
+      deck: '验证空来源与无摘要场景不会抛错或误判相等。',
+      authors: [{ name: '测试作者' }],
+      status: 'ready',
+      kind: 'essay',
+      processingMode: 'original',
+      topic: '日常观察',
+      publishedAt: '2020-01-01',
+      readingMinutes: 5,
+      sources: [],
+      revisionLog: [{ version: '1.0', date: '2020-01-01', summary: '初版' }],
+    }) +
+    '\n---\n' +
+    claim +
+    '\n\n' +
+    '这是用于验证无来源和无摘要场景的独立正文段落。'.repeat(5) +
+    '\n';
+  await addReviewedText(db, root, noSourceMd('no-src-a'), claim);
+  await addReviewedText(db, root, noSourceMd('no-src-b'), claim);
+  assert.equal(work(db, 'no-src-a')?.data.slug, 'no-src-a');
+  assert.equal(work(db, 'no-src-b')?.data.slug, 'no-src-b');
   console.log(
     '通过 · 审核隔离、主文深度下限与去重防伪、历史短稿跳过与候补接替、来源变更、去重、离线发刊、回滚、同日并发、缺稿和缺图回退、旧期冻结、副栏与手动稿统一检查',
   );
