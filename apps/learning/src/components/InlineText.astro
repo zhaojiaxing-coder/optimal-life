@@ -1,12 +1,24 @@
 ---
-import { parseInlineCode } from '../courses/parser';
+import { parseInlineCode, parseRichInline } from '../courses/parser';
 
 interface Props {
   text: string;
 }
 
 const { text } = Astro.props;
-const segments = parseInlineCode(text);
+const segments = parseRichInline(text);
 ---
 
-{segments.map((seg) => (seg.kind === 'code' ? <code>{seg.content}</code> : seg.content))}
+{segments.map((seg) => {
+  if (seg.kind === 'code') return <code>{seg.content}</code>;
+  if (seg.kind === 'strong') {
+    return (
+      <strong>
+        {parseInlineCode(seg.content).map((inner) =>
+          inner.kind === 'code' ? <code>{inner.content}</code> : inner.content,
+        )}
+      </strong>
+    );
+  }
+  return seg.content;
+})}

@@ -1,0 +1,101 @@
+---
+import { Code } from 'astro:components';
+import type { CodeExample } from '../courses/types';
+import InlineText from './InlineText.astro';
+
+interface Props {
+  example: CodeExample;
+  input?: string;
+  idPrefix?: string;
+}
+
+function deterministicHash(value: string): string {
+  let hash = 2166136261;
+  for (let i = 0; i < value.length; i += 1) {
+    hash ^= value.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return (hash >>> 0).toString(36);
+}
+
+const { example, input, idPrefix } = Astro.props;
+const baseId =
+  idPrefix ??
+  deterministicHash(
+    `${example.language}:${example.caption}:${example.code}:${example.previewHtml ?? ''}:${example.runnableJs ?? ''}`,
+  );
+const previewId = example.previewHtml ? `lp-prev-${baseId}` : undefined;
+const runnerId = example.runnableJs ? `lp-run-${baseId}` : undefined;
+---
+
+<figure class="lp-sample lp-example-figure">
+  <figcaption class="lp-example-caption">
+    <span><InlineText text={example.caption} /></span>
+    <div class="lp-code-actions">
+      {example.previewHtml && (
+        <button
+          type="button"
+          class="lp-copy-code lp-sample-btn"
+          data-lp-preview-toggle
+          aria-expanded="false"
+          aria-controls={previewId}
+          hidden
+        >实时预览界面</button>
+      )}
+      {example.runnableJs && (
+        <button
+          type="button"
+          class="lp-copy-code lp-sample-btn"
+          data-lp-run-toggle
+          aria-expanded="false"
+          aria-controls={runnerId}
+          hidden
+        >改一改并试跑</button>
+      )}
+      <button type="button" class="lp-copy-code" data-lp-copy-code hidden>{example.language === 'text' ? '复制示例' : '复制代码'}</button>
+    </div>
+  </figcaption>
+  <Code code={example.code} lang={example.language} theme="github-dark-default" class="lp-code-block" />
+  <div class="lp-result">
+    {input && <div><span>输入</span><pre>{input}</pre></div>}
+    {'output' in example ? (
+      <div><span>运行结果</span><pre>{example.output}</pre></div>
+    ) : (
+      <div class="lp-effect"><span>预期效果</span><p><InlineText text={example.effect} /></p></div>
+    )}
+  </div>
+  {example.previewHtml && (
+    <div
+      class="lp-html-preview"
+      id={previewId}
+      data-lp-preview-box
+      data-lp-preview-title={`${example.caption} 预览`}
+      data-lp-preview-html={example.previewHtml}
+      hidden
+    ></div>
+  )}
+  {example.runnableJs && (
+    <div class="lp-playground" id={runnerId} data-lp-runner hidden>
+      <div class="lp-playground-bar">
+        <span><InlineText text={example.runnableNote ?? '在隔离沙盒中试跑（可修改后点击运行）'} /></span>
+        <div class="lp-playground-btns">
+          <button type="button" class="lp-btn lp-btn--subtle" data-lp-runner-reset>重置</button>
+          <button type="button" class="lp-btn lp-btn--accent" data-lp-runner-exec>运行</button>
+        </div>
+      </div>
+      <label class="lp-sr-only" for={`${runnerId}-editor`}>可编辑的 JavaScript 试跑代码</label>
+      <textarea
+        id={`${runnerId}-editor`}
+        class="lp-runner-editor"
+        rows={Math.min(18, Math.max(6, example.runnableJs.split('\n').length + 1))}
+        spellcheck="false"
+        data-lp-runner-code
+      >{example.runnableJs}</textarea>
+      <div class="lp-runner-out" aria-live="polite">
+        <span class="lp-runner-out-label">试跑输出</span>
+        <pre data-lp-runner-output>修改代码后点击「运行」查看结果。</pre>
+      </div>
+      <div data-lp-runner-host hidden></div>
+    </div>
+  )}
+</figure>

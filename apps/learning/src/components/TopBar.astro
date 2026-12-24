@@ -116,5 +116,11 @@ const { currentPath } = Astro.props;
         popover.open = false;
       }
     });
+
+    window.addEventListener('storage', (event) => {
+      if (event.key === STORAGE_KEY || event.key === null) {
+        applyTheme(readTheme());
+      }
+    });
   })();
 </script>

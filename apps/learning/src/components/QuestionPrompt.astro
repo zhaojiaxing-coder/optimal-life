@@ -1,0 +1,22 @@
+---
+import { parseQuestionPrompt } from '../courses/parser';
+import InlineText from './InlineText.astro';
+
+interface Props {
+  prompt: string;
+}
+
+const { prompt } = Astro.props;
+---
+
+<div class="lp-q-prompt">
+  {parseQuestionPrompt(prompt).map((block) =>
+    block.kind === 'code' ? (
+      <pre class="lp-code-block" tabindex="0" role="region" aria-label={block.language ? `${block.language} 代码示例` : '代码示例'}><code data-lang={block.language}>{block.content}</code></pre>
+    ) : (
+      <p class="lp-q-prompt-text">
+        <InlineText text={block.content} />
+      </p>
+    ),
+  )}
+</div>

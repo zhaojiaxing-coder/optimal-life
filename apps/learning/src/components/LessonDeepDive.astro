@@ -1,0 +1,258 @@
+---
+import { Code } from 'astro:components';
+import CodeSample from './CodeSample.astro';
+import InlineText from './InlineText.astro';
+import type {
+  CodeExample,
+  LessonCheck,
+  LessonPitfall,
+  LessonVariant,
+  PracticeTier,
+  SyntaxNote,
+} from '../courses/types';
+
+interface Props {
+  defaultLang: CodeExample['language'];
+  sectionTag?: 'h3' | 'h5';
+  goal?: string;
+  mentalModel?: readonly string[];
+  deepExplanation?: readonly string[];
+  syntaxNotes?: readonly SyntaxNote[];
+  variants?: readonly LessonVariant[];
+  commonErrors?: readonly LessonPitfall[];
+  checks?: readonly LessonCheck[];
+  practices?: readonly PracticeTier[];
+  verifyCommand?: string;
+  idPrefix: string;
+}
+
+const {
+  defaultLang,
+  sectionTag = 'h3',
+  goal,
+  mentalModel,
+  deepExplanation,
+  syntaxNotes,
+  variants,
+  commonErrors,
+  checks,
+  practices,
+  verifyCommand,
+  idPrefix,
+} = Astro.props;
+
+const Heading = sectionTag;
+const SubHeading = sectionTag === 'h3' ? 'h4' : 'h6';
+---
+
+{goal && (
+  <p class="lp-goal-strip">
+    <strong>本节目标</strong>
+    <span><InlineText text={goal} /></span>
+  </p>
+)}
+
+{mentalModel && mentalModel.length > 0 && (
+  <section class="lp-mental">
+    <Heading>先建立心智模型</Heading>
+    {mentalModel.map((text) => <p><InlineText text={text} /></p>)}
+  </section>
+)}
+
+{deepExplanation && deepExplanation.length > 0 && (
+  <div class="lp-deep-text">
+    {deepExplanation.map((text) => <p><InlineText text={text} /></p>)}
+  </div>
+)}
+
+{syntaxNotes && syntaxNotes.length > 0 && (
+  <section class="lp-syntax-section">
+    <Heading>语法与边界速查</Heading>
+    <dl class="lp-syntax-grid">
+      {syntaxNotes.map((note) => (
+        <div class="lp-syntax-item">
+          <dt><InlineText text={note.label} /></dt>
+          <dd><InlineText text={note.detail} /></dd>
+        </div>
+      ))}
+    </dl>
+  </section>
+)}
+
+{variants && variants.length > 0 && (
+  <section class="lp-variants">
+    <Heading>举一反三：更多示例与变体</Heading>
+    {variants.map((variant, idx) => {
+      const lang = variant.language ?? defaultLang;
+      const example: CodeExample = variant.output !== undefined
+        ? {
+            language: lang,
+            caption: `示例 ${idx + 2} · ${variant.title}`,
+            code: variant.code,
+            output: variant.output,
+            previewHtml: variant.previewHtml,
+            runnableJs: variant.runnableJs,
+            runnableNote: variant.runnableNote,
+          }
+        : {
+            language: lang,
+            caption: `示例 ${idx + 2} · ${variant.title}`,
+            code: variant.code,
+            effect: variant.effect ?? '对照代码和下方说明核对执行行为。',
+            previewHtml: variant.previewHtml,
+            runnableJs: variant.runnableJs,
+            runnableNote: variant.runnableNote,
+          };
+      return (
+        <article class="lp-variant">
+          <SubHeading><InlineText text={variant.title} /></SubHeading>
+          <p class="lp-variant-scenario"><InlineText text={variant.scenario} /></p>
+          <CodeSample idPrefix={`${idPrefix}-var-${idx}`} example={example} input={variant.input} />
+          {variant.explanation.map((text) => <p><InlineText text={text} /></p>)}
+          {variant.takeaway && (
+            <p class="lp-variant-takeaway">
+              <strong>记住这一点</strong>
+              <InlineText text={variant.takeaway} />
+            </p>
+          )}
+        </article>
+      );
+    })}
+  </section>
+)}
+
+{commonErrors && commonErrors.length > 0 && (
+  <section class="lp-pitfalls">
+    <Heading>常见报错与误区对照</Heading>
+    {commonErrors.map((err) => {
+      const lang = err.language ?? defaultLang;
+      return (
+        <article class="lp-pitfall-card">
+          <SubHeading><InlineText text={err.title} /></SubHeading>
+          <div class="lp-diff-grid">
+            <div class="lp-diff-pane lp-diff-pane--wrong">
+              <div class="lp-diff-label">容易写错</div>
+              <Code code={err.wrongCode} lang={lang} theme="github-dark-default" class="lp-code-block" />
+              <div class="lp-diff-error">
+                <span>报错 / 错算</span>
+                <pre>{err.errorOrResult}</pre>
+              </div>
+            </div>
+            <div class="lp-diff-pane lp-diff-pane--fix">
+              <div class="lp-diff-label">推荐写法</div>
+              <Code code={err.fixCode} lang={lang} theme="github-dark-default" class="lp-code-block" />
+              <p class="lp-diff-note"><InlineText text={err.fixNote} /></p>
+            </div>
+          </div>
+          <p class="lp-pitfall-why">
+            <strong>原因</strong>
+            <InlineText text={err.why} />
+          </p>
+        </article>
+      );
+    })}
+  </section>
+)}
+
+{checks && checks.length > 0 && (
+  <section class="lp-checks">
+    <Heading>即时自测（先选再看解析）</Heading>
+    {checks.map((check, idx) => {
+      const inputId = `${idPrefix}-check-${check.id}-${idx}`;
+      return (
+        <article
+          class="lp-check-card"
+          data-lp-check
+          data-lp-check-kind={check.kind}
+          data-lp-check-answer={check.answer}
+        >
+          <p class="lp-check-prompt">
+            <span class="lp-check-num">测验 {idx + 1}</span>
+            <InlineText text={check.prompt} />
+          </p>
+          {check.code && (
+            <Code code={check.code} lang={check.language ?? defaultLang} theme="github-dark-default" class="lp-code-block lp-check-code" />
+          )}
+          {check.kind === 'choice' && check.options && (
+            <div class="lp-check-options" data-lp-check-options hidden>
+              {check.options.map((opt) => (
+                <button
+                  type="button"
+                  class="lp-check-opt"
+                  data-lp-check-opt={opt}
+                  aria-pressed="false"
+                  hidden
+                >
+                  <InlineText text={opt} />
+                </button>
+              ))}
+            </div>
+          )}
+          {check.kind === 'predict' && (
+            <form class="lp-check-form" data-lp-check-form hidden>
+              <label class="lp-sr-only" for={inputId}>预测的程序输出</label>
+              <textarea
+                id={inputId}
+                rows={Math.min(5, Math.max(2, check.answer.split('\n').length))}
+                placeholder="输入你预测的控制台输出（多行按回车分隔）"
+                data-lp-check-input
+              ></textarea>
+              <button type="submit" class="lp-btn lp-btn--accent">检查输出</button>
+            </form>
+          )}
+          <p class="lp-check-feedback" role="status" data-lp-check-feedback hidden></p>
+          <details class="lp-check-explain" data-lp-check-explain>
+            <summary>查看答案与解析</summary>
+            <p class="lp-check-answer-line">
+              <strong>参考答案：</strong>
+              <code>{check.answer}</code>
+            </p>
+            <p><InlineText text={check.explain} /></p>
+          </details>
+        </article>
+      );
+    })}
+  </section>
+)}
+
+{practices && practices.length > 0 && (
+  <section class="lp-practices">
+    <Heading>分层动手练习</Heading>
+    {practices.map((item) => (
+      <article class="lp-practice-card" data-lp-tier={item.level}>
+        <div class="lp-practice-head">
+          <span class="lp-tier-badge">{item.level}</span>
+        </div>
+        <p><InlineText text={item.prompt} /></p>
+        {item.starterCode && (
+          <Code code={item.starterCode} lang={item.language ?? defaultLang} theme="github-dark-default" class="lp-code-block lp-practice-code" />
+        )}
+        {item.hint && (
+          <details class="lp-practice-fold">
+            <summary>看一眼提示</summary>
+            <p><InlineText text={item.hint} /></p>
+          </details>
+        )}
+        <details class="lp-practice-fold">
+          <summary>核对参考实现与验收点</summary>
+          {item.solutionCode && (
+            <Code code={item.solutionCode} lang={item.language ?? defaultLang} theme="github-dark-default" class="lp-code-block lp-practice-code" />
+          )}
+          <p><InlineText text={item.answer} /></p>
+          {item.verifyCriteria && item.verifyCriteria.length > 0 && (
+            <ul class="lp-lesson-tasks">
+              {item.verifyCriteria.map((c) => <li><InlineText text={c} /></li>)}
+            </ul>
+          )}
+        </details>
+      </article>
+    ))}
+  </section>
+)}
+
+{verifyCommand && (
+  <p class="lp-verify-cmd">
+    <strong>本地校验命令</strong>
+    <code>{verifyCommand}</code>
+  </p>
+)}

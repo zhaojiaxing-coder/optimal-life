@@ -1,4 +1,7 @@
+export const PROGRESS_SCHEMA_VERSION = 1 as const;
+
 export interface LearningProgress {
+  schemaVersion?: typeof PROGRESS_SCHEMA_VERSION;
   completedLessons: string[];
   masteredQuestions: string[];
 }
@@ -40,7 +43,7 @@ export interface ProgressStats {
 }
 
 export function emptyProgress(): LearningProgress {
-  return { completedLessons: [], masteredQuestions: [] };
+  return { schemaVersion: PROGRESS_SCHEMA_VERSION, completedLessons: [], masteredQuestions: [] };
 }
 
 function normalizeIdList(raw: unknown, validIds: ReadonlySet<string>): string[] {
@@ -109,8 +112,24 @@ export function loadProgress(
     };
   }
   const record = parsed as Record<string, unknown>;
+  const hasKnownSchema =
+    record.schemaVersion === undefined || record.schemaVersion === PROGRESS_SCHEMA_VERSION;
+  const lessonsValid =
+    record.completedLessons === undefined || Array.isArray(record.completedLessons);
+  const questionsValid =
+    record.masteredQuestions === undefined || Array.isArray(record.masteredQuestions);
+  const hasAnyField =
+    record.completedLessons !== undefined || record.masteredQuestions !== undefined;
+  if (!hasKnownSchema || !lessonsValid || !questionsValid || !hasAnyField) {
+    return {
+      progress: emptyProgress(),
+      storageError: '本机保存的学习进度数据无效，已暂停自动写入以免覆盖原数据；可继续阅读，或点击「清除本机进度」重置。',
+      corrupt: true,
+    };
+  }
   return {
     progress: {
+      schemaVersion: PROGRESS_SCHEMA_VERSION,
       completedLessons: normalizeIdList(record.completedLessons, validLessonIds),
       masteredQuestions: normalizeIdList(record.masteredQuestions, validQuestionIds),
     },
@@ -131,7 +150,12 @@ export function saveProgress(
     };
   }
   try {
-    storage.setItem(storageKey, JSON.stringify(progress));
+    const payload: LearningProgress = {
+      schemaVersion: PROGRESS_SCHEMA_VERSION,
+      completedLessons: progress.completedLessons,
+      masteredQuestions: progress.masteredQuestions,
+    };
+    storage.setItem(storageKey, JSON.stringify(payload));
     return { ok: true, error: null };
   } catch {
     return {
@@ -236,14 +260,6 @@ export function updateAndSaveProgress(
     error: saved.error,
     corrupt: false,
   };
-}
-
-export function toggleId(list: readonly string[], id: string): string[] {
-  const index = list.indexOf(id);
-  if (index >= 0) {
-    return [...list.slice(0, index), ...list.slice(index + 1)];
-  }
-  return [...list, id];
 }
 
 export function computeStats(

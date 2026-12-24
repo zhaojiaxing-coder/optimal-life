@@ -1,7 +1,9 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
+import BasicReader from '../components/BasicReader.astro';
 import CourseRenderer from '../components/CourseRenderer.astro';
-import { COURSES } from '../courses';
+import VideoPanel from '../components/VideoPanel.astro';
+import { COURSES, getCourseStatsSummary } from '../courses';
 import type { LearningCourse } from '../courses/types';
 
 export function getStaticPaths() {
@@ -16,6 +18,7 @@ interface Props {
 }
 
 const { course } = Astro.props;
+const { topicCount } = getCourseStatsSummary(course);
 ---
 
 <BaseLayout
@@ -23,5 +26,26 @@ const { course } = Astro.props;
   description={course.pageDescription}
   currentPath={`/${course.slug}/`}
 >
-  <CourseRenderer course={course} />
+  <div class="lp-study">
+    <VideoPanel />
+    <div class="lp-reading">
+      <div class="lp-alert" role="alert" aria-live="polite" data-lp-storage-alert hidden></div>
+      <p class="lp-status" role="status" aria-live="polite" data-lp-status></p>
+      <BasicReader course={course} topicCount={topicCount} />
+      <details open class="lp-advanced" data-lp-advanced>
+        <summary>进阶阅读、面试题与参考资料</summary>
+        <CourseRenderer course={course} />
+      </details>
+    </div>
+  </div>
 </BaseLayout>
+
+<script>
+  import { setupChecks } from '../lib/checks';
+  import { setupPlaygrounds } from '../lib/playground';
+  import { setupSearch } from '../lib/search';
+
+  setupChecks();
+  setupPlaygrounds();
+  setupSearch();
+</script>

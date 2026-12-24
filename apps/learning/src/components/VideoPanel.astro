@@ -1,0 +1,160 @@
+<aside class="lp-player" aria-label="同页视频" hidden data-lp-player>
+  <div class="lp-player-bar">
+    <strong data-lp-playing></strong>
+    <a class="lp-source" target="_blank" rel="noreferrer" data-lp-source>原视频 ↗</a>
+    <button class="lp-btn lp-btn--subtle" type="button" data-lp-close-player>关闭视频</button>
+  </div>
+  <div class="lp-frame">
+    <div class="lp-frame-status" role="status" data-lp-loading>
+      <span data-lp-loading-text>正在加载哔哩哔哩播放器…</span>
+      <div class="lp-frame-fallback" data-lp-video-fallback hidden>
+        <p>播放器加载超时（可能处于离线状态或网络受限）。</p>
+        <div class="lp-frame-fallback-actions">
+          <button class="lp-btn lp-btn--accent" type="button" data-lp-video-retry>重试加载</button>
+          <a class="lp-btn" target="_blank" rel="noreferrer" data-lp-fallback-link>打开 B 站原页 ↗</a>
+        </div>
+      </div>
+    </div>
+  </div>
+  <p data-lp-video-hint></p>
+</aside>
+
+<script>
+  import { playerUrl } from '../courses/videos';
+
+  const VIDEO_LOAD_TIMEOUT_MS = 10_000;
+
+  const panel = document.querySelector<HTMLElement>('[data-lp-player]')!;
+  const screen = panel.querySelector<HTMLElement>('.lp-frame')!;
+  const loading = panel.querySelector<HTMLElement>('[data-lp-loading]')!;
+  const loadingText = panel.querySelector<HTMLElement>('[data-lp-loading-text]')!;
+  const fallback = panel.querySelector<HTMLElement>('[data-lp-video-fallback]')!;
+  const retryBtn = panel.querySelector<HTMLButtonElement>('[data-lp-video-retry]')!;
+  const fallbackLink = panel.querySelector<HTMLAnchorElement>('[data-lp-fallback-link]')!;
+  const title = panel.querySelector<HTMLElement>('[data-lp-playing]')!;
+  const hint = panel.querySelector<HTMLElement>('[data-lp-video-hint]')!;
+  const source = panel.querySelector<HTMLAnchorElement>('[data-lp-source]')!;
+  const close = panel.querySelector<HTMLButtonElement>('[data-lp-close-player]')!;
+  let activeLink: HTMLAnchorElement | null = null;
+  let activeUrl = '';
+  let loadTimer: number | undefined;
+
+  function clearLoadTimer() {
+    window.clearTimeout(loadTimer);
+    loadTimer = undefined;
+  }
+
+  function mountPlayer(link: HTMLAnchorElement, url: string, label: string, forceReload = false) {
+    const previous = screen.querySelector('iframe');
+    if (!forceReload && previous?.src === url) return;
+    clearLoadTimer();
+    previous?.remove();
+    const player = document.createElement('iframe');
+    player.title = label;
+    player.allow = 'autoplay; fullscreen; picture-in-picture';
+    player.referrerPolicy = 'no-referrer';
+    loading.hidden = false;
+    loading.classList.remove('is-fallback');
+    loadingText.textContent = '正在加载哔哩哔哩播放器…';
+    fallback.hidden = true;
+    fallbackLink.href = link.href;
+    player.addEventListener('load', () => {
+      if (!player.isConnected) return;
+      clearLoadTimer();
+      loading.classList.remove('is-fallback');
+      loading.hidden = true;
+      fallback.hidden = true;
+    }, { once: true });
+    loadTimer = window.setTimeout(() => {
+      if (!player.isConnected) return;
+      loadingText.textContent = '';
+      loading.classList.add('is-fallback');
+      fallback.hidden = false;
+    }, VIDEO_LOAD_TIMEOUT_MS);
+    player.src = url;
+    screen.append(player);
+  }
+
+  function play(link: HTMLAnchorElement, url: string, forceReload = false) {
+    const label = link.dataset.lpVideo || link.textContent?.replace(/[▶↗]/g, '').trim() || '配套视频';
+    activeLink?.removeAttribute('aria-current');
+    activeLink = link;
+    activeUrl = url;
+    activeLink.setAttribute('aria-current', 'true');
+    source.href = link.href;
+    fallbackLink.href = link.href;
+    title.textContent = label;
+    hint.textContent = link.closest('.lp-companion')?.querySelector('[data-lp-watch]')?.textContent
+      ?? link.closest('[data-lp-lesson-row]')?.querySelector('.lp-question')?.textContent ?? '';
+    mountPlayer(link, url, label, forceReload);
+    panel.hidden = false;
+    document.documentElement.classList.add('lp-watching');
+    document.dispatchEvent(new Event('learning:layout'));
+  }
+
+  for (const link of document.querySelectorAll<HTMLAnchorElement>('[data-lp-video]')) {
+    const url = playerUrl(link.href);
+    if (!url) continue;
+    link.addEventListener('click', (event) => {
+      if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0) return;
+      event.preventDefault();
+      const section = link.closest<HTMLElement>('.lp-book, [data-lp-lesson-row], .lp-video-card');
+      play(link, url);
+      section?.scrollIntoView({ block: 'start' });
+      if (event.detail === 0) close.focus({ preventScroll: true });
+    });
+  }
+
+  retryBtn.addEventListener('click', () => {
+    if (activeLink && activeUrl) play(activeLink, activeUrl, true);
+  });
+
+  // Stay in split view across lessons. Keep the existing frame if the next lesson uses the same part.
+  function followLesson(lesson: Element | null) {
+    if (panel.hidden || !activeLink?.closest('[data-lp-basic], [data-lp-lesson-row]')) return;
+    const link = lesson?.querySelector<HTMLAnchorElement>('[data-lp-video]');
+    const url = link && playerUrl(link.href);
+    if (link && url) play(link, url);
+  }
+  document.addEventListener('learning:chapter', () => {
+    followLesson(document.querySelector('[data-lp-basic]:not([hidden])'));
+  });
+  document.addEventListener('learning:topic', (event) => {
+    if (event.target instanceof Element) followLesson(event.target);
+  });
+
+  function stop() {
+    if (panel.hidden) return;
+    clearLoadTimer();
+    loading.classList.remove('is-fallback');
+    fallback.hidden = true;
+    // Keep the passage under the reader's eyes in place when the text column expands.
+    const reading = document.querySelector('.lp-reading')!.getBoundingClientRect();
+    const passage = document.elementFromPoint(reading.left + reading.width / 2, innerHeight * 0.6)
+      ?.closest('.lp-reading :is(p, pre, table, h2, h3, figure, summary, .lp-try, .lp-lesson, .lp-q-card)');
+    const top = passage?.getBoundingClientRect().top;
+    screen.querySelector('iframe')?.remove();
+    panel.hidden = true;
+    document.documentElement.classList.remove('lp-watching');
+    document.dispatchEvent(new Event('learning:layout'));
+    if (passage && top !== undefined) window.scrollBy(0, passage.getBoundingClientRect().top - top);
+    activeLink?.removeAttribute('aria-current');
+    activeLink?.focus({ preventScroll: true });
+    activeLink = null;
+    activeUrl = '';
+  }
+
+  close.addEventListener('click', stop);
+  window.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape' || event.defaultPrevented) return;
+    if (event.target instanceof Element && event.target.closest('[data-lp-search-wrap]')) return;
+    if (
+      document.querySelector(
+        '[data-lp-theme-popover][open], [data-lp-search-results]:not([hidden]), dialog[open], [popover]:popover-open',
+      )
+    ) {
+      return;
+    }
+    stop();
+  });
+</script>

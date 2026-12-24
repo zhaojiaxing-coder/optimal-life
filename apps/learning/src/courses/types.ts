@@ -40,11 +40,14 @@ export const CONTEXT_LEGEND: readonly LabelLegendItem[] = [
   },
 ];
 
-export interface CodeExample {
-  language: string;
-  caption?: string;
+export type CodeExample = {
+  language: 'python' | 'go' | 'html' | 'css' | 'javascript' | 'typescript' | 'tsx' | 'vue' | 'json' | 'text';
+  caption: string;
   code: string;
-}
+  previewHtml?: string;
+  runnableJs?: string;
+  runnableNote?: string;
+} & ({ output: string } | { effect: string });
 
 export interface CourseQuestion {
   id: string;
@@ -61,18 +64,124 @@ export interface TopicVideoLink {
   url: string;
 }
 
+export interface LessonTrace {
+  columns: readonly [string, string, string];
+  rows: readonly (readonly [string, string, string])[];
+}
+
+export interface SyntaxNote {
+  label: string;
+  detail: string;
+}
+
+export interface LessonVariant {
+  title: string;
+  scenario: string;
+  code: string;
+  language?: CodeExample['language'];
+  input?: string;
+  output?: string;
+  effect?: string;
+  previewHtml?: string;
+  runnableJs?: string;
+  runnableNote?: string;
+  explanation: readonly string[];
+  takeaway?: string;
+}
+
+export interface LessonPitfall {
+  title: string;
+  wrongCode: string;
+  language?: CodeExample['language'];
+  errorOrResult: string;
+  why: string;
+  fixCode: string;
+  fixNote: string;
+}
+
+export interface LessonCheck {
+  id: string;
+  kind: 'choice' | 'predict';
+  prompt: string;
+  code?: string;
+  language?: CodeExample['language'];
+  options?: readonly string[];
+  answer: string;
+  explain: string;
+}
+
+export interface PracticeTier {
+  level: '读码预测' | '改错调试' | '动手编写';
+  prompt: string;
+  starterCode?: string;
+  language?: CodeExample['language'];
+  hint?: string;
+  solutionCode?: string;
+  answer: string;
+  verifyCriteria?: readonly string[];
+}
+
+export interface SetupGuide {
+  title: string;
+  runtimeNote: string;
+  commands: readonly { label: string; command: string }[];
+  tip: string;
+}
+
+export interface ModuleProjectLab {
+  title: string;
+  scenario: string;
+  steps: readonly string[];
+  verify: string;
+}
+
+export interface BasicLesson {
+  id: string;
+  title: string;
+  question: string;
+  goal?: string;
+  code: string;
+  input?: string;
+  output: string;
+  runnableJs?: string;
+  runnableNote?: string;
+  mentalModel?: readonly string[];
+  explanation: readonly string[];
+  trace?: LessonTrace;
+  syntaxNotes?: readonly SyntaxNote[];
+  variants?: readonly LessonVariant[];
+  commonErrors?: readonly LessonPitfall[];
+  checks?: readonly LessonCheck[];
+  video: TopicVideoLink;
+  watchFor: string;
+  exercise: string;
+  answer: string;
+  practices?: readonly PracticeTier[];
+}
+
 export interface CourseTopic {
   id: string;
   code: string;
   title: string;
+  problem: string;
+  goal?: string;
+  trace?: LessonTrace;
   summary: string;
+  deepExplanation?: readonly string[];
+  syntaxNotes?: readonly SyntaxNote[];
+  variants?: readonly LessonVariant[];
+  commonErrors?: readonly LessonPitfall[];
+  checks?: readonly LessonCheck[];
+  exercise: string;
+  answer: string;
+  practices?: readonly PracticeTier[];
+  verifyCommand?: string;
   proficiency: ProficiencyLabel;
   contexts: readonly ContextLabel[];
   tasks: readonly string[];
-  javaContrast?: string;
   pitfall?: string;
-  codeExample?: CodeExample;
-  videoLinks?: readonly TopicVideoLink[];
+  codeExample: CodeExample;
+  videoLinks: readonly [TopicVideoLink, ...TopicVideoLink[]];
   questions: readonly string[];
 }
 
@@ -86,6 +195,7 @@ export interface CourseModule {
   title: string;
   focus: string;
   checkpoint: ModuleCheckpoint;
+  projectLab?: ModuleProjectLab;
   topics: readonly CourseTopic[];
 }
 
@@ -122,6 +232,12 @@ export interface CourseOverview {
   boundaries: readonly string[];
 }
 
+export const DEFAULT_OVERVIEW_META = {
+  kickerLabel: '进阶阅读',
+  studyNote: '按专题顺序自主推进，按需选看与自测',
+  answerFramework: ['先结论', '再机制', '给例子', '讲限制', '回应追问'],
+} as const satisfies Pick<CourseOverview, 'kickerLabel' | 'studyNote' | 'answerFramework'>;
+
 export interface SidebarVideoLink {
   label: string;
   url: string;
@@ -129,13 +245,15 @@ export interface SidebarVideoLink {
 
 export interface LearningCourse {
   slug: string;
+  codeLanguage?: CodeExample['language'];
   languageLabel: string;
   storageKey: string;
   pageTitle: string;
   pageDescription: string;
   overview: CourseOverview;
+  setup?: SetupGuide;
+  basics: readonly BasicLesson[];
   mainVideoLabel?: string;
-  mainVideoAriaPrefix?: string;
   backupVideoLabel?: string;
   resourcesHeading: string;
   resourcesMeta: string;

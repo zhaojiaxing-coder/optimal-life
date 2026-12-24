@@ -1,6 +1,7 @@
 ---
 import '../styles/tokens.css';
 import '../styles/learning.css';
+import '../styles/reader.css';
 import TopBar from '../components/TopBar.astro';
 
 interface Props {
@@ -12,6 +13,9 @@ interface Props {
 const { title, description, currentPath } = Astro.props;
 const THEME_PREPAINT_SCRIPT =
   "(function(){try{var t=localStorage.getItem('ol:learning:theme');if(t==='light'||t==='dark'||t==='auto')document.documentElement.dataset.theme=t;}catch(e){}})();";
+const FAVICON_DATA_URI = `data:image/svg+xml,${encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#08766b"/><path fill="#f9f7f1" d="M7 9h6.5a2.5 2.5 0 0 1 2.5 2.5v11.5c-.9-.6-2-1-3.2-1H7V9zm18 0h-6.5A2.5 2.5 0 0 0 16 11.5v11.5c.9-.6 2-1 3.2-1H25V9z"/></svg>',
+)}`;
 ---
 
 <!doctype html>
@@ -21,6 +25,7 @@ const THEME_PREPAINT_SCRIPT =
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{title}</title>
     <meta name="description" content={description} />
+    <link rel="icon" href={FAVICON_DATA_URI.trim()} type="image/svg+xml" />
     <script is:inline set:html={THEME_PREPAINT_SCRIPT} />
   </head>
   <body>

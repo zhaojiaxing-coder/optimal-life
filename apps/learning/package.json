@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "面向 Java 开发者的 Python、Go、TypeScript 代码阅读与自测本地应用",
+  "description": "Python、Go、TypeScript 入门与进阶阅读本地应用",
   "engines": {
     "node": ">=22.23.4",
     "pnpm": ">=9.0.0"

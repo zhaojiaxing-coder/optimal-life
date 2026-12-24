@@ -1,0 +1,172 @@
+---
+import TraceTable from './TraceTable.astro';
+import CodeSample from './CodeSample.astro';
+import LessonDeepDive from './LessonDeepDive.astro';
+import type { LearningCourse } from '../courses/types';
+import InlineText from './InlineText.astro';
+
+interface Props {
+  course: LearningCourse;
+  topicCount: number;
+}
+const { course, topicCount } = Astro.props;
+const { basics, languageLabel } = course;
+const lessonNumber = (index: number) => String(index + 1).padStart(2, '0');
+const language = course.codeLanguage ?? 'text';
+---
+
+<header class="lp-book-head" id="basics">
+  <h1 class="lp-title">{languageLabel} 入门</h1>
+  <nav class="lp-quick-nav" aria-label="本页直达">
+    <a class="lp-quick-link" href="#roadmap">进阶知识点 <span class="lp-quick-count">{topicCount}</span></a>
+    <a class="lp-quick-link" href="#questions">面试题 <span class="lp-quick-count">{course.questions.length}</span></a>
+    <a class="lp-quick-link" href="#resources">视频与资料</a>
+  </nav>
+</header>
+
+<section class="lp-book" aria-label={`${languageLabel} 基础课程`}>
+  <details class="lp-contents" open data-lp-contents>
+    <summary>
+      <span>入门目录</span>
+      <span data-lp-basic-stats>共 {basics.length} 节</span>
+    </summary>
+    <div
+      class="lp-basic-progress"
+      role="progressbar"
+      aria-label="入门课程完成进度"
+      aria-valuemin="0"
+      aria-valuemax={basics.length}
+      aria-valuenow="0"
+      data-lp-basic-bar
+    >
+      <div class="lp-basic-progress-fill" data-lp-basic-fill></div>
+    </div>
+    <div class="lp-search-wrap" data-lp-search-wrap hidden>
+      <label class="lp-sr-only" for={`lp-search-${course.slug}`}>搜索本课程章节与题目</label>
+      <input
+        id={`lp-search-${course.slug}`}
+        type="search"
+        class="lp-search-input"
+        placeholder="搜索章节或题目…"
+        autocomplete="off"
+        data-lp-search
+      />
+      <div class="lp-search-results" data-lp-search-results hidden></div>
+    </div>
+    <nav aria-label="入门课程目录">
+      <ol>
+        {basics.map((lesson, i) => (
+          <li>
+            <a href={`#basic-${lesson.id}`} data-lp-chapter={lesson.id}>
+              <span aria-hidden="true">{lessonNumber(i)}</span>
+              {lesson.title}
+              <span class="lp-complete-mark" hidden>已学</span>
+            </a>
+          </li>
+        ))}
+      </ol>
+      <a class="lp-advanced-link" href="#roadmap">进入进阶阅读 →</a>
+    </nav>
+    {course.setup && (
+      <details class="lp-setup-fold">
+        <summary>{course.setup.title}</summary>
+        <p class="lp-setup-note"><InlineText text={course.setup.runtimeNote} /></p>
+        <ul class="lp-setup-cmds">
+          {course.setup.commands.map((item) => (
+            <li>
+              <span>{item.label}</span>
+              <code>{item.command}</code>
+            </li>
+          ))}
+        </ul>
+        <p class="lp-setup-tip"><InlineText text={course.setup.tip} /></p>
+      </details>
+    )}
+  </details>
+  <div class="lp-chapters">
+    {basics.map((lesson, i) => {
+      const previous = basics[i - 1];
+      const next = basics[i + 1];
+      const id = `basic-${lesson.id}`;
+      return (
+        <article class="lp-chapter" id={id} data-lp-basic={lesson.id} aria-labelledby={`${id}-heading`}>
+          <div class="lp-chapter-number">第 {lessonNumber(i)} 节 <span>/ {basics.length}</span></div>
+          <h2 tabindex="-1" id={`${id}-heading`}>{lesson.title}</h2>
+          <p class="lp-question"><InlineText text={lesson.question} /></p>
+
+          <CodeSample
+            idPrefix={id}
+            example={{
+              language,
+              caption: languageLabel,
+              code: lesson.code,
+              output: lesson.output,
+              runnableJs: lesson.runnableJs,
+              runnableNote: lesson.runnableNote,
+            }}
+            input={lesson.input}
+          />
+
+          <div class="lp-companion">
+            <a href={lesson.video.url} target="_blank" rel="noreferrer" data-lp-video={lesson.video.label}>
+              <span class="lp-play" aria-hidden="true">▶</span>
+              <span>可选视频对照</span>
+              <span>{lesson.video.label}</span>
+            </a>
+            <p data-lp-watch><InlineText text={lesson.watchFor} /></p>
+          </div>
+
+          {lesson.goal && (
+            <p class="lp-goal-strip">
+              <strong>本节目标</strong>
+              <span><InlineText text={lesson.goal} /></span>
+            </p>
+          )}
+
+          {lesson.mentalModel && lesson.mentalModel.length > 0 && (
+            <section class="lp-mental">
+              <h3>先建立心智模型</h3>
+              {lesson.mentalModel.map((text) => <p><InlineText text={text} /></p>)}
+            </section>
+          )}
+
+          <h3>这段代码怎么运行</h3>
+          {lesson.explanation.map((text) => <p><InlineText text={text} /></p>)}
+          {lesson.trace && <TraceTable trace={lesson.trace} />}
+
+          <LessonDeepDive
+            defaultLang={language}
+            sectionTag="h3"
+            syntaxNotes={lesson.syntaxNotes}
+            variants={lesson.variants}
+            commonErrors={lesson.commonErrors}
+            checks={lesson.checks}
+            practices={lesson.practices}
+            idPrefix={id}
+          />
+
+          <section class="lp-try">
+            <h3>小试牛刀</h3>
+            <p><InlineText text={lesson.exercise} /></p>
+            <details>
+              <summary>核对答案与原因</summary>
+              <p><InlineText text={lesson.answer} /></p>
+            </details>
+          </section>
+
+          <label class="lp-basic-done" hidden>
+            <input class="lp-checkbox" type="checkbox" data-lp-basic-done={id} />
+            我能解释这一节的结果
+          </label>
+          <nav class="lp-page-turn" aria-label={`第 ${i + 1} 节翻页`}>
+            {previous && <a href={`#basic-${previous.id}`}>← 上一节<span>{previous.title}</span></a>}
+            <a class="lp-forward" href={next ? `#basic-${next.id}` : '#roadmap'}>
+              {next ? '下一节' : '开始进阶'} →<span>{next?.title ?? course.overview.title}</span>
+            </a>
+          </nav>
+          <p class="lp-key-hint">提示：按键盘 ← / → 可快速切换上一节或下一节。</p>
+        </article>
+      );
+    })}
+  </div>
+</section>

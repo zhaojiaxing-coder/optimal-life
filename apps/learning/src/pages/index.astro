@@ -1,55 +1,58 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
 import { COURSES, getCourseStatsSummary } from '../courses';
+
+const first = COURSES[0]!.basics[0]!;
 ---
 
 <BaseLayout
-  title="编程学习 · Python、Go、TypeScript 代码阅读与自测"
-  description="面向 Java 开发者的 Python、Go、TypeScript 代码阅读与自测题库，围绕真实项目结构与订单查询示例自主学习，进度保存在本机浏览器。"
+  title="编程学习 · Python、Go、TypeScript 零基础入门"
+  description="从一张小票开始把核心概念讲透：心智模型、正误报错对照、执行过程表、即时判题与分层练习齐备，视频仅作按需对照。"
   currentPath="/"
 >
   <div class="lp-hub">
     <header class="lp-hub-header">
-      <div class="lp-kicker">
-        <span>编程学习</span>
-        <span class="lp-kicker-sep" aria-hidden="true">·</span>
-        <span class="lp-kicker-muted">面向 Java 开发者 · 进度仅存本机</span>
+      <div>
+        <div class="lp-kicker">文字自足 · 正误对照 · 即时自测</div>
+        <h1 class="lp-title">从一张小票开始学编程</h1>
+        <p>两杯茶，每杯 12 元。先建立运行心智模型，再通过变体示例、真实报错对照与分层练习真正学透，不靠刷长视频也能独立写出和看懂代码。</p>
+        <a class="lp-course-card-cta" href="/python/#basic-print">从 Python 第一节开始 →</a>
       </div>
-      <h1 class="lp-title">Python · Go · TypeScript 代码阅读与自测</h1>
-      <p class="lp-deck">
-        从 Python 开始，跟着一次订单查询读代码。找出请求入口、参数校验和返回值，再换成不存在的订单号，看看程序从哪一行走向另一条分支。
-      </p>
+      <figure class="lp-hub-code">
+        <figcaption>Python · 第一节</figcaption>
+        <pre><code>{first.code}</code></pre>
+        <div><span>运行结果</span><pre>{first.output}</pre></div>
+      </figure>
     </header>
 
+    <h2 class="lp-hub-heading">选择一门语言</h2>
     <section class="lp-hub-grid" aria-label="可用课程列表">
       {COURSES.map((course) => {
         const stats = getCourseStatsSummary(course);
         const href = `/${course.slug}/`;
         return (
           <article class="lp-course-card" data-lp-course-card={course.slug}>
-            <span class="lp-course-card-kicker">{course.overview.background}</span>
-            <h2 class="lp-course-card-title">
-              <a href={href}>{course.overview.title}</a>
-            </h2>
-            <p class="lp-course-card-deck">{course.overview.deck}</p>
+            <span class="lp-course-card-kicker">{course.basics.length} 节入门深课 · 进阶 {stats.topicCount} 节</span>
+            <h3 class="lp-course-card-title"><a href={href}>{course.languageLabel}</a></h3>
+            <p class="lp-course-card-deck">{course.pageDescription}</p>
             <div class="lp-course-card-footer">
               <p class="lp-course-card-stats">
-                <span>{stats.moduleCount} 个模块</span>
+                <span>进阶 {stats.moduleCount} 个模块</span>
                 <span>{stats.topicCount} 个知识点</span>
                 <span>{stats.questionCount} 道自测题</span>
               </p>
-              <a class="lp-course-card-cta" href={href}>
-                进入 {course.languageLabel} 课程 →
-              </a>
+              <div class="lp-course-actions">
+                <a class="lp-course-card-cta" href={href}>进入 {course.languageLabel} →</a>
+                <a href={`${href}#roadmap`}>直接读进阶</a>
+              </div>
             </div>
           </article>
         );
       })}
     </section>
-
     <p class="lp-hub-note">
-      <strong>先读代码，再试着讲给别人听。</strong>
-      点击知识点旁的题号，先口答再展开参考答案。准备面试时，组合筛选「必会」和「面试常问」。每门课的进度独立保存在当前浏览器。
+      <strong>已经会写基础代码？</strong>
+      进入进阶阅读，跟着一次订单查询读项目、做自测。每门课的进度独立保存在当前浏览器。
     </p>
   </div>
 </BaseLayout>

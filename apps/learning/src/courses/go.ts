@@ -1,33 +1,39 @@
-import type { LearningCourse } from './types';
+import { applyCourseEnrichment } from './enrich';
+import { goBasics } from './go-basics';
+import { goMod1Enrich, goMod1Lab } from './go-enrich/mod1';
+import { goMod2Enrich, goMod2Lab } from './go-enrich/mod2';
+import { goMod3Enrich, goMod3Lab } from './go-enrich/mod3';
+import { goMod4Enrich, goMod4Lab, goSetup } from './go-enrich/mod4';
+import { DEFAULT_OVERVIEW_META, type LearningCourse } from './types';
+import { videoPart, videoUrl } from './videos';
 
 export const GO_PROGRESS_STORAGE_KEY = 'ol:learn:go:v1';
-export const GO_MAIN_VIDEO_URL = 'https://www.bilibili.com/video/BV1gf4y1r79E/';
-export const GO_GIN_VIDEO_URL = 'https://www.bilibili.com/video/BV1gJ411p7xC/';
+export const GO_MAIN_VIDEO_URL = videoUrl('goDetail');
+export const GO_GIN_VIDEO_URL = videoUrl('gin');
 
-export const goCourse: LearningCourse = {
+const baseGoCourse: LearningCourse = {
   slug: 'go',
+  codeLanguage: 'go',
   languageLabel: 'Go',
   storageKey: GO_PROGRESS_STORAGE_KEY,
-  pageTitle: 'Go 学习与自测 · 编程学习',
+  basics: goBasics,
+  pageTitle: 'Go 零基础入门与进阶 · 编程学习',
   pageDescription:
-    '面向 Java 开发者的 Go 语言核心、标准库 net/http 与 Gin 项目阅读及同页自测题库，按专题自主推进，进度保存在本机。',
+    '从第一个 Go 程序开始，跟着一张小票学习变量、判断、循环、数组、切片、map、结构体和函数，再读 net/http 与 Gin 项目。',
   overview: {
-    kickerLabel: '课程与题库',
+    ...DEFAULT_OVERVIEW_META,
     title: 'Go 语言惯用法、net/http 与 Gin 阅读自测',
     deck: '先读切片、接口、错误返回和并发取消，再用标准库 net/http 与 Gin 分别读一遍订单查询。对照两种写法，找出路由匹配、参数转换和错误返回的位置。',
-    background: 'Java 背景切入 · 语言核心 + net/http + Gin',
-    studyNote: '按专题顺序自主推进，按需选看与自测',
+    background: '语言核心 + net/http + Gin',
     goal: '能够顺畅阅读常见 Go 后端服务（先读懂标准库 net/http，再读懂 Gin 路由与中间件链），并识别数据竞争、goroutine 泄漏和 typed-nil 接口陷阱。',
-    answerFramework: ['先结论', '再机制', '给例子', '讲限制', '回应追问'],
     boundaries: [
       '先理解标准库 `net/http` 的 `Handler`、`ServeMux` 与请求上下文，再切入 Gin；Gin 本质上是建立在 `net/http` 之上的路由与中间件增强层。',
-      '视频链接按具体知识点直达对应分 P，只作辅助速览；旧版 `GOPATH` 或早期工程配置请结合 Go Modules 与 `go.dev` / `pkg.go.dev` 官方文档理解。',
-      '并发问题请结合 `-race` 竞争检测器与 `context.Context` 取消语义理解，不要套用 Java `synchronized` / 线程池思维硬译。',
+      '点击知识点下方的视频，可以在本页对照代码阅读。旧版 `GOPATH` 或早期工程配置请结合 Go Modules 与 `go.dev` / `pkg.go.dev` 官方文档理解。',
+      '并发代码先找谁启动任务、谁发出取消信号、谁等待结束。可用 `-race` 检查实际运行路径中的数据竞争。',
       '本页题库为结合官方文档与公开题单整理改编和补充的自测要点，供口答自测核对，不代表任何特定公司的真题或频率统计。',
     ],
   },
   mainVideoLabel: 'Bilibili 课程 · Go 语言核心',
-  mainVideoAriaPrefix: '打开 Bilibili Go 参考视频',
   backupVideoLabel: 'Bilibili 课程 · Web 与 Gin',
   resourcesHeading: '视频课程与官方文档',
   resourcesMeta: '按专题分 P 选看，语义以官方文档为准',
@@ -107,145 +113,234 @@ export const goCourse: LearningCourse = {
       note: '用极短代码片段快速查阅切片、channel、`select`、HTTP 服务等惯用法。',
     },
   ],
-  roadmapHeading: '专题阅读路线',
+  roadmapHeading: '进阶课',
   roadmapMeta: '勾选完成状态自动保存在本机浏览器',
   modules: [
     {
       id: 'go-mod-1',
-      title: '模块一 · 语言基础、内存语义与组合模型',
-      focus: '理清包与导出规则、零值、值/指针接收者、切片底层数组、map 安全边界与隐式接口。',
+      title: '模块一 · 读写订单和处理错误',
+      focus: '先把订单转成 JSON，再追踪一次修改会影响哪些值，最后把容易出错的情况写成测试。',
       checkpoint: {
-        title: '语言核心自检',
+        title: '结构体、切片和错误',
         criteria: [
-          '不依赖框架写一个命令行文件统计工具，使用显式 `error` 返回与 `struct` 组织数据，并编写表驱动单元测试。',
-          '能向 Java 开发者讲清 Go 切片扩容/共享底层数组、隐式接口、typed-nil 接口以及没有 `try/catch` 的错误处理哲学。',
+          '能解释订单里的字段为什么没有出现在 JSON 中。',
+          '能预测追加元素会不会改动原切片，以及缺失的 map 键会返回什么。',
+          '能检查一个接口是否真的为空，并识别包装后的错误。',
         ],
       },
       topics: [
         {
           id: 'go-01',
           code: 'GO-01',
-          title: '包结构、导出可见性与 Go Modules',
-          summary: '理解 `go.mod`、`package`、`internal/` 目录以及“首字母大写即导出”的可见性规则。',
+          title: '包、导出字段与 JSON',
+          problem: '订单里有两个字段，为什么转成 JSON 只剩一个？',
+          summary: '一个 Go 包由同目录下对应的源文件组成。包外只能直接访问首字母大写的导出字段。`json.Marshal` 在另一个包里工作，能读到 `ID`，读不到 `note`。字段后的标签把导出名 `ID` 映射成 JSON 里的小写 `id`。读项目时再从 `go.mod` 找到模块路径，就能分清哪些导入来自本项目。',
           proficiency: '必会',
           contexts: ['项目常见', '面试常问'],
-          javaContrast: 'Java 通过访问修饰符控制可见性。Go 用标识符首字母的大小写控制导出，另由 Go 工具链限制哪些包可以导入 `internal/` 中的代码。',
-          pitfall: '包之间不允许循环依赖；小写字段在 `encoding/json` 序列化时默认会被静默忽略。',
+          pitfall: '给未导出的字段加标签也不能让它出现在 JSON 里。把字段改成大写前，确认这项信息可以给调用方看。',
+          codeExample: {
+            language: 'go',
+            caption: '导出订单给客户端',
+            code: `package main
+
+import (
+    "encoding/json"
+    "fmt"
+)
+
+type Order struct {
+    ID   int    \`json:"id"\`
+    note string
+}
+
+func main() {
+    o := Order{ID: 42, note: "gift"}
+    data, err := json.Marshal(o)
+    if err != nil {
+        fmt.Println(err)
+        return
+    }
+    fmt.Println(string(data))
+}`,
+            output: '{"id":42}',
+          },
+          videoLinks: [
+            videoPart('go', 17, '结构体字段可见性和 JSON'),
+            videoPart('go', 19, '包的组织方式'),
+          ],
+          exercise: '把两处 `note` 改为 `Note`。再运行会多出什么？',
+          answer: '输出 `{"id":42,"Note":"gift"}`。没有标签时使用字段原名，想输出小写的 `note` 可以参照 `ID` 添加标签。',
           tasks: ['打开一个 Go 仓库查看 `go.mod`、`cmd/` 与 `internal/` 划分', '识别结构体字段大写导出与 JSON tag 的关系'],
           questions: ['Q1', 'Q2'],
         },
         {
           id: 'go-02',
           code: 'GO-02',
-          title: '零值、结构体与值/指针接收者',
-          summary: '在函数里，`o := Order{ID: 42}` 声明变量并推导类型，`o = other` 给已有变量赋值。`&o` 取地址，`*p` 读取指针所指的值。未显式填入的结构体字段取各自的零值。',
+          title: '零值和指针接收者',
+          problem: '调用一次方法，怎样让原订单保留新的付款状态？',
+          summary: '没有显式赋值的 `Status` 从字符串的零值 `""` 开始。`&o` 取出这笔订单的地址，方法名左侧的 `(o *Order)` 表示方法通过地址操作原订单。调用结束后，在 `main` 里也能读到改过的值。',
           proficiency: '必会',
           contexts: ['面试常问', '项目常见'],
-          javaContrast: 'Java 和 Go 都按值传参。Java 传对象时复制引用，Go 传结构体时复制整个结构体。传 `*Order` 时复制的是指针，双方仍指向同一份订单。',
           pitfall: '值接收者只拿到浅拷贝。重写 `o.Status` 不影响原结构体，但修改共享切片中的元素会被调用方看到。',
           codeExample: {
             language: 'go',
-            caption: '短声明、零值与指针接收者（省略 package main 和 import "fmt"）',
-            code: `type Order struct {
+            caption: '给同一笔订单标记付款',
+            code: `package main
+
+import "fmt"
+
+type Order struct {
     ID     int
-    Status string // 零值为 ""
+    Status string
 }
-func (o *Order) MarkPaid() { o.Status = "paid" } // 指针接收者可改原对象
+
+func (o *Order) MarkPaid() { o.Status = "paid" }
 
 func main() {
-    o := Order{ID: 42} // := 在函数内声明变量并推导类型
-    p := &o            // p 的类型是 *Order
+    o := Order{ID: 42}
+    p := &o
     p.MarkPaid()
-    fmt.Println(o.Status) // paid，改用值接收者则输出空行
+    fmt.Println(o.Status)
 }`,
+            output: 'paid',
           },
-          videoLinks: [
-            { label: '刘丹冰 P5 · 变量', url: 'https://www.bilibili.com/video/BV1gf4y1r79E/?p=5' },
-          ],
+          videoLinks: [videoPart('go', 15, '方法和接收者')],
+          exercise: '把 `(o *Order)` 改成 `(o Order)`，别改调用处。最后还能看到 `paid` 吗？',
+          answer: '会打印空行。值接收者拿到一份结构体副本，写入的是副本的 `Status`。',
           tasks: ['对比同一结构体上 `func (u User)` 与 `func (u *User)` 修改字段的行为', '检查常用标准库类型（如 `sync.Mutex`）的零值可用性'],
           questions: ['Q3', 'Q4'],
         },
         {
           id: 'go-03',
           code: 'GO-03',
-          title: '切片（slice）结构、扩容与共享底层数组',
-          summary: '掌握 slice 的三元头结构（指针、长度 `len`、容量 `cap`），理解子切片和 `append` 带来的别名副作用。',
+          title: '切片的长度、容量与共享',
+          problem: '往子切片里追加 99，为什么原来的 3 消失了？',
+          summary: '`base[:2]` 只让你看到前两个数，长度是 2。它仍能向后使用原数组的四个位置，所以容量是 4。追加第 3 个元素时还有空位，`append` 就把 99 写进了原数组的下标 2。两个切片的长度不同，但都能读到这次写入。',
+          trace: {
+            columns: ['操作', '子切片能看到的值', '原数组下标 2'],
+            rows: [
+              ['取前两项', '1、2', '3'],
+              ['追加 99', '1、2、99', '99'],
+            ],
+          },
           proficiency: '必会',
           contexts: ['面试常问', '项目常见', '深入追问'],
-          javaContrast: '更像带视图窗口的动态数组指针，而非独立封装的 `ArrayList`；多个子切片可能指向同一块底层数组。',
-          pitfall: '把子切片传给函数后做 `append` 或元素修改，在未触发扩容时会悄悄改写调用方的数据；大数组切片会阻止整块内存被 GC 回收。',
+          pitfall: '如果两个切片从一开始就要各自修改，先用 `slices.Clone` 复制元素。元素本身含指针时，指针指向的数据仍然共享。',
           codeExample: {
             language: 'go',
-            caption: '切片共享底层数组风险（省略 package / func main）',
-            code: `base := []int{1, 2, 3, 4}
-sub := base[:2]          // len=2, cap=4，与 base 共享底层数组
-sub = append(sub, 99)    // 未扩容，直接覆写 base[2]
-// base 现在是 [1 2 99 4]。限制容量只能防止追加时覆盖后续元素。`,
+            caption: '先看长度和容量，再看两份数据',
+            code: `package main
+
+import "fmt"
+
+func main() {
+    base := []int{1, 2, 3, 4}
+    sub := base[:2]
+    fmt.Println(len(sub), cap(sub))
+    sub = append(sub, 99)
+    fmt.Println(sub)
+    fmt.Println(base)
+}`,
+            output: '2 4\n[1 2 99]\n[1 2 99 4]',
           },
-          videoLinks: [
-            { label: '刘丹冰 P14 · 切片', url: 'https://www.bilibili.com/video/BV1gf4y1r79E/?p=14' },
-          ],
+          videoLinks: [videoPart('goDetail', 14, '切片')],
+          exercise: '把 `base[:2]` 换成 `base[:2:2]`。最后一行会打印什么？',
+          answer: '`[1 2 3 4]`。最后一个 2 把容量也限制到 2，追加时必须换到新数组。追加前直接写 `sub[0]` 仍会改到原数组。',
           tasks: ['把 `sub` 改成 `base[:2:2]`，分别试验追加和改写 `sub[0]`。再用 `slices.Clone` 复制后对照结果', '理解 `nil` slice 与空 slice 在 JSON 序列化时的差异（`null` vs `[]`）'],
           questions: ['Q5', 'Q6', 'Q35'],
         },
         {
           id: 'go-04',
           code: 'GO-04',
-          title: 'map、字符串/rune 与逗号 ok 惯用法',
-          summary: '掌握 `for ... range`、`v, ok := m[k]`、写入 `nil` map panic、map 非并发安全以及 UTF-8 `string`/`byte`/`rune` 区分。',
+          title: '用两个返回值检查 map',
+          problem: '订单状态是空字符串，还是根本没有这张订单？',
+          summary: '`orders[id]` 查不到键时会给出值类型的零值，这里就是空字符串。等号左边多写一个变量 `ok`，就能同时知道键是否存在。先看第二列的真假，再决定第一列的内容有没有意义。',
           proficiency: '必会',
           contexts: ['面试常问', '项目常见'],
-          javaContrast: '和 Java 的 `HashMap` 一样，Go 的普通 map 不保证遍历顺序。`orders[99]` 会在键缺失时给出值类型的零值，用第二个返回值 `ok` 区分键是否存在。',
           pitfall: '读取 `nil` map 会得到零值，直接写入会 panic。用 `make` 或字面量初始化。无同步的并发读写属于数据竞争，即使某次运行没有报错也不安全。',
           codeExample: {
             language: 'go',
-            caption: '逗号 ok 查 map 与 range 遍历（省略 package / func main）',
-            code: `orders := map[int]string{42: "paid"}
-status, ok := orders[99]  // 缺失键不抛异常：status="", ok=false
-for id, st := range orders {
-    fmt.Println(id, st)   // 输出：42 paid（遍历顺序没有保证）
-}
-fmt.Printf("status=%q, ok=%t\\n", status, ok) // status="", ok=false`,
+            caption: '分别查找 42 和 99 号订单',
+            code: `package main
+
+import "fmt"
+
+func main() {
+    orders := map[int]string{42: ""}
+    for _, id := range []int{42, 99} {
+        status, ok := orders[id]
+        fmt.Printf("%q %t\\n", status, ok)
+    }
+}`,
+            output: '"" true\n"" false',
           },
+          videoLinks: [videoPart('go', 9, 'map 的读写')],
+          exercise: '加入 `orders[99] = "paid"` 后，第二行的两个值会怎样变？',
+          answer: '会打印 `"paid" true`。如果写入空字符串，结果是 `"" true`，也能和原来的缺失状态区分开。',
           tasks: ['用 `for _, r := range s` 区分字节长度 `len(s)` 与字符数 `utf8.RuneCountInString(s)`', '检查代码里对共享 map 是否加了 `sync.RWMutex` 或 `sync.Map`'],
           questions: ['Q7', 'Q8'],
         },
         {
           id: 'go-05',
           code: 'GO-05',
-          title: '结构体嵌入与隐式接口',
-          summary: '理解 Go 用组合/嵌入代替类继承，接口由方法集合隐式满足，并掌握接口值 `(type, value)` 的内部模型。',
+          title: '接口里的类型和值',
+          problem: '同一个空指针，装进 `error` 后为什么不等于 `nil`？',
+          summary: '只要实现了 `Error() string` 方法，`*MyError` 就可以赋给 `error`。第一行变量 `p` 是空指针。赋值给接口时，接口记下了具体类型 `*MyError` 和指针值 `nil`。只有具体类型和值都为空，接口才等于 `nil`。',
+          trace: {
+            columns: ['变量', '接口里的动态类型', '等于 nil 吗'],
+            rows: [
+              ['指针 p', '还没有装进接口', '是'],
+              ['err = p', '*MyError', '否'],
+              ['err = nil', '无', '是'],
+            ],
+          },
           proficiency: '必会',
           contexts: ['面试常问', '项目常见', '深入追问'],
-          javaContrast: 'Java 类必须显式 `implements`；Go 在调用方定义小接口，任何实现了对应方法的类型自动满足该接口。',
-          pitfall: '函数返回具体指针 `(*MyErr)(nil)` 赋值给 `error` 接口后，`err != nil` 为真（typed-nil 接口陷阱）。',
+          pitfall: '排查时可以打印 `fmt.Printf("%T", err)` 查看动态类型。只看打印出的错误文本，很难确定接口里装了什么。',
           codeExample: {
             language: 'go',
-            caption: 'typed-nil 接口陷阱（省略 MyError 类型与 Error() 实现）',
-            code: `var p *MyError = nil
-var err error = p
-// err != nil 为 true！因为接口内部持有 (type=*MyError, value=nil)
-// 函数无错误时应显式 return nil`,
+            caption: '先比较指针，再比较接口',
+            code: `package main
+
+import "fmt"
+
+type MyError struct{}
+
+func (*MyError) Error() string { return "failed" }
+
+func main() {
+    var p *MyError
+    var err error = p
+    fmt.Println(p == nil, err == nil)
+}`,
+            output: 'true false',
           },
-          videoLinks: [
-            { label: '刘丹冰 P21 · 接口断言', url: 'https://www.bilibili.com/video/BV1gf4y1r79E/?p=21' },
-          ],
+          videoLinks: [videoPart('goDetail', 22, '接口中的类型和值')],
+          exercise: '保留 `p`，把第二个声明改成 `var err error`。结果会变成什么？',
+          answer: '`true true`。没有给接口赋具体类型，它保留了零值。函数确认成功时，直接返回 `nil` 可以避免这个问题。',
           tasks: ['读懂业务代码里“在消费方定义小接口”的做法', '排查函数返回自定义错误指针时是否可能触发 typed-nil'],
           questions: ['Q9', 'Q10', 'Q36'],
         },
         {
           id: 'go-06',
           code: 'GO-06',
-          title: '显式 `error` 处理与 `defer` / `panic` / `recover`',
-          summary: '掌握 `if err != nil`、`fmt.Errorf("%w", err)` 包装、`errors.Is`/`errors.As` 判定，以及 `defer` LIFO 执行顺序和参数求值时机。',
+          title: '包装错误与延迟执行',
+          problem: '错误信息加了订单号，上层还能认出“订单不存在”吗？',
+          summary: '查 99 号订单时，`%w` 给原错误加上编号，同时保留原错误。函数离开前先执行 `defer` 登记的打印，回到 `main` 才轮到 `errors.Is` 沿着包装层找 `ErrNotFound`。所以你会先读到完成日志，再读到业务提示。',
           proficiency: '必会',
           contexts: ['面试常问', '项目常见', '深入追问'],
-          javaContrast: '常规业务错误走返回值而非异常栈；`panic` 类似不可恢复的系统级异常，不应替代正常的错误分支。',
           pitfall: '用 `==` 判断被包装过的错误会失败（应使用 `errors.Is`）；在循环体内直接 `defer f.Close()` 会延迟到整个外层函数返回才释放资源。',
           codeExample: {
             language: 'go',
-            caption: '检查错误链与 defer 的执行顺序（省略 package main 和 errors、fmt 导入）',
-            code: `var ErrNotFound = errors.New("order not found")
+            caption: '给查单错误补上编号',
+            code: `package main
+
+import (
+    "errors"
+    "fmt"
+)
+
+var ErrNotFound = errors.New("order not found")
 
 func loadOrder(id int) (string, error) {
     defer fmt.Println("done:", id)         // 函数返回前执行
@@ -266,22 +361,53 @@ func main() {
     }
     fmt.Println(status)
 }`,
+            output: 'done: 99\nnot found',
           },
-          videoLinks: [
-            { label: '刘丹冰 P11 · defer', url: 'https://www.bilibili.com/video/BV1gf4y1r79E/?p=11' },
-          ],
+          videoLinks: [videoPart('goDetail', 11, 'defer')],
+          exercise: '把 `loadOrder(99)` 改成 `loadOrder(42)`，两行输出的先后会变吗？',
+          answer: '先打印 `done: 42`，再打印 `paid`。成功返回也会执行已登记的 `defer`。',
           tasks: ['追踪一条业务链路中错误如何用 `%w` 包装并在顶层转换为 HTTP 响应', '验证 `defer` 参数是在注册时求值而非执行时求值'],
           questions: ['Q11', 'Q12', 'Q13', 'Q14'],
         },
         {
           id: 'go-07',
           code: 'GO-07',
-          title: '泛型基础与表驱动测试',
-          summary: '认识 Go 类型参数与约束（`any`、`comparable`），熟悉 `testing` 包的表驱动测试、`t.Run` 和 `-race` 检测。',
+          title: '用一张表验证泛型函数',
+          problem: '怎样用一份查找逻辑，同时检查订单号和状态？',
+          summary: '`T` 代表一组输入所用的类型，`comparable` 保证能用 `==` 比较。编译器从参数推断本次比较的是数字还是文字。表里每行用 `got` 保存实际结果，用 `want` 记录预期，循环逐行核对。',
           proficiency: '熟悉',
           contexts: ['项目常见'],
-          javaContrast: 'Go 测试文件 `*_test.go` 与源码同包放置，常用表驱动测试代替大量重复 `@Test` 方法或参数化注解。',
-          pitfall: '只跑 `go test ./...` 不加 `-race`，容易漏掉并发代码中的数据竞争。',
+          pitfall: '表里既要有能找到的值，也要有找不到的值。否则即使把函数改成始终返回真，测试也可能全过。',
+          codeExample: {
+            language: 'go',
+            caption: 'Go 1.18+ · 两个用例共用一个函数',
+            code: `package main
+
+import "fmt"
+
+func has[T comparable](items []T, target T) bool {
+    for _, value := range items {
+        if value == target {
+            return true
+        }
+    }
+    return false
+}
+
+func main() {
+    tests := []struct{ got, want bool }{
+        {has([]int{41, 42}, 42), true},
+        {has([]string{"paid"}, "new"), false},
+    }
+    for _, test := range tests {
+        fmt.Println(test.got == test.want)
+    }
+}`,
+            output: 'true\ntrue',
+          },
+          videoLinks: [videoPart('go', 27, '单元测试')],
+          exercise: '把第二行用例的 `false` 改成 `true`，哪行会失败？',
+          answer: '第二行打印 `false`。实际结果仍然是找不到，改错的是预期值。放进测试文件时，可以用 `t.Errorf` 报告具体失败的用例。',
           tasks: ['读懂一个使用 `tests := []struct{...}` 的表驱动测试', '了解泛型仅用于减少真正重复的类型抽象，避免过度泛型化'],
           questions: ['Q15', 'Q16'],
         },
@@ -289,78 +415,176 @@ func main() {
     },
     {
       id: 'go-mod-2',
-      title: '模块二 · 并发模型与 `context.Context`',
-      focus: '理解 goroutine、channel、`select`、`sync` 原语和 `context` 取消传播，识别泄漏与数据竞争风险。',
+      title: '模块二 · 启动、等待和取消任务',
+      focus: '从启动一个后台任务开始，依次处理结果传递、同时写入和用户取消请求。',
       checkpoint: {
-        title: '并发与取消自检',
+        title: '并发任务如何结束',
         criteria: [
-          '能用 `sync.WaitGroup` 或 `channel` 控制子 goroutine 生命周期，确保不提前退出也不永久阻塞。',
-          '能说明“通过通信共享内存”与 `Mutex` 的适用边界，并画出 HTTP 请求超时通过 `context` 传向下游的路径。',
+          '能指出谁创建任务，谁等待完成，谁负责关闭通道。',
+          '能说明给计数器加锁和等待所有任务结束分别解决什么问题。',
+          '能画出正常返回和取消请求时的两条执行路径。',
         ],
       },
       topics: [
         {
           id: 'go-08',
           code: 'GO-08',
-          title: 'goroutine 生命周期与并发开销',
-          summary: '理解 goroutine 是由 Go 运行时调度的轻量协程，掌握它与操作系统线程的区别以及泄漏风险。',
+          title: '等待 goroutine 完成',
+          problem: '后台刚开始查单，主程序就退出了怎么办？',
+          summary: '`go` 让匿名函数独立运行。主函数执行到 `<-done` 时会等在那里，直到后台任务打印完并关闭通道。因此两条日志的顺序有了保证，机器快慢不会影响这个顺序。',
           proficiency: '必会',
           contexts: ['面试常问', '项目常见', '深入追问'],
-          javaContrast: '类似 Java 21+ 虚拟线程（Virtual Thread）的轻量并发直觉，但 Go 运行时从语言诞生起就内建 M:N 调度器。',
           pitfall: '随意 `go func(){...}()` 却没有取消信号或等待机制，请求结束后 goroutine 仍阻塞在 channel 或 I/O 上造成内存泄漏。',
+          codeExample: {
+            language: 'go',
+            caption: '用完成信号安排先后',
+            code: `package main
+
+import "fmt"
+
+func main() {
+    done := make(chan struct{})
+    go func() {
+        fmt.Println("order 42")
+        close(done)
+    }()
+    <-done
+    fmt.Println("finished")
+}`,
+            output: 'order 42\nfinished',
+          },
+          videoLinks: [videoPart('goDetail', 27, '创建 goroutine')],
+          exercise: '删掉单独一行的 `<-done`，第一行还能保证出现吗？',
+          answer: '不能。`main` 返回时程序就结束，后台任务可能还没来得及打印。固定等一秒也无法保证它完成。',
           tasks: ['画出一个请求派生并发子任务后的正常返回与超时退出路径', '检查 goroutine 内部是否需要 `recover` 防止未捕获 panic 拖垮整个进程'],
           questions: ['Q17', 'Q18'],
         },
         {
           id: 'go-09',
           code: 'GO-09',
-          title: 'channel、`select` 与关闭约定',
-          summary: '区分无缓冲与有缓冲 channel 的同步/解耦语义，掌握 `select` 多路复用与“由发送方关闭 channel”的原则。',
+          title: '用 select 等待结果或取消',
+          problem: '查单结果和取消信号，先等哪一个？',
+          summary: '`select` 同时观察两个通道。此处结果通道已经收到一条消息，取消信号还没发出，只有第一个分支能走。容量 1 让这条消息在接收之前就能放进去。实际请求里，两条消息常常由不同任务发出。',
+          trace: {
+            columns: ['结果已到', '取消已发出', '会走哪个分支'],
+            rows: [
+              ['是', '否', '接收结果'],
+              ['否', '是', '处理取消'],
+              ['是', '是', '任选其一'],
+              ['否', '否', '继续等待'],
+            ],
+          },
           proficiency: '必会',
           contexts: ['面试常问', '项目常见', '深入追问'],
-          javaContrast: '无缓冲 channel 像同步交接的 `SynchronousQueue`；有缓冲 channel 像定长 `BlockingQueue`。',
           pitfall: '重复关闭 channel 或向已关闭 channel 发送会 panic；向 `nil` channel 发送或接收会永久阻塞。',
           codeExample: {
             language: 'go',
-            caption: 'channel 与 select 等待结果或取消（省略 ctx 初始化）',
-            code: `ch := make(chan string, 1) // 有缓冲 1：发送方退出前不会阻塞泄漏
-go func() { ch <- "order-42:paid" }()
+            caption: '让一个通道先就绪',
+            code: `package main
 
-select {
-case res := <-ch:
-    fmt.Println(res)        // 正常收到：order-42:paid
-case <-ctx.Done():
-    fmt.Println(ctx.Err())  // 超时/取消分支
+import (
+    "context"
+    "fmt"
+)
+
+func main() {
+    ctx, cancel := context.WithCancel(context.Background())
+    defer cancel()
+    ch := make(chan string, 1)
+    ch <- "order-42:paid"
+
+    select {
+    case result := <-ch:
+        fmt.Println(result)
+    case <-ctx.Done():
+        fmt.Println(ctx.Err())
+    }
 }`,
+            output: 'order-42:paid',
           },
           videoLinks: [
-            { label: '刘丹冰 P28 · 通道', url: 'https://www.bilibili.com/video/BV1gf4y1r79E/?p=28' },
-            { label: '刘丹冰 P32 · select', url: 'https://www.bilibili.com/video/BV1gf4y1r79E/?p=32' },
+            videoPart('goDetail', 28, '通道'),
+            videoPart('goDetail', 32, 'select'),
           ],
+          exercise: '用 `cancel()` 替换发送结果的那一行，哪一个分支会执行？',
+          answer: '第二个分支会打印 `context canceled`。如果既发送结果又发出取消，两个分支都就绪，不能依赖书写顺序预测选择。',
           tasks: ['用 `select` 组合结果通道与 `ctx.Done()`', '依次读出已关闭 channel 的缓冲值，观察何时出现 `ok == false`。再对照打开且没有发送者的空 channel'],
           questions: ['Q19', 'Q20'],
         },
         {
           id: 'go-10',
           code: 'GO-10',
-          title: '`sync.Mutex`、`WaitGroup` 与 `Once`',
-          summary: '熟悉共享内存保护原语、禁止拷贝包含锁的结构体，以及 `-race` 竞争检测器的基本用法。',
+          title: '等到结束与互斥写入',
+          problem: '两个任务都给计数器加一，怎样确保最后看到 2？',
+          summary: '启动前，`wg.Add(2)` 记录要等两个任务。每个任务先拿到锁，再读写计数器。每次只有一个任务能进入这段代码。`defer` 按登记的逆序执行，先解锁，再报告完成。`Wait` 等到两次完成信号都收到才打印。',
           proficiency: '熟悉',
           contexts: ['面试常问', '项目常见'],
-          javaContrast: '可以对照 `ReentrantLock` 和 `CountDownLatch` 来读互斥和等待逻辑。Go 的 `Mutex` 不可重入，`Mutex` 和 `WaitGroup` 首次使用后都不能复制。跨函数共享它们时常传指针。',
           pitfall: '把 `wg.Add(1)` 写在 goroutine 内部导致 `wg.Wait()` 抢先返回；持锁期间执行慢 HTTP 调用拖死吞吐。',
+          codeExample: {
+            language: 'go',
+            caption: '分别保护写入和读取的时机',
+            code: `package main
+
+import (
+    "fmt"
+    "sync"
+)
+
+func main() {
+    var mu sync.Mutex
+    var wg sync.WaitGroup
+    count := 0
+    wg.Add(2)
+    for i := 0; i < 2; i++ {
+        go func() {
+            defer wg.Done()
+            mu.Lock()
+            defer mu.Unlock()
+            count++
+        }()
+    }
+    wg.Wait()
+    fmt.Println(count)
+}`,
+            output: '2',
+          },
+          videoLinks: [videoPart('go', 25, '并发同步与锁')],
+          exercise: '只删除 `wg.Wait()`，保留两次加锁，最后的读取还安全吗？',
+          answer: '不安全。主函数可能在写入之前或写入时就读了计数器。锁保护两个写入者，等待则保证最后一次读取发生在两个任务完成之后。',
           tasks: ['确认 `defer mu.Unlock()` 与 `wg.Add(1)` 的正确放置位置', '在测试里理解 `go test -race` 能抓到什么、不能抓到什么（如未覆盖的分支）'],
           questions: ['Q21', 'Q22'],
         },
         {
           id: 'go-11',
           code: 'GO-11',
-          title: '`context.Context` 传播、超时与取消',
-          summary: '读懂 Go 函数首个参数 `ctx context.Context` 的约定，掌握 `WithCancel`/`WithTimeout`、`defer cancel()` 与 `WithValue` 边界。',
+          title: '沿调用链传递取消信号',
+          problem: '用户关掉页面，下游怎样知道查单可以停了？',
+          summary: '把一次请求的上下文传给下游。调用 `cancel()` 后，上下文的 `Done()` 通道会关闭，等待它的代码就能继续并从 `Err()` 读出原因。这里用主动取消模拟请求结束。实际工作需要下游检查信号或调用支持上下文的函数。',
           proficiency: '必会',
           contexts: ['面试常问', '项目常见', '深入追问'],
-          javaContrast: 'Java 常通过 `ThreadLocal` 隐式透传请求上下文；Go 显式把 `ctx` 作为第一参数层层传递，避免跨 goroutine 丢失。',
           pitfall: '忘记调用 `defer cancel()` 导致定时器/子节点泄漏；把业务必选参数塞进 `WithValue` 破坏类型安全。',
+          codeExample: {
+            language: 'go',
+            caption: '观察取消前后的状态',
+            code: `package main
+
+import (
+    "context"
+    "fmt"
+)
+
+func main() {
+    ctx, cancel := context.WithCancel(context.Background())
+    fmt.Println(ctx.Err())
+    cancel()
+    <-ctx.Done()
+    fmt.Println(ctx.Err())
+}`,
+            output: '<nil>\ncontext canceled',
+          },
+          videoLinks: [videoPart('goContext', 2, '用 WithCancel 取消任务')],
+          exercise: '把 `cancel()` 改成 `defer cancel()`，程序能走到最后一行吗？',
+          answer: '这个例子会卡在接收处并因死锁退出。唯一能取消的代码要等函数返回，函数却在等待取消。实际项目中可以由上游取消，或设置超时。',
           tasks: ['追踪一个 HTTP 请求的 `r.Context()` 如何传入 Service、DB 与下游 HTTP Client', '识别什么时候不该直接透传请求 `ctx`（例如需独立收尾的异步审计写入）'],
           questions: ['Q23', 'Q24'],
         },
@@ -368,28 +592,29 @@ case <-ctx.Done():
     },
     {
       id: 'go-mod-3',
-      title: '模块三 · 标准库 `net/http`（先学基础）',
-      focus: '先彻底看懂 Go 标准库 HTTP 模型，理解它如何支撑几乎所有 Go Web 框架。',
+      title: '模块三 · 用标准库 `net/http` 查订单',
+      focus: '分别扮演服务器和调用方，观察编号怎么从网址进入处理函数，结果又怎么变回订单数据。',
       checkpoint: {
-        title: 'net/http 基础自检',
+        title: '请求从发出到返回',
         criteria: [
-          '不借助第三方框架，用 `net/http` 编写带路由、日志中间件、JSON 解析、超时和优雅关停的小服务。',
-          '能解释 `http.Client` 响应体未关闭的后果，以及生产环境为什么不应直接依赖无超时的默认 `http.Server`/`http.Client`。',
+          '能用 Go 1.22 或更新版本注册带有订单编号的路由。',
+          '能在中间件中指出开始计时和写入日志的两处位置。',
+          '能找到客户端设置超时、检查状态和关闭响应体的代码。',
         ],
       },
       topics: [
         {
           id: 'go-12',
           code: 'GO-12',
-          title: '`http.Handler`、`HandlerFunc` 与 `ServeMux`',
-          summary: '理解一切 Go HTTP 服务的最小契约 `ServeHTTP(ResponseWriter, *Request)` 以及路由分发机制。',
+          title: '用标准库读一条查询路由',
+          problem: '网址最后写 42、99 或 abc，为什么会得到三种响应？',
+          summary: '先按请求方法和路径找到处理函数。`PathValue("id")` 取出的是文字，`Atoi` 尝试把它变成整数。转换失败就返回 400。能转换但查不到时返回 404。只有 42 会走到最后，写入订单的 JSON。',
           proficiency: '必会',
           contexts: ['项目常见', '面试常问'],
-          javaContrast: '像阅读 Java `HttpServlet` 一样，先找请求入口，再看哪些字段由多个请求共享。`net/http` 可并发调用同一个处理器。',
           pitfall: '因为请求并发跑在不同 goroutine 中，挂载在 Handler 结构体上的可变状态必须保证并发安全。',
           codeExample: {
             language: 'go',
-            caption: '标准库 net/http 路由（Go 1.22+ 路由模式与 PathValue；省略 package/import/ListenAndServe）',
+            caption: 'Go 1.22+ · 注册 net/http 路由',
             code: `mux := http.NewServeMux()
 mux.HandleFunc("GET /orders/{id}", func(w http.ResponseWriter, r *http.Request) {
     id, err := strconv.Atoi(r.PathValue("id")) // Go 1.22+ 路径参数
@@ -403,27 +628,27 @@ mux.HandleFunc("GET /orders/{id}", func(w http.ResponseWriter, r *http.Request) 
     }
     w.Header().Set("Content-Type", "application/json")
     _ = json.NewEncoder(w).Encode(map[string]any{"id": id, "status": "paid"})
-})
-// GET /orders/42 -> 200 {"id":42,"status":"paid"} | /orders/99 -> 404 | /orders/abc -> 400`,
+})`,
+            effect: 'GET /orders/42 返回 200 和已付款订单。改成 /99 返回 404，改成 /abc 返回 400。',
           },
-          videoLinks: [
-            { label: '七米老师 P2 · Web 本质', url: 'https://www.bilibili.com/video/BV1gJ411p7xC/?p=2' },
-          ],
+          videoLinks: [videoPart('goHttp', 169, '用标准库搭建 HTTP 服务')],
+          exercise: '访问 `/orders/042` 会走到哪个分支？',
+          answer: '返回 200。`Atoi` 按十进制把字符串 `042` 转成整数 42，通过了两次判断。',
           tasks: ['写出一个最小 `http.Handler` 并注册到自定义 `http.NewServeMux()`', '了解 Go 1.22+ `ServeMux` 支持方法与路径参数模式（需留意项目 `go.mod` 版本）'],
           questions: ['Q25', 'Q26'],
         },
         {
           id: 'go-13',
           code: 'GO-13',
-          title: '中间件包装模式（`func(http.Handler) http.Handler`）',
-          summary: '掌握通过高阶函数嵌套实现日志、鉴权、超时和 panic recovery 的洋葱模型。',
+          title: '让中间件包住一次请求',
+          problem: '日志为什么能记录业务处理用掉的时间？',
+          summary: '`logging` 接收一个处理器，再返回一个新的处理器。请求先记下开始时刻，在 `next.ServeHTTP` 进入查单逻辑，等它返回才执行日志。看见嵌套时，把调用 `next` 的那行当作分界点，分别读它之前和之后发生的事。',
           proficiency: '必会',
           contexts: ['项目常见'],
-          javaContrast: '对照 Java Servlet `Filter` 或 Spring `HandlerInterceptor`，但完全用纯函数组合实现，执行顺序直观可见。',
           pitfall: '鉴权失败写入 401 响应后忘记 `return`，导致继续调用 `next.ServeHTTP` 产生重复写入或越权执行。',
           codeExample: {
             language: 'go',
-            caption: '标准库 net/http 中间件组合骨架（省略 package / import log, net/http, time）',
+            caption: '给上一节的 mux 套上 logging(mux)',
             code: `func logging(next http.Handler) http.Handler {
     return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
         start := time.Now()
@@ -431,19 +656,51 @@ mux.HandleFunc("GET /orders/{id}", func(w http.ResponseWriter, r *http.Request) 
         log.Printf("%s %s %s", r.Method, r.URL.Path, time.Since(start))
     })
 }`,
+            effect: '请求正常返回后，会出现类似 GET /orders/42 2ms 的记录。耗时由本次请求决定。',
           },
+          videoLinks: [videoPart('gin', 18, '在 Gin 中看中间件的执行顺序')],
+          exercise: '把打印移到调用 `next` 之前，日志还能反映实际查单耗时吗？',
+          answer: '不能。此时计时只包含前面的准备工作，真正查单的代码还没有开始执行。',
           tasks: ['手动串联两个中间件并画出请求进出顺序', '检查 `w.WriteHeader` 调用顺序（响应头必须在写状态码之前设置）'],
           questions: ['Q26'],
         },
         {
           id: 'go-14',
           code: 'GO-14',
-          title: 'JSON 编解码、`http.Client` 连接复用与服务端超时',
-          summary: '掌握 `json.NewDecoder`/`Marshal`、显式配置 `http.Server` 读写超时、`http.Client` 关闭 `resp.Body` 以及优雅关停（`Shutdown`）。',
+          title: '给 HTTP 请求设定边界',
+          problem: '服务返回了响应，为什么还要检查状态码再读 JSON？',
+          summary: '复用同一个客户端，`Timeout` 限制一次请求花费的总时间。网络失败时直接返回错误。只要拿到了响应，就登记关闭响应体。404 也属于一次成功到达服务器的 HTTP 交换，所以要先判断状态码，最后才按订单结构解码。',
           proficiency: '必会',
           contexts: ['面试常问', '项目常见', '深入追问'],
-          javaContrast: '类似 Spring Boot 内嵌容器超时配置 + `RestTemplate`/连接池治理，但 Go 标准库默认值往往偏宽松（如默认客户端无超时）。',
-          pitfall: '使用 `http.Get` 默认客户端可能无限期挂起；忘记 `defer resp.Body.Close()` 会阻止底层 TCP 连接放回连接池。',
+          pitfall: '读取和关闭响应体是两件事。需要复用 HTTP/1.x 连接时，通常要把响应体读到末尾并关闭。',
+          codeExample: {
+            language: 'go',
+            caption: '请求上一节的订单服务',
+            code: `var client = &http.Client{Timeout: 3 * time.Second}
+
+func status(url string) (string, error) {
+    resp, err := client.Get(url)
+    if err != nil {
+        return "", err
+    }
+    defer resp.Body.Close()
+    if resp.StatusCode != http.StatusOK {
+        return "", fmt.Errorf("HTTP %d", resp.StatusCode)
+    }
+    var order struct {
+        Status string \`json:"status"\`
+    }
+    err = json.NewDecoder(resp.Body).Decode(&order)
+    return order.Status, err
+}`,
+            effect: '传入完整的 42 号订单地址时得到 paid。99 号订单得到 HTTP 404 错误，不会把错误页当订单解析。',
+          },
+          videoLinks: [
+            videoPart('goHttp', 172, '响应体关闭与 EOF'),
+            videoPart('goDetail', 25, '结构体标签与 JSON'),
+          ],
+          exercise: '服务返回 200，但正文是 `{"status":123}`，会在哪里发现问题？',
+          answer: '解码时会返回类型错误。数字不能直接写进字符串字段。调用方先看错误，再决定能否使用状态。',
           tasks: ['排查项目是否显式设置了 `ReadHeaderTimeout`、`ReadTimeout`、`WriteTimeout`、`IdleTimeout`', '追踪进程收到 `SIGTERM` 后如何调用 `srv.Shutdown(ctx)`'],
           questions: ['Q27', 'Q28'],
         },
@@ -451,28 +708,29 @@ mux.HandleFunc("GET /orders/{id}", func(w http.ResponseWriter, r *http.Request) 
     },
     {
       id: 'go-mod-4',
-      title: '模块四 · Gin Web 框架与企业项目阅读',
-      focus: '在 `net/http` 基础上快速看懂 Gin 的路由、上下文生命周期、参数绑定与典型分层项目。',
+      title: '模块四 · 用 Gin 处理订单请求',
+      focus: '用 Gin 重写同一条路由，接收提交的数量，并从三条日志判断哪一步最慢。',
       checkpoint: {
-        title: 'Gin 与项目阅读自检',
+        title: '从路由读到日志',
         criteria: [
-          '能把一个 Gin 接口还原为对应的 `net/http` 处理过程，定位路由组、中间件、绑定校验、Service、Repo 与错误响应。',
-          '能识别 `gin.Context` 跨 goroutine 误用与 `c.Abort()` 后忘记 `return` 的真实隐患。',
+          '能找到路径参数，区别格式错误和订单不存在。',
+          '能解释后台任务为何只需要一份路径副本，并验证数量为 0 时的响应。',
+          '能从三层耗时中算出每一层新增的开销。',
         ],
       },
       topics: [
         {
           id: 'go-15',
           code: 'GO-15',
-          title: 'Gin 与 `net/http` 的关系及路由分组',
-          summary: '理解 `*gin.Engine` 本身实现了 `http.Handler`，熟悉 `gin.Default()` vs `gin.New()` 以及 `Group` 路由分组挂载中间件。',
+          title: '在 Gin 里找回同一条路由',
+          problem: '换成 Gin，怎样找到取编号、查订单、发响应的三行？',
+          summary: '`r.GET` 将路径交给处理函数，`:id` 表示路径中的可变部分。`c.Param("id")` 对应第 12 节的 `r.PathValue("id")`，拿到的仍是文字。两次判断沿用之前的规则，最后由 `c.JSON` 一次写出状态码和数据。',
           proficiency: '必会',
           contexts: ['项目常见', '面试常问'],
-          javaContrast: 'Gin 路由分组和中间件像轻量版的 `@RequestMapping` + `Interceptor`，没有 IOC 容器和动态代理，依赖常通过构造函数手动装配。',
           pitfall: '`c.Abort()` 会跳过剩余处理器，当前函数仍继续执行。拒绝请求后若要立即退出，还要写 `return`。',
           codeExample: {
             language: 'go',
-            caption: '与 GO-12 等价的 Gin 路由（省略 package / import gin, net/http, strconv / r.Run）',
+            caption: 'Gin · 注册订单查询',
             code: `r := gin.Default()
 r.GET("/orders/:id", func(c *gin.Context) {
     id, err := strconv.Atoi(c.Param("id"))
@@ -485,58 +743,94 @@ r.GET("/orders/:id", func(c *gin.Context) {
         return
     }
     c.JSON(http.StatusOK, gin.H{"id": id, "status": "paid"})
-})
-// GET /orders/42 -> 200 {"id":42,"status":"paid"} | /orders/99 -> 404 | /orders/abc -> 400`,
+})`,
+            effect: '请求 /orders/42、/orders/99、/orders/abc，状态码依次是 200、404、400。',
           },
           videoLinks: [
-            { label: '七米老师 P17 · 路由与路由组', url: 'https://www.bilibili.com/video/BV1gJ411p7xC/?p=17' },
-            { label: '七米老师 P18 · 中间件', url: 'https://www.bilibili.com/video/BV1gJ411p7xC/?p=18' },
+            videoPart('gin', 17, '路由与路由组'),
+            videoPart('gin', 18, '中间件'),
           ],
+          exercise: '把路由参数改成 `:orderID`，却仍取 `c.Param("id")`，会走到哪里？',
+          answer: '读不到同名参数，取到空字符串。`Atoi` 转换失败，返回 400。改名时要同时改注册和取值两处。',
           tasks: ['在项目中查找 `r.Group("/api/v1")` 并列出该组挂载的全部中间件', '对比 `gin.Default()` 默认附带的 Logger 与 Recovery 中间件'],
           questions: ['Q29', 'Q30'],
         },
         {
           id: 'go-16',
           code: 'GO-16',
-          title: '`gin.Context` 复用生命周期与并发陷阱',
-          summary: '理解 Gin 使用 `sync.Pool` 复用 `*gin.Context`，以及在后台 goroutine 中安全使用请求副本的方法。',
+          title: '请求结束后还要写日志',
+          problem: '响应已经发出，后台任务还能用原来的 `gin.Context` 吗？',
+          summary: 'Gin 会复用处理请求的上下文。这里在启动后台任务之前调用 `Copy()`，让它能从只读副本取出这一次的路径。若只用到路径，提前取出一个字符串再传给任务更简单。',
           proficiency: '必会',
           contexts: ['面试常问', '项目常见', '深入追问'],
-          javaContrast: '和 Servlet 请求对象一样，`*gin.Context` 只在当前请求内有效。处理结束后它可能被复用，异步日志最好只传需要的字段。',
-          pitfall: '在 handler 中直接 `go func() { use(c) }()` 会读写到已被复用的上下文，引发难以复现的数据串扰或 panic。',
+          pitfall: '副本只用于读。不能在后台任务里用它补写响应，也不能据此假设原请求的取消信号失效。',
           codeExample: {
             language: 'go',
-            caption: '异步使用 gin.Context 需先 Copy（省略路由注册与日志实现）',
+            caption: '在请求处理函数中记录审计路径',
             code: `cCp := c.Copy() // 只读副本，可在请求返回后安全读取
 go func() {
     log.Println("audit path:", cCp.Request.URL.Path)
 }()`,
+            effect: '访问 /orders/42 后，后台日志记录 audit path: /orders/42。它可能晚于客户端收到响应的时刻。',
           },
+          videoLinks: [videoPart('go', 23, 'goroutine 的启动和传参')],
+          exercise: '只需要路径，怎样让后台函数完全不接触 Gin 上下文？',
+          answer: '先取 `path := c.Request.URL.Path`，再写 `go log.Println("audit path:", path)`。启动时已确定要传给日志的字符串。',
           tasks: ['检查项目中有无异步 goroutine 捕获原始 `c *gin.Context`（正确做法是 `c.Copy()` 或提前提取纯数据）', '查看 `c.Next()` 前后代码如何构成洋葱调用链'],
           questions: ['Q31'],
         },
         {
           id: 'go-17',
           code: 'GO-17',
-          title: '参数绑定、校验与统一错误响应',
-          summary: '区分 `ShouldBind*` 与 `Bind*` 行为差异，读懂结构体 `binding` tag、领域错误到 HTTP 状态码的映射以及 Recovery 边界。',
+          title: '校验提交的数据',
+          problem: '提交数量为 0 的订单，在哪一步拦住它？',
+          summary: '`json` 标签把请求里的 `quantity` 对应到字段 `Quantity`。`ShouldBindJSON` 先读入整数，再按 `min=1` 检查下限。如果格式不对或数量小于 1，就写入 400 并立即退出，下面的成功响应不会再执行。',
           proficiency: '熟悉',
           contexts: ['项目常见'],
-          javaContrast: '对应 Spring 的 `@RequestBody @Valid` 与 `@ControllerAdvice`，但在 Go 里通常由工具函数或统一响应中间件显式处理 `err`。',
           pitfall: '`BindJSON` 失败会自动写 400 并 abort，混用自定义响应逻辑容易写出重复状态码或响应体。',
-          videoLinks: [
-            { label: '七米老师 P14 · 参数绑定', url: 'https://www.bilibili.com/video/BV1gJ411p7xC/?p=14' },
-          ],
+          codeExample: {
+            language: 'go',
+            caption: 'Gin · 检查购买数量',
+            code: `type Input struct {
+    Quantity int \`json:"quantity" binding:"min=1"\`
+}
+
+func preview(c *gin.Context) {
+    var in Input
+    if err := c.ShouldBindJSON(&in); err != nil {
+        c.JSON(400, gin.H{"error": "invalid quantity"})
+        return
+    }
+    c.JSON(200, gin.H{"quantity": in.Quantity})
+}`,
+            effect: '提交 {"quantity":0} 得到 400，提交 {"quantity":2} 得到 200 和数量 2。',
+          },
+          videoLinks: [videoPart('gin', 14, '参数绑定')],
+          exercise: '如果请求是空对象 `{}`，整数没有赋值，会进入哪个分支？',
+          answer: '`Quantity` 保持整数零值 0，仍然不满足下限，返回 400。需要分别提示缺失和 0 时，可以用指针字段再分别判断。',
           tasks: ['追踪一条写请求从 `ShouldBindJSON` 校验到 Service 返回错误再转为 JSON 的全路径', '检查是否屏蔽了内部 SQL/堆栈细节避免泄露给客户端'],
           questions: ['Q32'],
         },
         {
           id: 'go-18',
           code: 'GO-18',
-          title: '企业 Go 项目结构地图与故障排查',
-          summary: '梳理常见目录约定（`cmd/`、`internal/handler`、`service`、`repo`、`pkg/`）以及服务慢、goroutine 泄漏、连接池问题的排查思路。',
+          title: '顺着一笔慢请求找原因',
+          problem: '同一次查单，三行耗时相加为什么比用户等待的时间还长？',
+          summary: '从入口的处理函数读到业务层，再读到存取订单的数据层。每一层都在等下一层返回，因此外层耗时已经包含内层。先用请求编号把日志对应起来，再看每一层比它调用的下一层多花了多久。',
           proficiency: '熟悉',
           contexts: ['项目常见', '深入追问'],
+          pitfall: '有并行调用时，多个子任务的耗时可能重叠。先核实调用顺序，再用相减的办法估算。',
+          codeExample: {
+            language: 'text',
+            caption: '模拟日志 · 同一次请求，三层串行调用',
+            code: `request=42  repository.Find  82ms
+request=42  service.Get      90ms
+request=42  handler.Show     96ms`,
+            effect: '总计 96 ms。数据层占 82 ms，业务层另用 8 ms，入口层另用 6 ms。',
+          },
+          videoLinks: [videoPart('gin', 27, '项目结构拆分')],
+          exercise: '如果只把数据层从 82 ms 降到 22 ms，其他开销不变，入口的耗时大约是多少？',
+          answer: '约 36 ms。串行路径内省下的 60 ms 会体现在两层上游的日志里，但用户只少等一次 60 ms。',
           tasks: ['用 `main.go` 作为起点画出依赖注入装配关系（构造函数传参或 wire）', '了解 `pprof`、指标与结构化日志在定位 goroutine 暴涨/CPU 热点时的作用'],
           questions: ['Q33', 'Q34'],
         },
@@ -590,7 +884,7 @@ go func() {
       category: '基础语法',
       prompt: 'Go 中如何控制符号的可见性？`internal/` 目录有什么特殊作用？',
       answer: '包级名字、结构体字段和方法名以大写字母开头即可导出，小写名字限包内使用。Go 工具链只允许 `internal` 的父目录树内的包导入它。例如 `shop/internal/order` 可供 `shop/api` 使用。',
-      followUp: '假设有 `shop/internal/order/store.go`，那么 `shop/cmd/server` 和同级目录 `otherapp/api` 这两个包谁能导入它、谁会编译报错？这和 Java 的 package-private 相比有什么不同？',
+      followUp: '假设有 `shop/internal/order/store.go`，那么 `shop/cmd/server` 和同级目录 `otherapp/api` 这两个包谁能导入它、谁会编译报错？决定这个边界的是哪一级目录？',
     },
     {
       id: 'Q2',
@@ -660,7 +954,7 @@ go func() {
       proficiency: '必会',
       contexts: ['面试常问', '项目常见'],
       category: '接口',
-      prompt: 'Go 的隐式接口与 Java 接口有什么核心差异？',
+      prompt: '如何看出一个类型是否满足某个 Go 接口？',
       answer: 'Go 不需要 `implements` 声明，只要类型实现了接口要求的全部方法就自动满足。惯用法是在消费方定义尽量小的接口（如 `io.Reader`），降低耦合。',
       followUp: '如果某个类型不小心把方法签名写差了一点（比如漏了个 `error`），编译期什么时候才会暴露问题？常见写法 `var _ io.Reader = (*MyReader)(nil)` 是用来防什么的？',
     },
@@ -680,7 +974,7 @@ go func() {
       category: '错误处理',
       prompt: 'Go 为什么推荐显式返回 `error` 而不是用 `panic` 做日常错误处理？',
       answer: '显式返回值让调用路径在代码中清晰可见，便于逐层补充上下文或决定重试/降级。`panic` 用于不可恢复的程序错误（如启动配置严重非法），不应作为正常业务分支。',
-      followUp: '对比 Java 的受检异常，在 Go 里调用 `os.Open` 后把返回的 `err` 直接用 `_` 忽略，编译器会报错吗？若把 `defer f.Close()` 写在了 `if err != nil` 前面会有什么风险？',
+      followUp: '调用 `os.Open` 后把返回的 `err` 直接用 `_` 忽略，编译器会报错吗？若把 `defer f.Close()` 写在了 `if err != nil` 前面会有什么风险？',
     },
     {
       id: 'Q12',
@@ -909,10 +1203,26 @@ go func() {
     },
   ],
   sidebarVideoLinks: [
-    { label: '刘丹冰：Go 核心教程 ↗', url: GO_MAIN_VIDEO_URL },
-    { label: '七米老师：Go Web 与 Gin ↗', url: GO_GIN_VIDEO_URL },
+    { label: '▶ 刘丹冰：Go 核心教程', url: GO_MAIN_VIDEO_URL },
+    { label: '▶ 七米老师：Go Web 与 Gin', url: GO_GIN_VIDEO_URL },
     { label: 'Go 官方 Gin 教程 ↗', url: 'https://go.dev/doc/tutorial/web-service-gin' },
     { label: 'net/http 官方文档 ↗', url: 'https://pkg.go.dev/net/http' },
   ],
   sidebarVideoNote: '按“语言核心 → net/http → Gin”顺序阅读，旧版工程配置请以当前 Go Modules 与 `-race` 实测为准。',
 };
+
+export const goCourse: LearningCourse = applyCourseEnrichment(baseGoCourse, {
+  setup: goSetup,
+  moduleLabs: {
+    'go-mod-1': goMod1Lab,
+    'go-mod-2': goMod2Lab,
+    'go-mod-3': goMod3Lab,
+    'go-mod-4': goMod4Lab,
+  },
+  topics: {
+    ...goMod1Enrich,
+    ...goMod2Enrich,
+    ...goMod3Enrich,
+    ...goMod4Enrich,
+  },
+});

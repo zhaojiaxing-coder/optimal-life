@@ -17,6 +17,9 @@ export default defineConfig({
   testDir: './tests/e2e',
   outputDir: './test-results',
   fullyParallel: true,
+  // Large single-page courses run two full Axe scans plus 5-viewport reflow checks.
+  timeout: 60_000,
+  workers: 4,
   retries: 0,
   reporter: [['list']],
   use: {

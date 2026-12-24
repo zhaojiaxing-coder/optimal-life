@@ -1,35 +1,43 @@
-import type { LearningCourse } from './types';
+import { applyCourseEnrichment } from './enrich';
+import { typescriptBasics } from './typescript-basics';
+import { tsMod1Enrich, tsMod1Lab } from './typescript-enrich/mod1';
+import { tsMod2Enrich, tsMod2Lab } from './typescript-enrich/mod2';
+import { tsMod3Enrich, tsMod3Lab } from './typescript-enrich/mod3';
+import { tsMod4Enrich, tsMod4Lab } from './typescript-enrich/mod4';
+import { tsMod5Enrich, tsMod5Lab } from './typescript-enrich/mod5';
+import { tsMod6Enrich, tsMod6Lab, tsSetup } from './typescript-enrich/mod6';
+import { DEFAULT_OVERVIEW_META, type LearningCourse } from './types';
+import { videoPart, videoUrl } from './videos';
 
 export const TYPESCRIPT_PROGRESS_STORAGE_KEY = 'ol:learn:typescript:v1';
-export const TS_MAIN_VIDEO_URL = 'https://www.bilibili.com/video/BV1Xy4y1v7S2/';
-export const TS_JS_VIDEO_URL = 'https://www.bilibili.com/video/BV1ay4y1r78B/';
-export const TS_HTML_CSS_VIDEO_URL = 'https://www.bilibili.com/video/BV14J4114768/';
+export const TS_MAIN_VIDEO_URL = videoUrl('ts');
+export const TS_JS_VIDEO_URL = videoUrl('es6');
+export const TS_HTML_CSS_VIDEO_URL = videoUrl('html');
 
-export const typescriptCourse: LearningCourse = {
+const baseTypescriptCourse: LearningCourse = {
   slug: 'typescript',
+  codeLanguage: 'typescript',
   languageLabel: 'TypeScript',
   storageKey: TYPESCRIPT_PROGRESS_STORAGE_KEY,
-  pageTitle: 'TypeScript 学习与自测 · 编程学习',
+  basics: typescriptBasics,
+  pageTitle: 'TypeScript 零基础入门与进阶 · 编程学习',
   pageDescription:
-    '面向 Java 开发者的 HTML/CSS 速览前置、JavaScript 运行时核心、TypeScript 类型系统、Vue 3 与 React 核心机制（以读懂原理和审阅 AI 生成代码为主）及同页自测题库，进度保存在本机。',
+    '先学 JavaScript 里的变量、判断、循环和数据结构，再用 TypeScript 标注类型。进阶阅读包括 HTML、CSS、Vue 和 React。',
   overview: {
-    kickerLabel: '课程与题库',
+    ...DEFAULT_OVERVIEW_META,
     title: 'HTML/CSS、JS/TS 与 Vue 3 / React 核心阅读',
     deck: '从原生订单表单到 Vue 3 和 React 订单查询，抓住同一个本质：状态变了，界面怎么同步更新。读懂两套心智模型，就能全面理解并审阅 AI 生成的前端代码。',
-    background: 'Java 背景切入 · HTML/CSS + JS + TS + Vue 3 / React',
-    studyNote: '按专题顺序自主推进，按需选看与自测',
+    background: 'HTML/CSS + JS + TS + Vue 3 / React',
     goal: '能看懂前端仓库里的 HTML/CSS 页面、JavaScript 异步与事件代码、TypeScript 类型定义与 `tsconfig.json`，并全面理解 Vue 3 与 React 的核心更新机制、组件通信、副作用清理和工程入口；编码交给 AI 时，能读懂改动意图并识别状态、竞态、渲染与安全风险。',
-    answerFramework: ['先结论', '再机制', '给例子', '讲限制', '回应追问'],
     boundaries: [
       'HTML/CSS 部分定位为“读懂真实项目的前置导览”，仅覆盖结构、语义、表单、选择器、盒模型、Flex/Grid 与 DOM 交互，不是完整网页设计或 UI 切图课程。',
       'Vue 3 与 React 模块定位为“能看懂、能全面理解、能审阅 AI 代码”，全部标注为「熟悉」或「了解」，不要求脱离文档手写完整前端应用，重点落在更新机制、数据流与高频缺陷识别。',
       '服务端渲染与全栈框架（Nuxt、Next.js、React Server Components）仅提供概念边界与识别线索，不展开完整工程配置课程。',
-      '视频链接按具体知识点直达对应分 P，只作辅助速览；旧版构建工具、`tsconfig` 或早期框架示例请以 MDN、TypeScript、Vue 与 React 官方文档为准。',
+      '点击知识点下方的视频，可以在本页对照代码阅读。旧版构建工具、`tsconfig` 或早期框架示例请以 MDN、TypeScript、Vue 与 React 官方文档为准。',
       '本页题库为结合官方文档与公开题单整理改编和补充的自测要点，供口答自测核对，不代表任何特定公司的真题或频率统计。',
     ],
   },
   mainVideoLabel: 'Bilibili 课程 · TypeScript 基础',
-  mainVideoAriaPrefix: '打开 Bilibili TypeScript 参考视频',
   backupVideoLabel: 'Bilibili 课程 · 前置与 JS',
   resourcesHeading: '视频课程与官方文档',
   resourcesMeta: '按专题选看视频或查阅官方文档，行为以各官方手册为准',
@@ -81,9 +89,9 @@ export const typescriptCourse: LearningCourse = {
     },
     {
       category: 'official',
-      title: 'TypeScript for Java/C# Programmers（官方手册）',
-      url: 'https://www.typescriptlang.org/docs/handbook/typescript-in-5-minutes-oop.html',
-      note: '直接从 Java/C# 视角对照结构化类型、擦除与对象写法。',
+      title: 'TypeScript Handbook · 类型兼容性',
+      url: 'https://www.typescriptlang.org/docs/handbook/type-compatibility.html',
+      note: '用对象和函数的例子，检查赋值方向与必需成员。',
     },
     {
       category: 'official',
@@ -212,56 +220,60 @@ export const typescriptCourse: LearningCourse = {
       note: '辅助参考交集主题：HTML/CSS 选择器与盒模型、DOM 事件、JS 比较与 `this`/闭包（对应本地 Q3、Q5、Q7、Q9、Q10、Q12、Q13）。题面与答案已自行改编并补充，并非企业真题或频率统计。',
     },
   ],
-  roadmapHeading: '专题阅读路线',
+  roadmapHeading: '进阶课',
   roadmapMeta: '勾选完成状态自动保存在本机浏览器',
   modules: [
     {
       id: 'ts-mod-1',
-      title: '模块一 · HTML/CSS 读项目前置速览',
-      focus: '用简短篇幅熟悉真实项目里最常碰到的标记结构、样式规则和 DOM 挂钩，不展开网页设计细节。',
+      title: '模块一 · HTML/CSS 与查单表单',
+      focus: '从输入框、查询按钮和重置按钮开始，给同一张表单加上样式、提交事件和结果提示。',
       checkpoint: {
-        title: 'HTML/CSS 导览自检',
+        title: '让表单给出反馈',
         criteria: [
-          '打开一个简单网页源码，能说出语义结构、表单提交字段、链接行为以及样式为何生效或被覆盖。',
-          '能用浏览器开发者工具看懂盒模型、Flex/Grid 排布，并找到 JS/TS 操作该节点用的选择器或 `data-*` 属性。',
+          '能说出输入框的 `id`、`name` 和 `value` 分别用在哪里。',
+          '能让表单在窄屏换行，给错误提示设置单独的样式。',
+          '能用 42、99、abc 分别验证成功、未找到和输入错误。',
         ],
       },
       topics: [
         {
           id: 'ts-01',
           code: 'TS-01',
-          title: '文档骨架、语义元素与常见属性',
-          summary: '认识 `<!doctype html>`、`head`/`body`、`header`/`nav`/`main`/`section`/`article`/`footer`，以及 `id`、`class`、`data-*` 和 `aria-*` 属性。',
+          title: '从 HTML 找到订单区',
+          problem: '页面上能看见标题，为什么找不到代码里的数字 42？',
+          summary: '先从 `main` 找到页面主体，再进入 `section`。开始标签里面的 `class` 给样式使用，`data-order-id` 给脚本保存编号。真正显示在页面上的文字位于 `h1` 的开始和结束标签之间。接下来四节会把查单表单放进这个区域。',
           proficiency: '必会',
           contexts: ['项目常见'],
           pitfall: '用 `<div>` 绑定点击事件代替 `<button>`，会导致键盘聚焦和无障碍行为缺失；忽略 `data-*` 往往会让 JS 交互逻辑断链。',
           codeExample: {
             language: 'html',
-            caption: '语义结构与 data-* 钩子（省略 <!doctype html>、<html> 与 <head>）',
+            caption: '订单页的外层结构',
             code: `<main>
   <section class="order-panel" data-order-id="42" aria-label="订单查询">
     <h1>订单查询</h1>
     <!-- TS-02 的表单与 TS-05 的状态输出挂在此容器内 -->
   </section>
 </main>`,
+            effect: '浏览器显示标题“订单查询”。检查元素时，可以在 section 上看到编号 42。',
           },
-          videoLinks: [
-            { label: 'pink老师 P9 · HTML 基本结构', url: 'https://www.bilibili.com/video/BV14J4114768/?p=9' },
-          ],
+          videoLinks: [videoPart('html', 9, 'HTML 基本结构')],
+          exercise: '只把 `data-order-id` 改成 99，标题会跟着变化吗？',
+          answer: '不会。要把编号显示给读者，可以把标题文字改成 `订单查询 99`，也可以由脚本读取属性再写入标题。',
           tasks: ['在任意 HTML 源码中找出语义地标标签与 `data-*` 交互钩子', '区分 `id`（页面唯一）与 `class`（可复用样式/分组）'],
           questions: ['Q1', 'Q2'],
         },
         {
           id: 'ts-02',
           code: 'TS-02',
-          title: '链接、表单与基础交互语义',
-          summary: '看懂 `<a href>`、`<form action method>`、`<label for>`、`<input name type>` 以及 `<button type="button|submit">` 的默认行为。',
+          title: '用表单接收订单号',
+          problem: '在输入框里把 42 改成 99，为什么一点重置又成了 42？',
+          summary: '`label` 的 `for` 指向输入框的 `id`，点击“订单号”就能定位到输入框。`value` 给出初始值，`name` 决定提交时用的字段名。两个按钮各自声明用途，一个提交当前值，一个恢复初始值。',
           proficiency: '必会',
           contexts: ['项目常见'],
           pitfall: '表单里的 `<button>` 默认 `type="submit"`，不显式写成 `type="button"` 可能会意外触发表单提交与整页刷新。',
           codeExample: {
             language: 'html',
-            caption: '与 TS-03/04/05 配套的订单查询表单（省略外层 <main>）',
+            caption: '把这段表单放进上一节的 section',
             code: `<form id="order-form" class="order-form">
   <label for="order-id">订单号</label>
   <input id="order-id" class="field-input" name="orderId" value="42" />
@@ -269,47 +281,51 @@ export const typescriptCourse: LearningCourse = {
   <button type="reset" id="reset-btn">重置</button>
   <p class="status" data-order-status aria-live="polite" hidden></p>
 </form>`,
+            effect: '输入框一开始显示 42。输入 99 后点击重置，输入框恢复为 42。提示段落暂时隐藏。',
           },
-          videoLinks: [
-            { label: 'pink老师 P45 · 表单域', url: 'https://www.bilibili.com/video/BV14J4114768/?p=45' },
-          ],
+          videoLinks: [videoPart('html', 45, '表单域')],
+          exercise: '把 `value="42"` 改成 `value=""`，输入 99 后重置会怎样？',
+          answer: '输入框会清空。重置回到 HTML 声明的初始值，和上一次查询是否成功无关。',
           tasks: ['对照一个登录/筛选表单找出每个字段的 `name`、`type` 与 `label` 关联', '理解 `rel="noreferrer"` / `target="_blank"` 等常见链接属性'],
           questions: ['Q2'],
         },
         {
           id: 'ts-03',
           code: 'TS-03',
-          title: 'CSS 选择器、层叠（Cascade）与优先级',
-          summary: '读懂元素/类/ID/属性/伪类选择器，理解样式冲突时“重要性 → 来源 → 优先级（Specificity）→ 出现顺序”的裁决规律。',
+          title: '用 CSS 表示加载和失败',
+          problem: '给表单加了一个类，里面的输入框为什么也变浅了？',
+          summary: '`.order-form.is-loading` 中间没有空格，表示同一个元素同时有两个类。后面的空格表示再到它的后代里找 `.field-input`。这样只要切换外层表单的类，里面的输入框就会改变透明度。最后两条规则分别处理出错和隐藏。',
           proficiency: '必会',
           contexts: ['项目常见', '面试常问'],
-          pitfall: '修改了一条样式却不生效，通常不是写错属性名，而是被更高优先级选择器或更靠后的规则覆盖了。',
+          pitfall: '`.status.is-error` 匹配同时拥有两个类的元素，`.status .is-error` 匹配里面的后代。一个空格会改变查找范围。',
           codeExample: {
             language: 'css',
-            caption: '配套 TS-02 表单的类与状态选择器（省略配色变量定义）',
+            caption: '给订单表单添加状态样式',
             code: `.field-input { border: 1px solid #bbb; }
 .field-input:focus-visible { outline: 2px solid #2563eb; }
 .order-form.is-loading .field-input { opacity: 0.6; }
 .status.is-error { color: #b91c1c; }
 .status[hidden] { display: none; }`,
+            effect: '表单同时有 order-form 和 is-loading 时，输入框以 60% 的不透明度显示。可见的错误提示显示为红色。',
           },
-          videoLinks: [
-            { label: 'pink老师 P67 · 类选择器', url: 'https://www.bilibili.com/video/BV14J4114768/?p=67' },
-          ],
+          videoLinks: [videoPart('html', 67, '类选择器')],
+          exercise: '把 `is-loading` 只加到输入框上，保留表单原来的类，还能命中变浅规则吗？',
+          answer: '不能。选择器要求外层表单自己拥有两个类。可以在浏览器的元素面板中勾选类名，观察规则何时生效。',
           tasks: ['比较 `.card .title` 与 `#header .title` 的优先级高低', '认识继承属性（如字体、颜色）与非继承属性（如边框、外边距）'],
           questions: ['Q3', 'Q4'],
         },
         {
           id: 'ts-04',
           code: 'TS-04',
-          title: '盒模型、Flex / Grid 与响应式规则',
-          summary: '掌握 `content`/`padding`/`border`/`margin`、`box-sizing: border-box`，认识一维布局 Flexbox、二维布局 Grid 以及 `@media` 断点。',
+          title: '让表单在窄屏换行',
+          problem: '输入框和两个按钮挤不下时，怎样让按钮排到下一行？',
+          summary: '`display: flex` 让直接子元素沿主轴排布，默认方向是横向。`gap` 留出元素间距，`padding` 在表单内侧留白。缩小窗口时，`flex-wrap: wrap` 允许放不下的子元素换到下一行。',
           proficiency: '熟悉',
           contexts: ['项目常见', '面试常问'],
           pitfall: '默认 `content-box` 下 `width` 不含 padding 和 border，容易撑爆容器；阅读 Tailwind/BEM 等命名时要分清是样式类还是 JS 选择钩子。',
           codeExample: {
             language: 'css',
-            caption: '配套 TS-02 表单的盒模型与 Flex 排布',
+            caption: '用 Flex 布局排列上一节的表单',
             code: `.order-form {
   box-sizing: border-box; /* width 包含 padding 与 border */
   display: flex;
@@ -317,24 +333,34 @@ export const typescriptCourse: LearningCourse = {
   gap: 8px;
   padding: 12px;
 }`,
+            effect: '宽度足够时控件横排。逐渐缩窄表单，放不下的控件会整项换行，行间也留出 8px。',
           },
-          videoLinks: [
-            { label: 'pink老师 P138 · 盒子模型', url: 'https://www.bilibili.com/video/BV14J4114768/?p=138' },
-          ],
+          videoLinks: [videoPart('html', 138, '盒子模型')],
+          exercise: '只把 `wrap` 改成 `nowrap`，继续缩小窗口，控件会怎样排列？',
+          answer: '控件会试着挤在同一行。可以收缩的先收缩，达到最小宽度后，内容可能超出表单。',
           tasks: ['用开发者工具看懂一段 `display: flex` 与 `grid-template-columns` 页面结构', '识别项目里的类命名风格（如 BEM `.block__elem--mod` 或原子类）'],
           questions: ['Q5', 'Q6'],
         },
         {
           id: 'ts-05',
           code: 'TS-05',
-          title: 'JS / TS 与 DOM 交互入口',
-          summary: '了解 `document.querySelector`、`addEventListener`、`classList`、`dataset`、`hidden` 以及事件冒泡与事件委托。',
+          title: '监听提交并更新提示',
+          problem: '同一张表单怎样分别显示查到、没查到和输入错误？',
+          summary: '把脚本放在表单之后。`querySelector` 先找到三个元素，提交事件触发后用 `preventDefault` 留在当前页。输入先去掉两端空格，再判断是否全是数字，最后才比较编号。`hidden` 决定是否显示提示，`textContent` 决定显示什么。',
+          trace: {
+            columns: ['输入', '经过的判断', '提示'],
+            rows: [
+              ['42', '是数字，查到订单', '订单 42：已支付'],
+              ['99', '是数字，没有匹配', '未找到订单'],
+              ['abc', '格式不符，提前返回', '订单号应为数字'],
+            ],
+          },
           proficiency: '必会',
           contexts: ['项目常见', '面试常问'],
           pitfall: '把用户可控字符串拼进 `innerHTML` 会引入 XSS 漏洞；更新纯文本应使用 `textContent`。',
           codeExample: {
             language: 'javascript',
-            caption: '在表单加载之后执行，先用本地数据模拟一次查询',
+            caption: '连接前四节的 HTML、CSS 和脚本',
             code: `const form = document.querySelector('#order-form');
 const input = document.querySelector('#order-id');
 const statusEl = document.querySelector('[data-order-status]');
@@ -361,7 +387,11 @@ form.addEventListener('reset', () => {
   statusEl.textContent = '';
   statusEl.classList.remove('is-error');
 });`,
+            effect: '提交 42 显示“订单 42：已支付”，99 显示“未找到订单”，abc 显示“订单号应为数字”。重置会清除提示。',
           },
+          videoLinks: [videoPart('js', 94, '事件监听')],
+          exercise: '输入带空格的 ` 042 ` 并提交，会落入哪个分支？',
+          answer: '去掉空格后得到 `042`，它全是数字，转换后又等于 42，所以走已支付分支。若前导零有业务含义，就应按字符串比较。',
           tasks: ['追踪一段事件监听代码，标出目标节点和状态切换属性', '分清 `event.target`（实际点击的子元素）与 `event.currentTarget`（绑定监听器的元素）'],
           questions: ['Q7', 'Q8'],
         },
@@ -369,125 +399,153 @@ form.addEventListener('reset', () => {
     },
     {
       id: 'ts-mod-2',
-      title: '模块二 · JavaScript 运行时核心',
-      focus: 'TypeScript 最终会擦除类型变成 JavaScript 运行；必须先理解 JS 自身的作用域、`this`、原型与事件循环。',
+      title: '模块二 · JavaScript 里的数据与执行顺序',
+      focus: '先读懂订单字段和数组怎样变化，再看点击查询后同步代码和异步回调各在什么时候执行。',
       checkpoint: {
-        title: 'JS 运行时自检',
+        title: '数据变化和异步顺序',
         criteria: [
-          '能准确判断一段涉及 `let`/`const`、闭包、`this` 丢失或 `Promise`/微任务的 JS 代码输出顺序。',
-          '能说明浏览器与 Node 常见模块语法（ESM vs CommonJS）以及 `===` / truthiness 陷阱。',
+          '能保留数值为 0 的优惠，并筛出所有已付编号。',
+          '能根据调用方式判断方法读取的是谁的属性。',
+          '能给同步日志、Promise 和计时器排序，并区分 404 和解析失败。',
         ],
       },
       topics: [
         {
           id: 'ts-06',
           code: 'TS-06',
-          title: '变量声明、动态类型与 `===` vs `==`',
-          summary: '理解 `let`/`const`/`var` 的作用域与暂时性死区（TDZ），区分原始类型与引用类型、`null` 与 `undefined` 以及隐式类型转换。',
+          title: '解构、复制和缺省值',
+          problem: '优惠金额是 0 时，怎样避免它被默认值 10 覆盖？',
+          summary: '解构取出 `id` 后，剩余字段放进 `rest`。展开语法先复制订单，再用后写的 43 覆盖新对象的编号。`?.` 在优惠券为空时停止读取，`??` 只在左边是 `null` 或 `undefined` 时取右边的默认值，因此有效的 0 被保留下来。',
           proficiency: '必会',
           contexts: ['面试常问', '项目常见'],
-          javaContrast: '`const` 只锁定绑定不能重新赋值，不等同于深度不可变（对象属性仍可改），类似 Java `final` 引用。',
-          pitfall: '`==` 会触发隐式类型转换（如 `0 == ""`）；`typeof null` 历史上返回 `"object"`。',
+          pitfall: '`...order` 只复制最外层。若里面有商品数组，直接修改新订单里的数组也可能影响旧订单。',
           codeExample: {
             language: 'typescript',
-            caption: '解构、展开、可选链与空值合并（TS 短例）',
-            code: `const order = { id: 42, coupon: null as { code: string } | null, discount: 0 };
-const { id, ...rest } = order;           // 解构 + 展开剩余字段
-const updated = { ...order, id: 43 };    // 浅拷贝并覆写字段
-const code = rest.coupon?.code ?? 'NONE'; // 'NONE'（安全读取嵌套可选属性）
-const fee = order.discount ?? 10;        // 0（区别于 || 会误覆盖 0 为 10）
-// id === 42, updated.id === 43`,
+            caption: '保留旧编号和零元优惠',
+            code: `const order = {
+  id: 42,
+  coupon: null as { code: string } | null,
+  discount: 0,
+};
+const { id, ...rest } = order;
+const updated = { ...order, id: 43 };
+const code = rest.coupon?.code ?? 'NONE';
+const fee = order.discount ?? 10;
+
+console.log(id, updated.id);
+console.log(code, fee);`,
+            output: '42 43\nNONE 0',
           },
-          videoLinks: [
-            { label: '小马哥 P7 · 解构', url: 'https://www.bilibili.com/video/BV1ay4y1r78B/?p=7' },
-          ],
+          videoLinks: [videoPart('es6', 7, '解构')],
+          exercise: '只把最后一个 `??` 改成 `||`，对第二行有什么影响？',
+          answer: '第二行变为 `NONE 10`。`||` 遇到 0、空字符串或假值也会取右侧的值。',
           tasks: ['对照 `0`、`""`、`null`、`undefined`、`[]` 的布尔转换结果', '读懂浅拷贝 `{ ...obj }`、`[...arr]` 与可选链 `?.` / 空值合并 `??`（区别于 `||`）'],
           questions: ['Q9', 'Q10', 'Q11'],
         },
         {
           id: 'ts-07',
           code: 'TS-07',
-          title: '闭包、`this` 绑定与箭头函数',
-          summary: '理解词法作用域与闭包，掌握普通函数 `this` 取决于调用方式、而箭头函数捕获外层 `this` 的根本区别。',
+          title: '方法里的 this 指向谁',
+          problem: '同一个格式化方法，换个调用者为什么前缀会变？',
+          summary: '普通方法的 `this` 取决于调用方式。第一次点号左边是 `service`，第二次是 `other`。最后的箭头函数在 `service` 的方法内创建，保留了外层方法的 `this`，交给别处调用也能读到原前缀。',
           proficiency: '必会',
           contexts: ['面试常问', '项目常见', '深入追问'],
-          javaContrast: 'Java 的绑定方法引用 `service::format` 记住了接收者。JS 写 `const f = service.format` 后再独立调用 `f()`，会丢失原接收者。可用 `service.format.bind(service)` 固定它。',
-          pitfall: '把对象方法 `obj.handle` 直接传给 `addEventListener` 或 `setTimeout`，执行时容易出现 `this` 丢失。',
+          pitfall: '把普通方法单独拿出来当回调时，原来的点号调用关系会消失。可以用箭头函数包一层，显式调用 `service.format(id)`。',
           codeExample: {
             language: 'javascript',
-            caption: '普通函数丢失 this vs 箭头函数捕获外层 this（严格模式）',
+            caption: '让两个对象共用一个方法',
             code: `const service = {
   prefix: 'ORDER',
   format(id) { return this.prefix + '-' + id; },
-  formatArrow() { return (() => this.prefix + '-42')(); },
+  makeLabel() { return id => this.prefix + '-' + id; },
 };
-const detached = service.format;
-// detached(42) -> TypeError（this 为 undefined）
-console.log(service.formatArrow()); // 'ORDER-42'`,
+const other = { prefix: 'ITEM', format: service.format };
+
+console.log(service.format(42));
+console.log(other.format(42));
+const label = service.makeLabel();
+console.log(label(42));`,
+            output: 'ORDER-42\nITEM-42\nORDER-42',
           },
-          videoLinks: [
-            { label: '小马哥 P6 · 箭头函数 this', url: 'https://www.bilibili.com/video/BV1ay4y1r78B/?p=6' },
-          ],
+          videoLinks: [videoPart('es6', 6, '箭头函数 this')],
+          exercise: '把最后的 `service.makeLabel()` 改成 `service.makeLabel.call(other)`，最后一行会是什么？',
+          answer: '`ITEM-42`。`call` 让外层方法以 `other` 为调用者，里面创建的箭头函数随之记下这个对象。',
           tasks: ['复现并修复方法作为回调时的 `this` 丢失', '区分 `call`/`apply`/`bind` 的语义'],
-          questions: ['Q12', 'Q13'],
+          questions: ['Q12', 'Q13', 'Q14'],
         },
         {
           id: 'ts-08',
           code: 'TS-08',
-          title: '原型链、Class 语法糖与数组常用方法',
-          summary: '认识 JS 对象通过原型链查找属性、`class` 是原型之上的语法糖，并熟悉 `map`/`filter`/`reduce`/`find` 等不可变链式写法。',
+          title: '筛选、转换和查找数组',
+          problem: '要列出所有已付编号，和只查一笔订单，分别用哪个方法？',
+          summary: '`filter` 先留下状态为真的两笔订单，`map` 再从每笔订单里取出编号。两步都返回新数组。`find` 只寻找第一个符合条件的元素，找不到会得到 `undefined`。',
           proficiency: '熟悉',
           contexts: ['面试常问', '项目常见'],
-          javaContrast: 'Java 用类定义方法，JS 类的普通实例方法放在原型上。读数组处理时关注返回值，`map` 产生新数组，`sort` 和 `reverse` 会修改原数组。',
           pitfall: '对共享数组调用 `arr.sort()` 会直接破坏原顺序；不改原数组可用 ES2023 标准方法 `arr.toSorted()`（主流浏览器与 Node 20+ 均已支持）或先复制再排序。',
           codeExample: {
             language: 'typescript',
-            caption: '箭头函数与数组不可变变换（TS 短例）',
+            caption: '分别拿到一组编号和一笔订单',
             code: `const orders = [
   { id: 41, paid: false },
   { id: 42, paid: true },
   { id: 43, paid: true },
 ];
-const paidIds = orders.filter((o) => o.paid).map((o) => o.id);
-// paidIds = [42, 43]；原数组 orders 未被修改
-const hit = orders.find((o) => o.id === 42); // { id: 42, paid: true } | undefined`,
+const paidIds = orders.filter(o => o.paid).map(o => o.id);
+const hit = orders.find(o => o.id === 42);
+console.log(paidIds.join(','));
+console.log(hit?.id ?? '未找到');`,
+            output: '42,43\n42',
           },
+          videoLinks: [videoPart('js', 134, '数组的 map 和 join 方法')],
+          exercise: '把 `find` 里的 42 改成 99，最后一行会怎样？',
+          answer: '打印“未找到”。可选链 `hit?.id` 在没有结果时得到 `undefined`，再由 `??` 提供提示。',
           tasks: ['标出常见数组方法中“返回新数组”与“原地修改”的两类方法', '读懂一段带解构赋值和对象展开的代码'],
-          questions: ['Q14', 'Q15'],
+          questions: ['Q15'],
         },
         {
           id: 'ts-09',
           code: 'TS-09',
-          title: '事件循环、微任务与宏任务',
-          summary: '建立 JS 单线程执行栈 + 任务队列心智模型，理解 `Promise.then`/`async-await`（微任务）与 `setTimeout`/I/O 回调（宏任务）的调度顺序。',
+          title: '事件循环与微任务',
+          problem: '计时器明明写在第二行，为什么最后才打印？',
+          summary: '先跟着当前脚本往下读。计时器只登记稍后要做的事，已完成的 Promise 会把 `then` 回调放进微任务队列。两条同步日志打印完后先处理微任务，之后才有机会执行计时器对应的任务。',
+          trace: {
+            columns: ['执行阶段', '打印内容', '下一步'],
+            rows: [
+              ['同步脚本', '1-sync、2-sync', '处理微任务'],
+              ['Promise 回调', '3-micro', '等待计时器任务'],
+              ['计时器回调', '4-macro', '本例结束'],
+            ],
+          },
           proficiency: '必会',
           contexts: ['面试常问', '项目常见', '深入追问'],
-          javaContrast: '不同于 Java 阻塞线程模型，JS 在主线程上靠事件循环驱动异步回调；同步长循环会直接冻结页面响应或 Node 服务。',
           pitfall: '误以为 `setTimeout(fn, 0)` 会比已 resolved 的 `Promise.then` 更早执行。',
           codeExample: {
             language: 'javascript',
-            caption: '微任务优先于宏任务执行（纯 JS 可直接运行）',
+            caption: '把同步语句、微任务和计时器排好序',
             code: `console.log('1-sync');
 setTimeout(() => console.log('4-macro'), 0);
 Promise.resolve().then(() => console.log('3-micro'));
-console.log('2-sync');
-// 输出顺序：1-sync -> 2-sync -> 3-micro -> 4-macro`,
+console.log('2-sync');`,
+            output: '1-sync\n2-sync\n3-micro\n4-macro',
           },
+          videoLinks: [videoPart('eventLoop', 1, '事件循环')],
+          exercise: '把计时器和 `Promise.resolve()` 两行互换，输出顺序有变化吗？',
+          answer: '没有。这里的两种回调进入不同队列，当前脚本执行完后，微任务仍然先运行。',
           tasks: ['手写推演一段混合同步、`Promise` 和 `setTimeout` 的执行顺序', '理解浏览器渲染通常发生在微任务队列清空之后'],
           questions: ['Q16', 'Q17', 'Q35'],
         },
         {
           id: 'ts-10',
           code: 'TS-10',
-          title: '`Promise`、`async/await` 与 `fetch` 边界',
-          summary: '掌握 `Promise` 状态流转（pending → fulfilled/rejected）、`Promise.all`/`allSettled`、`async/await` 错误捕获，以及 `fetch` 不会因 HTTP 4xx/5xx 自动 reject。',
+          title: '判断 HTTP 请求是否成功',
+          problem: '查不到订单时，为什么有时进不了 `catch`？',
+          summary: '`await fetch` 等到响应到达，404 也有响应。先检查 `res.ok`，遇到失败状态主动抛出错误，调用处才能统一处理。成功后再等正文解析完成，返回的 JSON 仍要在下一节检查字段。',
           proficiency: '必会',
           contexts: ['面试常问', '项目常见'],
-          javaContrast: '`Promise` 接近 Java 的 `CompletableFuture`，`await` 是挂起当前异步函数并把后续逻辑包装成微任务继续执行。',
           pitfall: '在 `fetch()` 后直接 `await res.json()` 而不检查 `res.ok`；在 `for` 循环中串行 `await` 无关请求拖慢速度。',
           codeExample: {
             language: 'typescript',
-            caption: '用 fetch 查询同源订单接口，先检查响应状态',
+            caption: '在浏览器中请求同站点的订单接口',
             code: `async function loadOrder(id: number): Promise<unknown> {
   const res = await fetch(\`/orders/\${id}\`);
   if (!res.ok) {                     // 404/500 不会自动进 catch
@@ -496,40 +554,44 @@ console.log('2-sync');
   return res.json();                 // 外层函数把结果约束为 unknown，调用方还须验证字段
 }
 // loadOrder(42) 在 200 时返回解析后 JSON；在 404 时抛 Error('HTTP 404')`,
+            effect: '调用 loadOrder(42) 并等待它。若服务返回合法 JSON 和 200，就能拿到解析后的值。若返回 404，则得到 HTTP 404 错误。',
           },
           videoLinks: [
-            { label: '小马哥 P17 · Promise', url: 'https://www.bilibili.com/video/BV1ay4y1r78B/?p=17' },
-            { label: '小马哥 P23 · 模块化', url: 'https://www.bilibili.com/video/BV1ay4y1r78B/?p=23' },
+            videoPart('es6', 17, 'Promise 的基本使用'),
+            videoPart('es6', 20, 'async 的用法'),
           ],
+          exercise: '服务返回 200，但正文是一页 HTML。哪一步会报错？',
+          answer: '状态检查会通过，`res.json()` 尝试解析 HTML 时失败，调用方等待这个 Promise 时会收到异常。',
           tasks: ['区分 `Promise.all`（任一失败即 reject）与 `Promise.allSettled`（收集全部状态）', '确认项目使用的模块系统是 ESM（`import`/`export`）还是 CommonJS（`require`）'],
-          questions: ['Q18', 'Q19', 'Q20'],
+          questions: ['Q18', 'Q19'],
         },
       ],
     },
     {
       id: 'ts-mod-3',
-      title: '模块三 · TypeScript 类型系统与工程边界',
-      focus: '重点跨过 Java 名义类型与运行期类型检查的惯性思维，吃透 TS 的结构化类型与类型擦除。',
+      title: '模块三 · TypeScript 如何检查订单数据',
+      focus: '从一份接口返回值开始，分清编译时能检查什么、运行时还要验证什么。',
       checkpoint: {
-        title: 'TS 类型系统自检',
+        title: '从未知数据到订单',
         criteria: [
-          '能向 Java 开发者清楚解释“类型擦除”和“结构化类型”分别会导致哪些真实项目隐患。',
-          '能读懂项目中的 `interface`/`type`、联合类型收窄、泛型约束、常用工具类型以及 `tsconfig.json` 严格度配置。',
+          '能说明为什么从网络得到的值还要检查字段。',
+          '能按状态区分成功、未找到和请求失败三种结果。',
+          '能从订单类型中选取字段，并找到控制数组下标检查的配置。',
         ],
       },
       topics: [
         {
           id: 'ts-11',
           code: 'TS-11',
-          title: '读懂类型标注、接口和类型擦除',
-          summary: '读 `function load(id: number): Promise<Order>` 时，冒号分别标出参数和返回值。`Order[]` 表示订单数组，`note?: string` 表示字段可省略。`interface` 和 `as` 断言不会自动校验外部数据。',
+          title: '先验证，再相信接口数据',
+          problem: '写了 `interface Order`，为什么还要逐个检查 JSON 字段？',
+          summary: '类型声明帮助编辑器检查写法，运行时读到的网络数据仍可能缺字段。这里先把数据当成 `unknown`，依次排除空值、缺少属性和字段类型不对的情况。`value is Order` 告诉编译器，通过这些检查后可以按订单读取。',
           proficiency: '必会',
           contexts: ['面试常问', '项目常见', '深入追问'],
-          javaContrast: 'Java 和 JavaScript 的类在运行时都能用 `instanceof` 检查。TypeScript 的 `interface` 只在类型检查时存在，不能写 `value instanceof Order` 来判断接口。',
           pitfall: '把 `await res.json()` 直接断言成 `Order` 可能掩盖缺失或类型错误的字段。先接成 `unknown`，在接口边界检查一次。',
           codeExample: {
             language: 'typescript',
-            caption: '用运行时检查识别订单，比较合法数据与错误数据（TypeScript 4.9+）',
+            caption: '给两份响应做同样的检查',
             code: `interface Order { id: number; status: string }
 function isOrder(value: unknown): value is Order {
   return typeof value === 'object' && value !== null
@@ -537,51 +599,84 @@ function isOrder(value: unknown): value is Order {
     && 'status' in value && typeof value.status === 'string';
 }
 const raw: unknown = JSON.parse('{"id": "oops"}');
-console.log(isOrder(raw));                         // false
-console.log(isOrder({ id: 42, status: 'paid' }));  // true`,
+console.log(isOrder(raw));
+console.log(isOrder({ id: 42, status: 'paid' }));`,
+            output: 'false\ntrue',
           },
-          videoLinks: [
-            { label: '尚硅谷 P3 · TS 类型声明', url: 'https://www.bilibili.com/video/BV1Xy4y1v7S2/?p=3' },
-          ],
+          videoLinks: [videoPart('ts', 3, 'TS 类型声明')],
+          exercise: '把第一份 JSON 改成 `{"id":42}`，还缺少什么条件？',
+          answer: '还缺少字符串字段 `status`，第一行仍为 `false`。把它补成 `"paid"` 后两次检查才都会通过。',
           tasks: ['对比 `tsc` 输出的 `.js` 文件，亲眼确认类型注解全部消失', '区分内部受控代码的类型注解与外部 JSON/表单边界的运行时校验'],
           questions: ['Q21', 'Q22', 'Q36'],
         },
         {
           id: 'ts-12',
           code: 'TS-12',
-          title: '结构化类型（Structural Typing）与名义类型对比',
-          summary: '掌握 TS 判断类型兼容看“形状（属性和方法签名）是否匹配”，而不是看类名或是否显式 `implements`。',
+          title: '按字段判断类型兼容',
+          problem: '函数只要求编号，能传入带有状态的整张订单吗？',
+          summary: '看参数需要哪些字段。`printId` 要求有一个数字 `id`，变量 `order` 已经具备这个结构，额外带的 `status` 不妨碍调用。函数内部只能按声明好的结构访问字段。',
           proficiency: '必会',
           contexts: ['面试常问', '项目常见', '深入追问'],
-          javaContrast: 'Java 是名义类型：两个字段完全相同的类 `UserDTO` 和 `CustomerDTO` 不能互赋；TS 默认只要结构兼容即可赋值。',
-          pitfall: '两个同为 `string` 别名的值（如 `UserId` 与 `OrderId`）可被意外传错位置；字面量直接赋值还有额外的“多余属性检查（excess property check）”。',
+          pitfall: '把带有多余字段的对象字面量直接传给函数时，TypeScript 还会做额外属性检查。可以对比 `printId(order)` 和直接传字面量的提示。',
+          codeExample: {
+            language: 'typescript',
+            caption: '让同一个函数接收两种数据',
+            code: `interface HasId { id: number }
+
+function printId(item: HasId) {
+  console.log('#' + item.id);
+}
+
+const order = { id: 42, status: 'paid' };
+printId(order);
+printId({ id: 43 });`,
+            output: '#42\n#43',
+          },
+          videoLinks: [videoPart('ts', 19, '接口的写法')],
+          exercise: '把 `order.id` 的初始值改成字符串 `"42"`，类型检查会通过吗？',
+          answer: '不会。字段名相同，类型也必须兼容。这里要求数字，编译器不会自动把字符串转换成数字。',
           tasks: ['验证两个不同名的 `interface` 结构相同时可以相互赋值', '了解对象字面量赋值触发多余属性检查，而经变量中转时则按结构兼容处理'],
           questions: ['Q23', 'Q24'],
         },
         {
           id: 'ts-13',
           code: 'TS-13',
-          title: '`any`、`unknown`、`never` 与 `void`',
-          summary: '读到 `any` 时要留意哪些检查被跳过，`unknown` 则要求先确认值的类型。`never` 表示没有可能的值，`void` 常用于表达调用方不关心返回值。',
+          title: '从 unknown 取出安全的值',
+          problem: '外部数据里既有数字又有字符串，怎样只给数字加一？',
+          summary: '`unknown` 允许暂时保存任何输入。执行 `typeof` 后，在数字分支里编译器知道可以做加法。其他输入统一返回提示，调用方不需要猜字符串会拼接成什么。',
           proficiency: '必会',
           contexts: ['面试常问', '项目常见'],
-          javaContrast: '不要把 `any` 当 Java 的 `Object`；更接近 `Object` 的安全类型是 `unknown`（使用前必须收窄）。',
           pitfall: '在 `catch (e)` 或 JSON 解析边界直接写 `any` 会让后续所有属性访问失去保护，悄悄蔓延到全仓库。',
+          codeExample: {
+            language: 'typescript',
+            caption: '限制能参与计算的输入',
+            code: `function nextId(value: unknown): number | string {
+  if (typeof value === 'number') return value + 1;
+  return '编号无效';
+}
+
+console.log(nextId(42));
+console.log(nextId('42'));`,
+            output: '43\n编号无效',
+          },
+          videoLinks: [videoPart('ts', 5, '常见类型的使用')],
+          exercise: '传入 `null` 和 `0`，两次会分别输出什么？',
+          answer: '`null` 进入无效分支，0 的类型是数字，会得到 1。这里验证类型，不会把零误判成缺失。',
           tasks: ['学会用 `never` 检查 `switch` 是否穷尽了联合类型的全部分支', '把项目代码里遇到的 `unknown` 顺着类型收窄逻辑读下去'],
           questions: ['Q25', 'Q26'],
         },
         {
           id: 'ts-14',
           code: 'TS-14',
-          title: '联合类型、可辨识联合与类型收窄',
-          summary: '掌握 `|`/`&`、字面量类型、`typeof`/`in`/`instanceof`、判别字段（discriminated union）和自定义类型谓词 `is`。',
+          title: '按状态区分联合类型',
+          problem: '查到、未找到和请求失败，为什么只有成功分支能读 `paid`？',
+          summary: '每种结果都带有 `status`，它的值决定其他字段是否存在。进入 `ok` 后可读编号和支付状态。`not_found` 只有编号，`error` 则有错误信息。`switch` 帮助编译器和读者同时缩小可能的类型范围。',
           proficiency: '必会',
           contexts: ['面试常问', '项目常见'],
-          javaContrast: '可辨识联合（如 `{ status: "ok"; data: T } | { status: "err"; message: string }`）接近 Java `sealed interface` + `record` 的模式匹配风格。',
           pitfall: '自定义类型守卫 `function isUser(x: unknown): x is User` 内部逻辑写错时，编译器会无条件信任它。',
           codeExample: {
             language: 'typescript',
-            caption: '可辨识联合与类型收窄（省略 Order 数据获取逻辑）',
+            caption: '为不同结果生成提示',
             code: `type OrderResult =
   | { status: 'ok'; id: number; paid: boolean }
   | { status: 'not_found'; id: number }
@@ -594,23 +689,28 @@ function formatResult(r: OrderResult): string {
     case 'error':     return \`失败：\${r.message}\`;
   }
 }
-// formatResult({ status: 'ok', id: 42, paid: true }) -> "#42 paid=true"`,
+console.log(formatResult({ status: 'ok', id: 42, paid: true }));
+console.log(formatResult({ status: 'not_found', id: 99 }));`,
+            output: '#42 paid=true\n#99 不存在',
           },
+          videoLinks: [videoPart('ts', 4, '联合类型基础')],
+          exercise: '在 `not_found` 分支读取 `r.paid`，编辑器为什么会提示错误？',
+          answer: '找不到的订单没有支付信息。这个分支的类型只声明了 `status` 和 `id`，要显示付款状态就得在成功分支里取。',
           tasks: ['阅读一段带 `kind`/`status` 字段的联合类型状态分支', '核验自定义类型守卫是否真正检查了所有必需字段'],
           questions: ['Q27', 'Q28'],
         },
         {
           id: 'ts-15',
           code: 'TS-15',
-          title: '`interface`、`type`、泛型与常用工具类型',
-          summary: '理解 `interface` 与 `type` 的常见差异、泛型约束 `extends`、`keyof`/索引访问，以及 `Partial`/`Required`/`Pick`/`Omit`/`Record`/`Readonly`。',
+          title: '从完整订单提取类型',
+          problem: '列表只显示两列，编辑时只改备注，需要再写两份订单定义吗？',
+          summary: '`Pick` 取出列表需要的字段。`Omit` 先排除不允许修改的编号，`Partial` 再把剩余字段改成可选。最后 `T extends` 限制泛型函数只接收有数字编号的数据，因此可以同时处理订单和摘要。',
           proficiency: '熟悉',
           contexts: ['面试常问', '项目常见'],
-          javaContrast: 'TS 工具类型像在类型层面做字段投影与变换，能大量减少 Java 中重复编写的 CreateDTO/UpdateDTO/VO。',
           pitfall: '不要把 `Record<string, T>` 当成一定存在每个键（打开 `noUncheckedIndexedAccess` 才更严谨）。',
           codeExample: {
             language: 'typescript',
-            caption: '泛型与工具类型在编译后消失，getId 函数会保留',
+            caption: '从同一个接口派生摘要和修改内容',
             code: `interface Order { id: number; status: string; note?: string }
 type OrderSummary = Pick<Order, 'id' | 'status'>;
 type OrderPatch = Partial<Omit<Order, 'id'>>;
@@ -618,52 +718,75 @@ type OrderPatch = Partial<Omit<Order, 'id'>>;
 function getId<T extends { id: number }>(item: T): number {
   return item.id;
 }
-// getId({ id: 42, status: 'paid' }) -> 42`,
+const row: OrderSummary = { id: 42, status: 'paid' };
+const patch: OrderPatch = { note: 'gift' };
+console.log(getId(row));
+console.log(patch.note);`,
+            output: '42\ngift',
           },
           videoLinks: [
-            { label: '尚硅谷 P19 · 接口', url: 'https://www.bilibili.com/video/BV1Xy4y1v7S2/?p=19' },
-            { label: '尚硅谷 P21 · 泛型', url: 'https://www.bilibili.com/video/BV1Xy4y1v7S2/?p=21' },
+            videoPart('ts', 19, '接口'),
+            videoPart('ts', 21, '泛型'),
           ],
+          exercise: '把 `patch` 改成 `{ id: 99 }`，编辑器会允许吗？',
+          answer: '这里会报错。`OrderPatch` 从可修改字段里排除了 `id`。如果数据来自真实请求，还要在服务端独立校验字段。',
           tasks: ['读懂 `Pick<User, "id" | "name">` 和 `Omit<User, "password">` 等投影定义', '理解 `interface` 支持声明合并、`type` 支持联合/元组/映射类型'],
           questions: ['Q29', 'Q30', 'Q31'],
         },
         {
           id: 'ts-16',
           code: 'TS-16',
-          title: '`tsconfig.json` 关键选项与工程阅读',
-          summary: '认识 `strict`、`strictNullChecks`、`noImplicitAny`、`target`/`module`/`moduleResolution`、`types`、`erasableSyntaxOnly`、`verbatimModuleSyntax`、`noEmit` 与 `.d.ts` 类型声明文件。注意 TS 6.0+（2026）已将 `strict` 默认改为 `true`、`module` 默认改为 `ESNext`、`types` 默认改为 `[]`（TS 5.x 仍默认 `strict: false`）；Node.js 22.18+ 与 24+ 默认支持直接运行可擦除语法的 `.ts` 文件（不做类型检查）。',
+          title: '读懂项目的类型检查配置',
+          problem: '数组可能为空，为什么有些项目会提醒你检查第一项，有些不会？',
+          summary: '读 `tsconfig.json` 时先看 `strict` 是否打开严格检查，再看 `noUncheckedIndexedAccess` 是否要求处理下标取不到值的情况。`noEmit` 让这次检查只报告问题，生成运行文件的工作可以交给项目里的构建工具。',
           proficiency: '熟悉',
           contexts: ['项目常见', '面试常问'],
           pitfall: '看到 TS 5.x 项目就默认“空值安全”，其实若未开启 `strictNullChecks`，编译器根本不会拦截 `null`/`undefined` 解引用；此外开启 `erasableSyntaxOnly` 或用 Node 直跑 `.ts` 时，`enum`、类参数属性等会生成运行时代码的语法会直接报错。',
+          codeExample: {
+            language: 'json',
+            caption: 'tsconfig.json · 给数组访问加上检查',
+            code: `{
+  "compilerOptions": {
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "noEmit": true
+  }
+}`,
+            effect: '启用这份配置后，若 orders 是普通的 Order[]，读取 orders[0] 的类型包含 undefined。直接使用 orders[0].id 会收到提示。',
+          },
+          videoLinks: [videoPart('ts', 6, '编译选项和配置文件')],
+          exercise: '要让空列表也能显示友好提示，怎样安全地读第一项的编号？',
+          answer: '可以用 `orders[0]?.id ?? "暂无订单"`。第一项不存在时跳过字段读取，显示缺省文字。',
           tasks: ['打开任意 TS 项目的 `tsconfig.json`，先检查 `strict`、`erasableSyntaxOnly`、`types` 与 `noEmit` 设置', '区分源码里的运行时逻辑文件 `.ts` 与纯类型声明 `.d.ts`（并记住 TS 7.0 已切至 Go 原生编译器）'],
-          questions: ['Q32', 'Q33', 'Q34'],
+          questions: ['Q32', 'Q33', 'Q34', 'Q20'],
         },
       ],
     },
     {
       id: 'ts-mod-4',
-      title: '模块四 · Vue 3 核心机制与代码阅读',
-      focus: '抓住本质：Vue 3 用编译期模板 + `Proxy` 细粒度依赖追踪，把“状态变化”自动同步到对应 DOM。本模块只求读懂原理与审阅 AI 代码，不要求手写。',
+      title: '模块四 · 在 Vue 3 里查订单',
+      focus: '跟着一次点击从模板读到脚本，再试着快速切换两次订单，找出页面如何避免显示过期结果。',
       checkpoint: {
-        title: 'Vue 3 阅读与审阅自检',
+        title: '阅读 Vue 3 组件',
         criteria: [
-          '打开一个 `.vue` 单文件组件，能快速说出响应式状态从哪里声明、派生值怎么算、副作用在哪清理、数据如何进出子组件。',
-          '能审阅 AI 生成的 Vue 3 片段，识别 `reactive` 解构断链、直改 `props`、`v-for` 与 `v-if` 同节点、索引 `key` 与 `v-html` 等常见隐患。',
+          '能从按钮找到事件处理函数，指出是哪一行更新了提示。',
+          '能区分列表筛选和发起请求，说明前者适合用计算属性的原因。',
+          '能找到上一次请求的清理逻辑，并追踪两个组件如何共享选中编号。',
         ],
       },
       topics: [
         {
           id: 'ts-17',
           code: 'TS-17',
-          title: '单文件组件（SFC）与 `<script setup lang="ts">`',
-          summary: '认识 `.vue` 文件的三段式结构：`<script setup lang="ts">` 声明状态、导入和事件函数，顶层绑定自动暴露给模板；`<template>` 声明界面结构与数据绑定；`<style scoped>` 在构建期为选择器加唯一属性限定局部样式。',
+          title: '在 Vue 组件里追踪一次点击',
+          problem: '点下查询按钮后，哪一行让页面从待查询变成已支付？',
+          summary: '先看模板里的 `@click`，它把按钮连到 `queryOrder`。输入框用 `v-model.trim` 把去掉两端空格的内容写入 `orderId`。函数读取它的 `.value`，改写 `statusText.value`。模板引用同一个状态，文字就随之刷新。',
           proficiency: '熟悉',
           contexts: ['项目常见'],
-          javaContrast: '把一个页面拆成一个个自包含的 `.vue` 模块，类似把小型控制器、视图模板和局部样式合在一个文件里；`<script setup>` 是编译期语法糖，顶层变量与导入在模板中自动可用，省去手动 `return`。',
           pitfall: '误把 `<style scoped>` 当成浏览器原生 Shadow DOM 隔离；若在非 `scoped` 的 `<style>` 块里写了宽泛选择器（如 `.btn`），会意外污染其他页面。',
           codeExample: {
             language: 'vue',
-            caption: 'Vue 3 单文件组件版的订单查询（与 TS-02/TS-05 对应）',
+            caption: 'Vue 3 · 一个完整的查单组件',
             code: `<script setup lang="ts">
 import { ref } from 'vue';
 
@@ -686,64 +809,72 @@ function queryOrder() {
 <style scoped>
 .order-panel { display: flex; gap: 8px; }
 </style>`,
+            effect: '初始显示“待查询”。直接点击查询，显示“订单 42：已支付”。输入 99 再查，显示“未找到订单”。',
           },
+          videoLinks: [videoPart('vue', 10, 'setup 语法糖')],
+          exercise: '只改输入框里的数字，暂时不点查询，提示会更新吗？',
+          answer: '不会。输入动作只更新 `orderId`，写入 `statusText` 的函数要等点击才执行。',
           tasks: ['打开任意 `.vue` 文件，分别标出脚本状态、模板绑定与 `scoped` 样式三块职责', '留意组件顶层导入和变量可以直接在 `<template>` 中使用，而 `<style>` 是否带 `scoped` 决定样式影响范围'],
           questions: ['Q37'],
         },
         {
           id: 'ts-18',
           code: 'TS-18',
-          title: '响应式系统：`ref`、`reactive`、`computed` 与 `watch`',
-          summary: '普通 JS 变量改值不会通知页面；Vue 3 通过 `Proxy`（以及 `ref` 对象的 `.value` getter/setter）在渲染或计算时记录“谁读了哪个属性”，写入时只触发受影响的更新。`ref` 适合原始值与可整体替换的对象（脚本读 `.value`，模板顶层自动解包）；`reactive` 适合对象但不能直接解构原始字段；`computed` 缓存纯派生值；`watch` 显式监听数据源并在回调里做异步/副作用，`watchEffect` 则自动追踪回调内读到的响应式值。',
+          title: '派生列表和监听变化',
+          problem: '切换“只看已付”和改订单号，为什么只有一个动作会发请求？',
+          summary: '`computed` 负责从已有数据计算列表，读取了 `filter.onlyPaid` 和 `orders.value`。`watch` 显式监听 `orderId`，只在它变化时执行请求。想知道某个动作会触发什么，就找它修改的状态被谁读取。',
           proficiency: '熟悉',
           contexts: ['面试常问', '项目常见', '深入追问'],
-          javaContrast: '`computed` 像带自动依赖缓存的电子表格公式，`watch` 像属性变更监听器；差别在于 Vue 在运行期自动收集读取依赖，不需要像 Java 那样手动注册 Observer 接口。',
           pitfall: '对 `reactive` 对象直接写 `const { onlyPaid } = filter` 会拿到普通布尔快照并悄悄断开响应式更新；把异步 `fetch` 或修改其他状态塞进 `computed` getter 会破坏纯计算语义。',
           codeExample: {
             language: 'typescript',
-            caption: 'ref / reactive / computed / watch 与 onCleanup 取消旧请求（Vue 3）',
+            caption: 'Vue 3 · 对照 computed 和 watch',
             code: `import { computed, reactive, ref, watch } from 'vue';
 
 const orderId = ref('42');
 const filter = reactive({ onlyPaid: true });
-const orders = ref([{ id: '42', paid: true }, { id: '43', paid: false }]);
+const orders = ref([
+  { id: '42', paid: true },
+  { id: '43', paid: false },
+]);
+
 const visibleOrders = computed(() =>
-  filter.onlyPaid ? orders.value.filter((o) => o.paid) : orders.value,
+  filter.onlyPaid ? orders.value.filter(o => o.paid) : orders.value
 );
 
-watch(orderId, (newId, _oldId, onCleanup) => {
+watch(orderId, (id, _previous, onCleanup) => {
   const controller = new AbortController();
-  let active = true;
-  onCleanup(() => {
-    active = false;
-    controller.abort(); // id 变更或组件卸载前取消旧请求
-  });
-  void fetch(\`/orders/\${encodeURIComponent(newId)}\`, { signal: controller.signal })
-    .then((res) => (res.ok ? (res.json() as Promise<unknown>) : Promise.reject(new Error(\`HTTP \${res.status}\`))))
-    .then((json) => { if (active) console.log('待校验订单响应', json); })
-    .catch((err: unknown) => {
-      if (active && !(err instanceof DOMException && err.name === 'AbortError')) {
-        console.error(err);
-      }
+  onCleanup(() => controller.abort());
+  const url = '/orders/' + encodeURIComponent(id);
+  void fetch(url, { signal: controller.signal })
+    .then(res => console.log(id, res.status))
+    .catch(err => {
+      if (!controller.signal.aborted) console.error(err);
     });
-}); // watch 默认惰性触发，仅在 orderId 变化后执行；首屏也拉取需传 { immediate: true }
-// visibleOrders.value 仅含订单 42；const { onlyPaid } = filter 会丢失响应式`,
+});`,
+            effect: '初始列表只有 42。关闭筛选后列表出现 42 和 43，不发请求。修改 orderId 后才会请求新订单。',
           },
+          videoLinks: [
+            videoPart('vue', 16, 'computed 计算属性'),
+            videoPart('vue', 17, 'watch 监听变化'),
+          ],
+          exercise: '如果首屏就要查询一次，应该给哪个调用传什么选项？',
+          answer: '给 `watch` 的第三个参数传入 `{ immediate: true }`。这样注册监听时先按当前编号查一次，以后继续随编号变化。',
           tasks: ['读懂 AI 代码里哪些值是原始状态（`ref`/`reactive`），哪些是纯派生（`computed`），哪些是副作用（`watch`）', '留意 Vue 3.5+ 中 `onWatcherCleanup` 与标准回调参数 `onCleanup` 都用于撤销上一轮异步任务'],
           questions: ['Q38', 'Q39'],
         },
         {
           id: 'ts-19',
           code: 'TS-19',
-          title: '模板指令、条件/列表渲染、`v-model` 与 `:key`',
-          summary: '看懂核心指令即可读懂大多数模板：`{{ text }}` 自动按纯文本插值转义；`:attr` 绑定动态属性；`@event` 绑定事件；`v-if`/`v-else` 会真正创建或销毁 DOM，而 `v-show` 只切换 CSS `display`；`v-for` 配合稳定唯一的 `:key` 帮助框架复用和对齐节点；`v-model` 是“传入值 + 监听更新事件”的双向语法糖。',
+          title: '在模板中切换三种界面',
+          problem: '列表明明为空，为什么有时显示加载中，有时显示暂无订单？',
+          summary: '从上往下读 `v-if`、`v-else-if` 和 `v-else`，第一条满足的条件就决定了当前画面。进入列表后，`v-for` 为每笔订单生成一行，`:key` 帮助识别每一行，`v-show` 只控制付款标记的可见性。',
           proficiency: '熟悉',
           contexts: ['面试常问', '项目常见'],
-          javaContrast: '模板语法很像 JSP/Thymeleaf 标签，区别是 Thymeleaf 按一次 HTTP 请求渲染一次 HTML，Vue 模板绑定着内存里的响应式状态，状态一变局部 DOM 自动同步。',
           pitfall: '在 Vue 3 中把 `v-if` 和 `v-for` 写在同一元素上时，`v-if` 优先级更高且读不到循环变量；可重排或含表单状态的列表用数组下标 `:key="index"` 会导致状态错位；`v-html` 会跳过转义并带来 XSS 风险。',
           codeExample: {
             language: 'html',
-            caption: '订单筛选与列表模板：v-model.trim、v-if/v-else、v-for + :key 与 v-show',
+            caption: 'Vue 3 · 放入已有 keyword、loading 和 orders 的模板',
             code: `<label for="vue-order-filter">筛选</label>
 <input id="vue-order-filter" v-model.trim="keyword" placeholder="订单号" />
 
@@ -755,22 +886,26 @@ watch(orderId, (newId, _oldId, onCleanup) => {
     <span v-show="order.paid">已支付</span>
   </li>
 </ul>`,
+            effect: '加载中优先显示等待文字。加载结束且数据为空时显示“暂无订单”。有数据时，每行显示编号，已付的行再多一个标记。',
           },
+          videoLinks: [videoPart('vue', 55, '理解 v-model')],
+          exercise: '输入框已经绑了 `keyword`，为什么敲入 42 并不会自动筛选？',
+          answer: '循环仍然读取完整的 `orders`。要先按 `keyword` 计算筛选结果，再把空列表判断和循环都改成读取筛选结果。',
           tasks: ['在模板里快速区分文本插值 `{{ }}` 与原始 HTML 指令 `v-html`', '审查 AI 写的列表是否使用业务唯一 ID（如 `order.id`）作 `:key`'],
           questions: ['Q40', 'Q41', 'Q58'],
         },
         {
           id: 'ts-20',
           code: 'TS-20',
-          title: '组件通信：`props`、`emit`、`slot` 与 `provide`/`inject`',
-          summary: 'Vue 遵循单向数据流：父组件通过 `props` 把数据向下传给子组件，子组件通过 `emit` 把事件向上通知父组件；`<slot>` 让父组件向子组件布局里插入自定义模板片段；深层组件跨多级共享配置或实例时使用 `provide`/`inject` 避免层层透传。Vue 3.5+ 支持直接解构 `defineProps` 并用 JS 原生语法设置默认值，模板与计算属性自动保持响应性；但把解构出的变量传给 `watch` 或外部 composable 时必须包一层 getter（如 `watch(() => order, ...)`）。',
+          title: '把订单传下去，把选择传回来',
+          problem: '子组件收到整笔订单，点击时怎样只把编号告诉父组件？',
+          summary: '`defineProps` 声明父组件给的订单和可选的紧凑样式。点击时子组件发出名为 `select` 的事件，附上 `order.id`。父组件可用 `@select` 接收编号。标签之间的 `slot` 让父组件自定义按钮文字。',
           proficiency: '熟悉',
           contexts: ['面试常问', '项目常见'],
-          javaContrast: '`props` 类似只读入参，`emit` 类似事件回调；`provide`/`inject` 接近作用域限定在某棵组件子树里的依赖注入容器，`<slot>` 则像让调用方传入一段渲染模板。',
           pitfall: 'Vue 3 对 `props` 仅做浅层只读保护，子组件直接修改对象 prop 的嵌套属性（如 `props.order.paid = true`）甚至不会触发运行时警告，却会静默改坏父级数据；直接写 `watch(order, ...)` 监听解构出的 prop 也会失效。',
           codeExample: {
             language: 'vue',
-            caption: '带 TypeScript 类型的 OrderRow：Vue 3.5+ defineProps 解构、defineEmits 与默认 slot',
+            caption: 'Vue 3.5+ · 订单按钮组件',
             code: `<script setup lang="ts">
 interface Order { id: string; status: 'paid' | 'pending' }
 
@@ -784,23 +919,30 @@ const emit = defineEmits<{ select: [orderId: string] }>();
     <slot>#{{ order.id }} · {{ order.status }}</slot>
   </button>
 </template>`,
+            effect: '传入编号 42 和状态 paid，未提供插槽时按钮显示 #42 · paid。点击会发出 select 事件，携带字符串 42。',
           },
+          videoLinks: [
+            videoPart('vue', 52, '用 props 传值'),
+            videoPart('vue', 53, '用自定义事件通知父组件'),
+          ],
+          exercise: '父组件传入插槽文字“查看详情”，事件里还会收到订单号吗？',
+          answer: '会。插槽只替换按钮里的展示内容，按钮上的点击处理仍然传出 `order.id`。',
           tasks: ['顺着一个列表页面标出“父传子 `props`”与“子抛父 `emit`”的数据闭环', '看到 `provide`/`inject` 时追溯提供点所在的祖先组件与注入键类型'],
           questions: ['Q41', 'Q42'],
         },
         {
           id: 'ts-21',
           code: 'TS-21',
-          title: '生命周期、副作用清理与组合式函数（Composable）',
-          summary: '读懂组件从创建到销毁的节点：`<script setup>` 顶层在创建期执行；`onMounted` 时真实 DOM 已就绪，适合聚焦输入框、读尺寸或挂浏览器事件；`onUpdated` 在 DOM 更新后触发；`onUnmounted` 负责清理定时器、监听器和订阅。把某段带响应式状态和生命周期清理的逻辑抽成 `useXxx` 函数，就是组合式函数（Composable）——每次调用都产生一份独立状态，且含生命周期钩子的 Composable 必须在 `<script setup>` 的同步顶层调用。',
+          title: '取消上一笔订单的请求',
+          problem: '先查 42，再查 43，如果 42 最晚返回，怎样避免它覆盖新结果？',
+          summary: '每次编号变化都会创建自己的请求。`onCleanup` 使上一次的 `active` 失效，同时尝试取消网络操作。写回数据、错误和加载状态前都检查 `active`，就能挡住迟到的旧结果。这个函数要在组件初始化时同步调用，让监听跟随组件释放。',
           proficiency: '熟悉',
           contexts: ['项目常见', '深入追问'],
-          javaContrast: 'Composable 不像静态工具类，也不等同全局单例 Service；每次在组件里调用 `useOrderQuery(id)`，更像给当前组件实例化了一小块自带资源清理逻辑的状态控制器。',
           pitfall: '在 `onMounted` 里挂了 `window.addEventListener` 或 `setInterval`，却忘了在 `onUnmounted` 里移除，切换路由后会不断累积重复回调与内存泄漏；在 `onUpdated` 里无条件改状态会引发死循环。',
           codeExample: {
             language: 'typescript',
-            caption: '组合式函数 useOrderQuery：AbortController + active 守卫 + unknown 边界',
-            code: `import { onUnmounted, ref, watch, type Ref } from 'vue';
+            caption: 'Vue 3 · 封装可复用的查询逻辑',
+            code: `import { ref, watch, type Ref } from 'vue';
 
 export function useOrderQuery(orderId: Ref<string>) {
   const data = ref<unknown>(null);
@@ -814,6 +956,7 @@ export function useOrderQuery(orderId: Ref<string>) {
       active = false;
       controller.abort();
     });
+    data.value = null;
     loading.value = true;
     error.value = null;
     try {
@@ -830,25 +973,28 @@ export function useOrderQuery(orderId: Ref<string>) {
     }
   }, { immediate: true });
 
-  onUnmounted(() => { /* 若另行挂载了 DOM 监听或定时器，在此处释放（需在 setup 同步顶层调用本函数） */ });
   return { data, error, loading };
 }`,
+            effect: '快速切换 42 和 43。旧请求即使晚到，也不会用自己的结果覆盖 43 的查询，或提前关闭新请求的加载状态。',
           },
+          videoLinks: [videoPart('vue', 28, '组件的生命周期')],
+          exercise: '如果只在成功分支检查 `active`，而在 `finally` 中直接关闭加载，会发生什么？',
+          answer: '旧请求取消后也会执行 `finally`。它可能把仍在等待的 43 号订单标成加载完成，所以收尾时也要检查本次请求是否有效。',
           tasks: ['在仓库 `src/composables/` 里找一个 `use*` 函数，核对其异步请求是否防竞态、监听是否在卸载时撤销', '分清普通纯函数工具（`utils/`）与带响应式状态或钩子的组合式函数（`composables/`）'],
           questions: ['Q43'],
         },
         {
           id: 'ts-22',
           code: 'TS-22',
-          title: 'Vue 生态阅读：Vue Router、Pinia 与常见审阅坑',
-          summary: '真实 Vue 3 项目通常搭配 Vue Router 管理页面 URL 与组件映射（`<RouterView>`、动态参数 `/orders/:id`、懒加载与 `beforeEach` 导航守卫），搭配 Pinia 管理跨组件共享状态（`defineStore` 含状态、派生 `computed`/getters 与方法 actions）。Nuxt 是 Vue 生态常见的 SSR/全栈元框架，先知道它负责服务端渲染与文件路由即可。',
+          title: '用 Pinia 共享订单状态',
+          problem: '列表选中一笔订单，详情栏怎样读到同一个编号？',
+          summary: '两个组件在同一个 Pinia 实例里使用 `useOrderStore`。列表通过 `selectOrder` 更新编号，详情栏从同一份状态读取它。`paidItems` 则从列表筛选已付订单，改编号不会顺便改动订单数组。',
           proficiency: '了解',
           contexts: ['项目常见', '面试常问'],
-          javaContrast: 'Vue Router 像浏览器端的前端控制器（URL 分发器），Pinia 像前端内存里的应用级单例缓存；但两者都运行在用户浏览器里，不能替代后端接口鉴权。',
           pitfall: '直接写 `const { selectedId } = useOrderStore()` 会丢失响应式，需用 `storeToRefs(store)` 提取状态与 getter（方法 action 可直接解构）；把前端路由守卫当成唯一权限控制，而后端接口漏校验权限。',
           codeExample: {
             language: 'typescript',
-            caption: 'Pinia Setup Store 与 storeToRefs 解构方式',
+            caption: 'Pinia · 注册 orders 仓库并在组件中读取',
             code: `import { defineStore } from 'pinia';
 import { computed, ref } from 'vue';
 
@@ -868,7 +1014,11 @@ export const useOrderStore = defineStore('orders', () => {
 // const store = useOrderStore();
 // const { selectedId, paidItems } = storeToRefs(store); // 状态/getter 保活
 // const { selectOrder } = store;                        // action 可直接解构`,
+            effect: '调用 selectOrder("42") 后，读取同一个仓库的组件都能看到新编号。已付款列表仍取决于 items。',
           },
+          videoLinks: [videoPart('vue', 43, 'Pinia 管理的状态')],
+          exercise: '想把 `selectedId` 单独拿出来使用，怎样保持它跟随仓库变化？',
+          answer: '用 `const { selectedId } = storeToRefs(store)`。在脚本里从 `selectedId.value` 读取，模板里直接用 `selectedId`。',
           tasks: ['读路由表确认 URL 路径对应哪个页面组件及是否懒加载', '检查 Pinia store 在用户退出登录或切换账号时是否重置敏感缓存'],
           questions: ['Q44', 'Q45'],
         },
@@ -876,28 +1026,29 @@ export const useOrderStore = defineStore('orders', () => {
     },
     {
       id: 'ts-mod-5',
-      title: '模块五 · React 核心机制与代码阅读',
-      focus: '抓住本质：React 把每次渲染视为一次纯函数计算 `UI = f(state)`，状态通过不可变新值替换，再由框架对比新旧树更新真实 DOM。本模块只求读懂原理与审阅 AI 代码，不要求手写。',
+      title: '模块五 · 在 React 里查订单',
+      focus: '用同一批订单读 JSX、状态更新和请求清理。重点观察从 42 切到 43 时，页面显示谁的数据。',
       checkpoint: {
-        title: 'React 阅读与审阅自检',
+        title: '阅读 React 组件',
         criteria: [
-          '打开一个 `.tsx` 组件，能沿着 `props` / `useState` / `useEffect` / `Context` 理清它何时重新渲染、为何需要新对象引用、副作用什么时候触发与清理。',
-          '能审阅 AI 生成的 React 片段，识别漏依赖、过期闭包、原地改数组/对象、缺竞态取消、`{count && ...}` 渲染 `0` 与 `dangerouslySetInnerHTML` 风险。',
+          '能根据传入的结果预测页面上的文字。',
+          '能解释连续两次更新为什么有时只增加 1。',
+          '能找出请求何时重发、旧结果何时失效，以及缓存怎样区分不同的订单。',
         ],
       },
       topics: [
         {
           id: 'ts-23',
           code: 'TS-23',
-          title: 'JSX/TSX 语法、函数组件与 `UI = f(state)`',
-          summary: 'React 组件本质上是接收 `props` 并返回 UI 描述对象的函数；JSX/TSX 最终会编译成 JS 函数调用而不是 HTML 字符串。语法差异主要记住四条：`class` 写成 `className`、`for` 写成 `htmlFor`、事件写成驼峰（`onClick`）、花括号 `{}` 内放 JS 表达式；若返回多个平级节点需包一层 `<>...</>` Fragment。',
+          title: '让 React 组件按结果渲染',
+          problem: '同一个组件怎样显示已支付、未找到和失败提示？',
+          summary: '把第 14 节判断联合类型的函数换成返回 JSX 的组件。先看 `result.status`，每个 `return` 决定当前显示哪段内容。大括号里可以读字段，也可以根据 `paid` 选择文字。',
           proficiency: '熟悉',
           contexts: ['项目常见', '面试常问'],
-          javaContrast: '相比 Java Swing 或原生 DOM 一边查控件一边改属性，React 组件更像一个纯视图函数：只描述“当前状态对应的界面树长什么样”，差异计算和 DOM 更新交给框架。',
           pitfall: '写 `{orders.length && <OrderList />}` 时，空数组会直接把数字 `0` 渲染到页面上（应写成 `{orders.length > 0 && <OrderList />}` 或三元表达式）；在 TSX 中直接把 `props` 当模板指令字符串读会看错控制流。',
           codeExample: {
             language: 'tsx',
-            caption: '直接复用 TS-14 的 OrderResult 可辨识联合渲染订单状态（TSX）',
+            caption: 'React · 用 TSX 编写状态提示',
             code: `type OrderResult =
   | { status: 'ok'; id: number; paid: boolean }
   | { status: 'not_found'; id: number }
@@ -916,22 +1067,33 @@ export function OrderStatus({ result }: { result: OrderResult }) {
   }
   return <p className="status is-error">失败：{result.message}</p>;
 }`,
+            effect: '传入成功结果且 paid 为真时显示“订单 #42：已支付”。传入 not_found 时显示对应编号，失败时显示错误信息。',
           },
+          videoLinks: [videoPart('react', 4, 'JSX 的概念和本质')],
+          exercise: '传入 `{ status: "ok", id: 42, paid: false }`，页面会显示什么？',
+          answer: '“订单 #42：待支付”。查到订单和订单已经付款是两个独立问题，先按查询状态选分支，再判断付款状态。',
           tasks: ['在任意 `.tsx` 文件里标出“纯 JSX 返回分支”和“条件渲染表达式”', '记住 React 组件名必须大写字母开头，否则会被当成原生 HTML 标签'],
           questions: ['Q46', 'Q47'],
         },
         {
           id: 'ts-24',
           code: 'TS-24',
-          title: '`useState`、不可变更新、快照渲染与 `key`',
-          summary: 'React 不使用 `Proxy` 监听对象内部修改，而是要求通过 `setState` 传入新值（按 `Object.is` 比较）来触发函数组件重新执行。每次渲染看到的 `state` 都像一张不可变“快照”：在同一事件处理器里连调三次 `setCount(count + 1)` 读到的都是同一个旧快照；若新值依赖上一笔待处理更新，应读作函数式更新 `setCount((c) => c + 1)`。`key` 决定 React 认为两个元素是不是同一实例，改变 `key` 甚至可以主动重置组件内部状态。',
+          title: '更新列表和连续计数',
+          problem: '同一次点击里调用两次更新，计数为什么能从 0 变成 2？',
+          summary: '`setCount` 收到两个更新函数。第一个拿 0 算出 1，第二个接着拿 1 算出 2。更新列表时也能用相同思路，从上一次的数组出发，用 `map` 创建新数组，只替换被标记的订单。',
+          trace: {
+            columns: ['操作', '交给更新函数的值', '算出的新值'],
+            rows: [
+              ['第一次更新', '0', '1'],
+              ['第二次更新', '1', '2'],
+            ],
+          },
           proficiency: '熟悉',
           contexts: ['面试常问', '项目常见', '深入追问'],
-          javaContrast: '`useState` 更接近 Java 不可变 `record` 的整体替换，而不是修改可变 POJO 的 setter；原地 `list.push(x)` 后再把同一引用交给 `setList(list)`，React 会认为“没变”。',
           pitfall: '在 `setOrder(next)` 下一行立刻 `console.log(order)` 仍打印本次渲染的旧快照；可增删排序的列表用数组索引作 `key` 会让输入框或勾选项错配到另一条订单上。',
           codeExample: {
             language: 'tsx',
-            caption: '不可变更新数组、函数式累加与稳定 key',
+            caption: 'React · 给未付订单增加操作按钮',
             code: `import { useState } from 'react';
 
 interface Order { id: string; paid: boolean }
@@ -962,22 +1124,35 @@ export function OrderList({ initial }: { initial: Order[] }) {
     </div>
   );
 }`,
+            effect: '计数按钮首次点击后显示 2。点击某一行的“标记已付”，只有那一行切换为已支付，操作按钮随之消失。',
           },
+          videoLinks: [videoPart('react', 12, 'useState 更新规则')],
+          exercise: '把两处更新都改为 `setCount(count + 1)`，从 0 开始，点击一次会显示几？',
+          answer: '显示 1。两次调用读到同一次渲染里的 0，各自要求把结果设成 1。使用更新函数才能逐次累加。',
           tasks: ['审查 AI 代码里有没有原地 `push`/`splice`/`sort` 状态数组或直接改写对象字段', '分清哪些数据真是独立状态，哪些只是渲染期间能直接算出的派生变量（不要重复放进 `useState`）'],
-          questions: ['Q47', 'Q48'],
+          questions: ['Q47', 'Q48', 'Q54'],
         },
         {
           id: 'ts-25',
           code: 'TS-25',
-          title: '`useEffect` 副作用、依赖数组、清理与竞态',
-          summary: '`useEffect` 的职责是把组件与外部系统（网络、DOM API、定时器、订阅）同步，而不是用来同步派生状态。依赖数组有三种语义：省略则每次渲染后都跑；`[]` 仅挂载后跑一次（开发环境下 Strict Mode 会刻意“挂载 → 清理 → 再挂载”以暴露漏清理）；`[orderId]` 在依赖变化后先执行上轮清理函数，再跑新一轮副作用。快速切换 ID 时，旧请求可能比新请求更晚返回，必须靠 `AbortController` 或 `cancelled` 标志防竞态。React 19.2+ 新增的 `useEffectEvent` 可把“想读最新 state/props 但不想触发重连”的回调抽离出依赖数组；`<Activity>` 则可在隐藏视图时暂停 effect 并保留输入与滚动状态。',
+          title: '用 Effect 跟随订单号查询',
+          problem: '从订单 42 切到 43 时，怎样不让旧数据闪现在新标题下面？',
+          summary: '先从最末尾读渲染判断。`state.forId` 和当前编号不一致时先显示加载中。再回到 `useEffect`，依赖数组中的 `orderId` 改变会清理上一次请求并启动新请求，晚到的旧响应会被标记拦下。',
+          trace: {
+            columns: ['发生的事', '当前编号', '画面'],
+            rows: [
+              ['发出请求 42', '42', '加载中'],
+              ['切到 43', '43', '加载中'],
+              ['43 先返回', '43', '43 的结果'],
+              ['42 的旧结果迟到', '43', '仍是 43 的结果'],
+            ],
+          },
           proficiency: '熟悉',
           contexts: ['面试常问', '项目常见', '深入追问'],
-          javaContrast: '返回的清理函数类似于 `try-with-resources` 的 `close()`：在切换键或卸载组件时，先把上一轮连接/订阅/请求体面收尾。',
           pitfall: '漏填依赖导致定时器或回调一直读到创建时的旧快照（过期闭包 stale closure）；把每次渲染都新建的对象/函数字面量放进依赖数组会导致死循环；只在 `useEffect` 里 `fetch` 不做取消保护会导致旧响应覆盖新界面。',
           codeExample: {
             language: 'tsx',
-            caption: 'useEffect 拉取订单：可辨识联合状态（避免效应内同步 setState）+ AbortController',
+            caption: 'React · 请求、清理和渲染',
             code: `import { useEffect, useState } from 'react';
 
 type LoadState =
@@ -1018,22 +1193,26 @@ export function OrderDetail({ orderId }: { orderId: string }) {
   if (state.status === 'error') return <p>{state.message}</p>;
   return <pre>{JSON.stringify(state.data)}</pre>;
 }`,
+            effect: '切到 43 时，42 的结果会立刻让位给加载提示。等 43 返回，显示这一次的 JSON 或错误信息。',
           },
+          videoLinks: [videoPart('react', 32, 'useEffect 清理副作用')],
+          exercise: '保留取消请求的代码，删去 `state.forId !== orderId` 有什么影响？',
+          answer: '已经写进状态的 42 号结果不会随取消自动消失。新请求完成前，界面可能短暂显示上一笔订单。',
           tasks: ['审查每个 `useEffect`：它真的在同步外部系统吗？还是只是多此一举地把 `props` 复制进 `state`？', '检查所有定时器、监听器和请求是否都有对应的 cleanup 返回函数'],
-          questions: ['Q49', 'Q50', 'Q54'],
+          questions: ['Q49', 'Q50'],
         },
         {
           id: 'ts-26',
           code: 'TS-26',
-          title: '组件通信、`props`/`children`、`Context` 与自定义 Hook',
-          summary: 'React 通过单向 `props` 传数据与回调函数（如 `onSelect`），用 `children` 组合内部界面片段（对应 Vue 默认 `<slot>`）。兄弟组件共享状态通常先“状态提升”到最近公共父组件，跨多层传递主题/登录态等全局上下文时用 `createContext` + `useContext`。自定义 Hook 必须以 `use` 开头，复用的是有状态逻辑本身，而不是共享同一份数据值。所有 Hook 只能在顶层调用（不能放在 `if`/循环里），因为 React 靠每次渲染固定的调用顺序对齐内部状态槽位（注：React 19 新增的 `use()` API 可在条件分支内调用，不属于常规 Hook）。',
+          title: '传入内容和点击回调',
+          problem: '同一张订单卡片怎样显示不同内容，又能告诉父组件点了哪张？',
+          summary: '父组件通过 `children` 填入卡片内容，通过 `onSelect` 传入处理函数。子组件决定何时调用它，并把当前的 `orderId` 作为参数。阅读时顺着这条调用关系就能找到选中状态真正保存在哪里。',
           proficiency: '熟悉',
           contexts: ['面试常问', '项目常见'],
-          javaContrast: 'Hooks 像挂在组件实例上按顺序编号的槽位数组；若在 `if` 分支里跳过一个 Hook，后续所有槽位的下标都会错位。',
           pitfall: '误以为两个组件各自调用 `useOrderQuery()` 就会自动共享接口缓存（其实各自维护一份独立状态）；把 `useEffect` 写在 `if (!id) return null;` 的提前返回之后违反 Rules of Hooks。',
           codeExample: {
             language: 'tsx',
-            caption: 'OrderCard：typed props、回调 prop 与 children 组合',
+            caption: 'React · 一张可复用的订单卡',
             code: `import type { ReactNode } from 'react';
 
 interface OrderCardProps {
@@ -1050,22 +1229,26 @@ export function OrderCard({ orderId, onSelect, children }: OrderCardProps) {
     </article>
   );
 }`,
+            effect: '传入订单号 42，卡片中显示父组件提供的内容。点击“查看详情”时，父组件给出的回调收到字符串 42。',
           },
+          videoLinks: [videoPart('react', 27, '子组件通知父组件')],
+          exercise: '为什么 `onClick` 后面要写箭头函数，不能直接写 `onSelect(orderId)`？',
+          answer: '直接调用会在渲染时执行。传入箭头函数会等到用户点击时再运行，而且能在调用时附上订单号。',
           tasks: ['在代码中遇到 `useXxx` 函数时，核对它返回的是每组件独立状态还是读取了外层 `Context` / 缓存库', '确认所有 Hook 调用都位于组件或自定义 Hook 顶层，没有被条件早返回截断'],
           questions: ['Q51', 'Q52'],
         },
         {
           id: 'ts-27',
           code: 'TS-27',
-          title: '`useRef`、`useMemo`、`useCallback` 与 React Compiler',
-          summary: '`useRef` 保存一个跨渲染存活的 `{ current }` 可变盒子，修改 `ref.current` 不会触发重渲染，常用于持有 DOM 节点或定时器 ID；React 19 中函数组件直接把 `ref` 当普通 prop 接收。`useMemo` 缓存计算结果，`useCallback` 缓存函数引用，用于昂贵计算或避免子组件/Effect 因引用变动重复工作；React Compiler（1.0 稳定版）则是构建期编译器，能在遵循 Rules of React 的代码上自动完成记忆化优化。',
+          title: '引用输入框与缓存统计结果',
+          problem: '让输入框获得焦点，和显示已付订单数量，需要保存同一种数据吗？',
+          summary: '`ref` 把输入框节点交给外层，用来执行聚焦这样的操作。已付数量则能直接从 `orders` 推导。这里用 `useMemo` 在数组引用不变时复用计算结果，小列表通常直接计算就足够。',
           proficiency: '了解',
           contexts: ['面试常问', '项目常见', '深入追问'],
-          javaContrast: '`useRef` 类似组件实例上不通知 UI 的普通可变字段；`useMemo` 则是带依赖键的局部结果缓存。',
           pitfall: '修改 `ref.current` 却期望界面文字跟着刷新；在已启用 React Compiler 或无明显瓶颈处盲目堆砌 `useMemo`/`useCallback`，反而增加阅读负担与依赖遗漏风险。',
           codeExample: {
             language: 'tsx',
-            caption: 'React 19 直接接收 ref prop + useMemo 缓存派生结果',
+            caption: 'React 19 · 将 ref 作为属性接收',
             code: `import { useMemo, type Ref } from 'react';
 
 interface SearchInputProps {
@@ -1085,22 +1268,26 @@ export function OrderSearchSummary({ ref, orders }: SearchInputProps) {
     </label>
   );
 }`,
+            effect: '传入一笔已付和一笔未付订单，标签显示“已支付：1”。父组件可以通过 ref 获取输入框并调用 focus()。',
           },
+          videoLinks: [videoPart('react', 20, '获取 DOM 元素')],
+          exercise: '直接改数组内的 `paid` 再把原数组传入，缓存能可靠地刷新吗？',
+          answer: '不能。依赖检查比较的是数组引用。应创建新数组并替换变更的条目，让新的输入反映数据变化。',
           tasks: ['读到 `useRef` 时先判断它是挂在 DOM 节点上，还是在保存跨渲染可变值（如 `timerId`）', '看到 `useMemo`/`useCallback` 时看依赖数组，识别其是为性能缓存还是为稳定 Effect/子组件引用'],
-          questions: ['Q52', 'Q53'],
+          questions: ['Q53'],
         },
         {
           id: 'ts-28',
           code: 'TS-28',
-          title: 'React 生态阅读：路由、状态/请求库与 SSR/RSC 概念',
-          summary: '现代 React 工程常把状态分两类管理：客户端 UI 状态（弹窗、筛选项、主题）用 `useState` / `Context` / Zustand 等轻量库；服务端缓存状态（loading、error、重试、去重、缓存失效）常交给 TanStack Query 这类请求库，替代脆弱的手写 `useEffect` 拉数。路由层常用 React Router。概念上还需分清 CSR（浏览器拿到空 HTML 后靠 JS 渲染）、SSR（服务端先吐 HTML，浏览器再注水 hydration 挂事件）与 RSC（如 Next.js App Router 中的 React Server Components，服务端组件不向浏览器发送组件 JS，用 `\'use client\'` 划分交互边界）。',
+          title: '按订单号区分请求缓存',
+          problem: '从 42 切换到 43，查询库如何区分两笔订单？',
+          summary: '把查询键读成两部分。`order` 表示资源种类，`orderId` 表示具体记录。请求地址也使用这个编号。加载、错误和成功分支围绕当前查询键的状态来显示。项目需要提前配置 `QueryClientProvider`。',
           proficiency: '了解',
           contexts: ['项目常见', '深入追问'],
-          javaContrast: '服务端组件有点像在服务端直接渲染的 Thymeleaf 模板，而 `\'use client\'` 划出的客户端组件则是浏览器端真正接管点击与状态的 JS 岛屿。',
           pitfall: '在 SSR/服务端组件里直接访问 `window` 或 `localStorage`，或把依赖客户端时间/随机数的值直接写进首屏导致 hydration 不匹配；把服务端异步接口数据全塞进 Zustand 全局 store 自己手搓缓存失效。',
           codeExample: {
             language: 'tsx',
-            caption: '概念示意：TanStack Query 接管服务端状态 + \'use client\' 客户端边界标记',
+            caption: 'TanStack Query v5 · 在客户端组件里查询订单',
             code: `'use client'; // Next.js 等 RSC 框架中声明此文件为客户端交互边界
 import { useQuery } from '@tanstack/react-query';
 
@@ -1118,67 +1305,92 @@ export function OrderBadge({ orderId }: { orderId: string }) {
   if (error) return <span>加载失败</span>;
   return <span>{data !== undefined && data !== null ? '已获取订单数据（渲染前仍需校验字段）' : '无数据'}</span>;
 }`,
+            effect: '切换编号时会对应不同缓存项。若新编号没有缓存，组件先显示加载中，随后按请求结果显示成功或失败。',
           },
+          videoLinks: [videoPart('react', 36, '从组件中抽出请求逻辑')],
+          exercise: '保留请求地址中的编号，只把 `queryKey` 改成 `["order"]`，会有什么风险？',
+          answer: '两笔订单现在共享同一缓存键。查询库可能复用上一笔数据，切换编号时也可能没有发出预期请求。',
           tasks: ['打开项目 `package.json` 辨认服务端请求缓存库（如 TanStack Query）与客户端状态库（如 Zustand）是否职责分离', '遇到 `\'use client\'` 时记住它标记的是“需要浏览器交互/Hook 的边界”，不是给整个页面关掉 SSR'],
-          questions: ['Q53', 'Q58'],
+          questions: ['Q19', 'Q49', 'Q57'],
         },
       ],
     },
     {
       id: 'ts-mod-6',
-      title: '模块六 · 双框架对照、工程入口与 AI 代码审阅',
-      focus: '跳出 API 细节，用同一套订单查询心智图横向打通 Vue 3 与 React，并掌握陌生仓库 5 步入口与审阅 AI 前端代码的核心检查清单。',
+      title: '模块六 · 双框架对照与 AI 代码审阅',
+      focus: '同样的订单筛选分别用 Vue 和 React 怎么写？再检查一段把查询失败误报成付款成功的代码。',
       checkpoint: {
-        title: '跨框架理解与 AI 审阅自检',
+        title: '复查查询逻辑',
         criteria: [
-          '面对同一个功能需求，能对照说出 Vue 3 和 React 各自用什么机制管理状态、派生值、副作用、组件通信与危险 HTML 出口。',
-          '拿到 AI 生成的前端 PR 或陌生仓库时，能先定位 5 类入口文件，并按 5 类检查清单抓出编译检查漏掉的真实缺陷。',
+          '能在两种框架里找到订单列表的来源、筛选条件和更新时机。',
+          '能从页面追到请求函数，并用 404、未付款和错误字段类型三种输入验证修改。',
         ],
       },
       topics: [
         {
           id: 'ts-29',
           code: 'TS-29',
-          title: 'Vue 3 与 React 核心机制同题对照',
-          summary: '两个框架解决的是同一个第一性问题：状态变了，如何以最小心智负担同步更新 DOM。最大分歧在更新模型——Vue 3 偏“编译模板 + `Proxy` 自动追踪可变状态”，React 偏“JSX 函数 + 不可变快照重渲染”。抓牢这张对照表，看另一套框架代码时就能瞬间翻译过去。',
+          title: '同一份筛选逻辑，读两种写法',
+          problem: '只看已付订单，Vue 和 React 各在什么时候重新计算列表？',
+          summary: '先看两段代码相同的地方，都是 `filter` 逐项检查 `paid`。Vue 在计算属性中读取了响应式数据，依赖变化后下次读取时会重新求值。React 在组件每次执行时用当前属性算出结果。两边都能从原数据得到列表，不用再单独保存一份。',
           proficiency: '熟悉',
           contexts: ['面试常问', '项目常见'],
-          javaContrast: '打个近似比方：Vue 3 更像带自动依赖监听的可变 ViewModel；React 更像每次状态变更都产出一份新不可变视图快照的纯函数管线。',
-          pitfall: '写提示词或读代码时把两套心智混用——例如在 Vue 里用 React 习惯频繁解构对象期望不变，或在 React 里用 Vue 习惯直接改属性期望界面自动刷新。',
+          pitfall: '在 React 里直接改旧数组，可能无法触发重新渲染。迁移相同业务逻辑时，还需要核对每个框架如何接收变化。',
           codeExample: {
-            language: 'text',
-            caption: 'Vue 3 与 React 核心概念对照表',
-            code: `维度        | Vue 3 (<script setup>)      | React (Function + Hooks)
-------------+-----------------------------+------------------------------
-文件与模板  | .vue SFC / template 指令    | .tsx / JSX 表达式
-更新机制    | Proxy 追踪 + 可变赋值       | setState 快照 + 不可变重渲染
-派生状态    | computed（自动追踪缓存）    | 直接计算（重计算用 useMemo）
-副作用清理  | watch + onCleanup / 卸载    | useEffect + return cleanup
-通信与插槽  | defineProps/Emits + slot    | props/回调 + children
-跨层/复用   | provide/inject + Composable | Context + Custom Hook
-路由/状态   | Vue Router + Pinia          | React Router + Query/Zustand
-危险 HTML   | v-html                      | dangerouslySetInnerHTML`,
+            language: 'typescript',
+            caption: '分别放入 Vue 的 setup 和 React 组件',
+            code: `// Vue 3 · orders 是 ref
+const visible = computed(() =>
+  orders.value.filter(o => o.paid)
+);
+
+// React · orders 是组件收到的数组
+const visibleOrders = orders.filter(o => o.paid);`,
+            effect: '如果只有 42 已付，两边都只保留 42。把 43 也标成已付并按各自方式更新数据，两边都出现两行。',
           },
+          videoLinks: [
+            videoPart('vue', 16, 'Vue 计算属性'),
+            videoPart('react', 12, 'React 的状态更新'),
+          ],
+          exercise: '如果改成只看未付款，需要把请求逻辑也改一遍吗？',
+          answer: '已有完整列表时不用。两边都能把条件改为 `!o.paid`。如果接口只返回已付订单，就得先调整数据来源。',
           tasks: ['把一个熟悉的 Vue 组件在脑中翻译成 React 概念（或反之），找出状态、派生、副作用与通信四处对应点', '确认需求是否真的需要跨页全局状态，还是留在组件局部状态或 URL 参数里更简单'],
           questions: ['Q55', 'Q58'],
         },
         {
           id: 'ts-30',
           code: 'TS-30',
-          title: '陌生仓库 5 步入口与 AI 前端代码审阅清单',
-          summary: '编码交给 AI 后，你的核心杠杆在于“快速定位入口 + 识破编译通过但运行出错的隐患”。打开陌生前端仓库先看 5 个位置理清骨架，再按 5 类清单逐条审阅改动：1) 状态归属与更新语义（有无冗余 state、Vue 解构断链或浅只读 props 误改、React 原地修改或漏依赖）；2) 异步边界与竞态（是否判 `res.ok`、用 `encodeURIComponent` 与 `unknown` 校验、loading/empty/error 三态及 `AbortController` 取消）；3) 列表 `key` 与条件渲染（业务 ID、`v-for`/`v-if`、`{count > 0 && ...}`）；4) 副作用清理（定时器/监听/订阅在卸载或依赖变化时撤销）；5) 类型、安全与验证（有无 `any`/`as`/`!.` 绕过、`v-html`/`dangerouslySetInnerHTML` XSS、后端鉴权，以及是否分别跑了类型检查、构建与真实页面验证）。',
+          title: '顺着一个错误提示读项目',
+          problem: '页面把 404 显示成了已付款，怎样从组件追到出错的那一行？',
+          summary: '先从路由找到页面，再从页面里的 `loadStatus` 找到请求函数。这里的旧写法拿到响应后直接返回已付款，完全没读状态和正文。下面的修订版把查不到、请求失败、数据异常和真实付款状态分开，便于逐项验证。',
           proficiency: '熟悉',
           contexts: ['项目常见'],
-          pitfall: '只看到“页面能打开、没有红字报错”或打包构建通过就合并 AI 代码——Vite 等工具默认往往不跑完整 `tsc --noEmit` 类型检查，也发现不了竞态、XSS 和未清理的监听器。',
+          pitfall: '断网或正文无法解析时，函数仍可能抛出异常。调用它的页面要捕获这些错误，并让用户能重试。',
           codeExample: {
-            language: 'text',
-            caption: '打开陌生 Vue / React 仓库的 5 步阅读顺序',
-            code: `1. package.json             -> 看框架版本、路由/状态/请求/校验依赖与 scripts
-2. vite.config.* / tsconfig -> 看 @ 别名、代理、strict 与 build/typecheck 分工
-3. index.html -> main.ts(x) -> 看挂载节点、Router、Store/Provider 与全局样式
-4. src/router/ 或 app/      -> 按 URL 定位页面组件、布局层级与导航守卫
-5. src/api/ & stores/hooks  -> 顺着 fetch/请求库边界核对校验、缓存与错误态`,
+            language: 'typescript',
+            caption: '审阅一段请求代码，按响应逐项核对',
+            code: `async function oldStatus(url: string) {
+  await fetch(url);
+  return '已付款';
+}
+
+async function loadStatus(url: string) {
+  const res = await fetch(url);
+  if (res.status === 404) return '未找到';
+  if (!res.ok) return '请求失败';
+
+  const row: unknown = await res.json();
+  if (typeof row !== 'object' || row === null ||
+      !('paid' in row) || typeof row.paid !== 'boolean') {
+    return '数据异常';
+  }
+  return row.paid ? '已付款' : '待付款';
+}`,
+            effect: '请求返回 404 时旧函数仍显示已付款，修订版显示未找到。返回 200 和 {"paid":false} 时修订版显示待付款。',
           },
+          videoLinks: [videoPart('react', 36, '在项目中定位请求逻辑')],
+          exercise: '如果 200 响应里传来的是 `{"paid":"false"}`，可以用真假判断直接显示付款状态吗？',
+          answer: '不可以。非空字符串在条件中为真，会把这笔订单误报成已付款。先检查字段确实为布尔值，这份响应应显示数据异常。',
           tasks: ['每次审阅 AI 生成的前端 PR 时，顺手搜索 diff 里的 `any`、`as `、`!.`、`v-html`、`dangerouslySetInnerHTML` 与缺失的 cleanup', '核对 `package.json` 的验证命令，确认“类型检查”和“打包构建”是否各自执行通过'],
           questions: ['Q56', 'Q57'],
         },
@@ -1361,9 +1573,9 @@ export function OrderBadge({ orderId }: { orderId: string }) {
       proficiency: '熟悉',
       contexts: ['面试常问'],
       category: 'JS 运行时',
-      prompt: 'JavaScript 的 `class` 和 Java 的类有什么底层差别？',
-      answer: 'JS 的 `class` 主要是原型链之上的语法糖，方法实际定义在原型对象上并沿原型链查找，运行期对象结构依然可以动态修改，且没有 Java 式的静态访问权限保护（私有字段需用 `#field`）。',
-      followUp: '执行 `typeof Order`（`Order` 是 JS `class`）返回什么？与 Java 相比，如果在 TS 里只写 `private total = 0` 而不是 JS 私有字段 `#total = 0`，编译成 JS 后运行时真的能拦住外部访问吗？',
+      prompt: '同一个 `class` 创建的两个实例，为什么可以共用一个方法？',
+      answer: '在类体中声明的普通实例方法放在类的原型对象上。实例自身没有同名属性时，会沿原型链找到它。不同实例调用同一方法时，方法里的 `this` 指向各自的调用者。',
+      followUp: '执行 `typeof Order`（`Order` 是 JS `class`）返回什么？如果在 TS 里只写 `private total = 0` 而不是 JS 私有字段 `#total = 0`，编译成 JS 后运行时真的能拦住外部访问吗？',
     },
     {
       id: 'Q15',
@@ -1424,8 +1636,8 @@ export function OrderBadge({ orderId }: { orderId: string }) {
       proficiency: '必会',
       contexts: ['面试常问', '项目常见', '深入追问'],
       category: 'TS 类型',
-      prompt: '什么是 TypeScript 的“类型擦除”？它与 Java 的类型系统有什么关键差别？',
-      answer: '`interface`、`type`、类型注解和 `as` 断言不会自动产生运行时校验。Java 的类信息在 JVM 中可用，TS 中的类也会保留为 JS 值，普通 `enum` 通常还会生成运行时对象。Node.js 22.18+ 与 24+ 默认直跑 `.ts`（只做类型擦除），遇到 `enum` 或类参数属性会报错，因此新项目普遍改用字面量联合并开启 `erasableSyntaxOnly: true`。',
+      prompt: 'TypeScript 的类型标注在运行时还存在吗？为什么 `as Order` 无法验证接口返回值？',
+      answer: '`interface`、`type`、类型注解和 `as` 断言在生成 JavaScript 时会被移除。`as Order` 只影响类型检查，接口仍可能返回缺少字段的对象。需要在读取数据时检查实际字段，或调用校验函数。类则会保留为运行时的值。',
       followUp: '写 `if (data instanceof Order)` 时，当 `Order` 分别是 `interface` 和 `class`，哪一种能通过编译？为什么开启 `erasableSyntaxOnly` 或用 Node 直跑 `.ts` 时，普通 `enum` 会被拦截而字面量联合不会？',
     },
     {
@@ -1442,8 +1654,8 @@ export function OrderBadge({ orderId }: { orderId: string }) {
       proficiency: '必会',
       contexts: ['面试常问', '项目常见', '深入追问'],
       category: 'TS 类型',
-      prompt: '什么是结构化类型（Structural Typing）？与 Java 名义类型有什么区别？',
-      answer: '赋值有方向。已有变量包含 `id` 和 `name` 时，可以传给只要求兼容 `id` 的函数，反过来可能缺少 `name`。类中的私有和受保护成员还有额外限制。Java 主要依据声明的继承与接口关系判断兼容性。',
+      prompt: '一个对象比参数类型多了 `name` 字段，为什么有时仍然可以传进去？',
+      answer: '赋值有方向。已有变量包含 `id` 和 `name` 时，可以传给只要求兼容 `id` 的函数，反过来可能缺少 `name`。类中的私有和受保护成员还有额外限制。直接传入新写的对象字面量时，还可能触发额外属性检查。',
       followUp: '假设两个类 `User` 和 `Product` 都有 `public id: string`，把 `Product` 实例传给接收 `User` 的函数在 TS 里能通过编译吗？若给其中一类加上 `private` 成员，兼容性会怎么变？',
     },
     {
@@ -1763,12 +1975,32 @@ export function OrderBadge({ orderId }: { orderId: string }) {
     },
   ],
   sidebarVideoLinks: [
-    { label: '尚硅谷：TypeScript 教程 ↗', url: TS_MAIN_VIDEO_URL },
-    { label: '小马哥：JS 核心教程 ↗', url: TS_JS_VIDEO_URL },
-    { label: 'pink老师：HTML/CSS ↗', url: TS_HTML_CSS_VIDEO_URL },
-    { label: 'TS Java/C# 开发者指南 ↗', url: 'https://www.typescriptlang.org/docs/handbook/typescript-in-5-minutes-oop.html' },
+    { label: '▶ 尚硅谷：TypeScript 教程', url: TS_MAIN_VIDEO_URL },
+    { label: '▶ 小马哥：JS 核心教程', url: TS_JS_VIDEO_URL },
+    { label: '▶ pink老师：HTML/CSS', url: TS_HTML_CSS_VIDEO_URL },
+    { label: 'TypeScript 类型兼容性 ↗', url: 'https://www.typescriptlang.org/docs/handbook/type-compatibility.html' },
     { label: 'Vue 3 官方中文文档 ↗', url: 'https://cn.vuejs.org/guide/essentials/reactivity-fundamentals.html' },
     { label: 'React 官方中文文档 ↗', url: 'https://zh-hans.react.dev/' },
   ],
   sidebarVideoNote: 'Vue 3 与 React 以读懂机制、看懂仓库和审阅 AI 生成代码为主，不要求从零手写。',
 };
+
+export const typescriptCourse: LearningCourse = applyCourseEnrichment(baseTypescriptCourse, {
+  setup: tsSetup,
+  moduleLabs: {
+    'ts-mod-1': tsMod1Lab,
+    'ts-mod-2': tsMod2Lab,
+    'ts-mod-3': tsMod3Lab,
+    'ts-mod-4': tsMod4Lab,
+    'ts-mod-5': tsMod5Lab,
+    'ts-mod-6': tsMod6Lab,
+  },
+  topics: {
+    ...tsMod1Enrich,
+    ...tsMod2Enrich,
+    ...tsMod3Enrich,
+    ...tsMod4Enrich,
+    ...tsMod5Enrich,
+    ...tsMod6Enrich,
+  },
+});

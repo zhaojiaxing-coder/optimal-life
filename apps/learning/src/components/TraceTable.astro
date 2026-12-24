@@ -1,0 +1,17 @@
+---
+import type { LessonTrace } from '../courses/types';
+import InlineText from './InlineText.astro';
+
+interface Props {
+  trace: LessonTrace;
+}
+
+const { trace } = Astro.props;
+---
+
+<table class="lp-trace" aria-label="对照执行过程与结果">
+  <thead><tr>{trace.columns.map((column) => <th scope="col"><InlineText text={column} /></th>)}</tr></thead>
+  <tbody>
+    {trace.rows.map((row) => <tr>{row.map((cell) => <td><InlineText text={cell} /></td>)}</tr>)}
+  </tbody>
+</table>
