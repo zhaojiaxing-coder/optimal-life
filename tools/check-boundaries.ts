@@ -239,6 +239,17 @@ function checkFile(absFile: string): Violation[] {
       continue;
     }
 
+    if (relFile.startsWith('apps/learning/src/') && target.targetRel &&
+        (target.targetRel.startsWith('apps/learning/bin/') || target.targetRel.startsWith('apps/learning/tests/'))) {
+      violations.push({ file: relFile, specifier: ref.specifier, reason: 'apps/learning/src/ 禁止反向引入 bin/ 或 tests/' });
+      continue;
+    }
+
+    if (relFile.startsWith('apps/ai-radar/src/') && target.targetRel?.startsWith('apps/ai-radar/tests/')) {
+      violations.push({ file: relFile, specifier: ref.specifier, reason: 'apps/ai-radar/src/ 禁止反向引入 tests/' });
+      continue;
+    }
+
     if (sourceLayer === 'src' && ref.specifier === 'astro:content') {
       violations.push({ file: relFile, specifier: ref.specifier, reason: '样刊集合由 sites/demo 加载，阅读组件只接收数据' });
       continue;

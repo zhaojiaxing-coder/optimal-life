@@ -73,6 +73,7 @@ const GLOBAL_TRIGGERS = [
 const IGNORED_CHANGES = [
   /^\.workbuddy\//,
   /^\.idea\//,
+  /^\.codegraph\//,
   /^verification\//,
   /^docs\//,
   /^README\.md$/,
@@ -80,6 +81,19 @@ const IGNORED_CHANGES = [
   /^LICENSE$/,
   /^\.gitignore$/,
 ];
+
+const LEARNING_TYPECHECK_STEPS: CommandStep[] = [
+  run('astro', 'check', '--noSync', '--root', 'apps/learning'),
+  run('tsc', '--noEmit', '-p', 'apps/learning/tsconfig.json'),
+];
+
+function learningTypecheckAfter(dep: string): Task {
+  return {
+    id: 'typecheck:learning',
+    steps: LEARNING_TYPECHECK_STEPS,
+    after: [dep],
+  };
+}
 
 export function fullTasks(): Task[] {
   return [
@@ -95,7 +109,9 @@ export function fullTasks(): Task[] {
       id: 'build:private',
       steps: [run('astro', 'build', '--config', 'apps/magazine/astro.private.config.ts')],
     },
-    ...UNIT_TASKS,
+    ...UNIT_TASKS.filter(task => task.id !== 'astro:sync:learning' && task.id !== 'typecheck:learning'),
+    // build:learning 已会生成 apps/learning/.astro/，避免与 astro:sync:learning 并发写同一目录。
+    learningTypecheckAfter('build:learning'),
     radarBrowser,
     learningE2e,
     {
@@ -127,12 +143,7 @@ export function fastTasks(): Task[] {
   ];
 }
 
-function collectChangedFiles(): string[] {
-  // 保留中文、空格和换行。重命名按删除和新增处理，两侧模块都参与选测。
-  const status = spawnSync('git', ['status', '--porcelain=v1', '-z', '--no-renames', '-uall'], { encoding: 'utf8' });
-  if (status.error) throw status.error;
-  if (status.status !== 0) throw new Error(status.stderr || '无法读取 Git 工作区');
-  const files = status.stdout.split('\0').filter(Boolean).map(record => record.slice(3));
+function filterChangedFiles(files: string[]): string[] {
   return files.filter((file) => {
     if (IGNORED_CHANGES.some((re) => re.test(file))) return false;
     if (file.endsWith('.md') && !file.startsWith('apps/magazine/sites/demo/content/')) return false;
@@ -140,7 +151,17 @@ function collectChangedFiles(): string[] {
   });
 }
 
-export function changedTasks(files = collectChangedFiles()): { tasks: Task[]; files: string[]; escalatedBy?: string } {
+function collectChangedFiles(): string[] {
+  // 保留中文、空格和换行。重命名按删除和新增处理，两侧模块都参与选测。
+  const status = spawnSync('git', ['status', '--porcelain=v1', '-z', '--no-renames', '-uall'], { encoding: 'utf8' });
+  if (status.error) throw status.error;
+  if (status.status !== 0) throw new Error(status.stderr || '无法读取 Git 工作区');
+  const files = status.stdout.split('\0').filter(Boolean).map(record => record.slice(3));
+  return filterChangedFiles(files);
+}
+
+export function changedTasks(rawFiles = collectChangedFiles()): { tasks: Task[]; files: string[]; escalatedBy?: string } {
+  const files = filterChangedFiles(rawFiles);
   if (files.length === 0) {
     return { tasks: [], files };
   }
@@ -171,7 +192,6 @@ export function changedTasks(files = collectChangedFiles()): { tasks: Task[]; fi
       needBoundaryCheck = true;
       unitIds.add('build:learning');
       unitIds.add('test:learning:unit');
-      unitIds.add('astro:sync:learning');
       unitIds.add('typecheck:learning');
       continue;
     }
@@ -380,7 +400,12 @@ export function changedTasks(files = collectChangedFiles()): { tasks: Task[]; fi
     tasks.push({ id: 'check:boundaries', steps: [run('tsx', 'tools/check-boundaries.ts')] });
   }
   for (const unit of UNIT_TASKS) {
-    if (unitIds.has(unit.id)) tasks.push(unit);
+    if (!unitIds.has(unit.id)) continue;
+    if (unit.id === 'typecheck:learning' && unitIds.has('build:learning')) {
+      tasks.push(learningTypecheckAfter('build:learning'));
+    } else {
+      tasks.push(unit);
+    }
   }
 
   if (unitIds.has('build:ai-radar')) tasks.push(radarBrowser);

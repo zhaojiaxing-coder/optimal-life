@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import { availableParallelism } from 'node:os';
 import type { Task, CommandStep } from './verification-plan';
 
 interface TaskResult {
@@ -8,7 +9,22 @@ interface TaskResult {
   output: string;
 }
 
-function runStep(step: CommandStep): Promise<{ code: number; output: string }> {
+const DEFAULT_TASK_TIMEOUT_MS = 10 * 60 * 1000;
+
+function resolveConcurrency(): number {
+  const raw = Number(process.env.VERIFY_CONCURRENCY);
+  if (Number.isInteger(raw) && raw > 0) return raw;
+  const cores = typeof availableParallelism === 'function' ? availableParallelism() : 4;
+  return Math.max(2, Math.min(6, cores));
+}
+
+function resolveTaskTimeoutMs(): number {
+  const raw = Number(process.env.VERIFY_TASK_TIMEOUT_MS);
+  if (Number.isFinite(raw) && raw > 0) return raw;
+  return DEFAULT_TASK_TIMEOUT_MS;
+}
+
+function runStep(step: CommandStep, timeoutMs: number): Promise<{ code: number; output: string }> {
   return new Promise((resolve) => {
     const child = spawn(step.cmd, step.args, {
       shell: false,
@@ -16,23 +32,38 @@ function runStep(step: CommandStep): Promise<{ code: number; output: string }> {
       stdio: ['ignore', 'pipe', 'pipe'],
     });
     const chunks: string[] = [];
+    let settled = false;
+    let killTimer: ReturnType<typeof setTimeout> | undefined;
+    const finish = (code: number) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      if (killTimer) clearTimeout(killTimer);
+      resolve({ code, output: chunks.join('') });
+    };
+    const timer = setTimeout(() => {
+      chunks.push(`\n[verify] 任务超时（${timeoutMs}ms），正在终止进程\n`);
+      child.kill('SIGTERM');
+      killTimer = setTimeout(() => child.kill('SIGKILL'), 5000);
+    }, timeoutMs);
+    timer.unref?.();
     child.stdout.on('data', (chunk: Buffer) => chunks.push(chunk.toString('utf8')));
     child.stderr.on('data', (chunk: Buffer) => chunks.push(chunk.toString('utf8')));
     child.on('error', (err) => {
       chunks.push(err.message);
-      resolve({ code: 1, output: chunks.join('') });
+      finish(1);
     });
     child.on('close', (code) => {
-      resolve({ code: code ?? 1, output: chunks.join('') });
+      finish(code ?? 1);
     });
   });
 }
 
-async function runTask(task: Task): Promise<TaskResult> {
+async function runTask(task: Task, timeoutMs: number): Promise<TaskResult> {
   const started = Date.now();
   const outputs: string[] = [];
   for (const step of task.steps) {
-    const res = await runStep(step);
+    const res = await runStep(step, timeoutMs);
     if (res.output) outputs.push(res.output);
     if (res.code !== 0) {
       return {
@@ -79,35 +110,63 @@ function orderTasks(tasks: Task[]): Task[] {
 
 export async function executeDag(tasks: Task[]): Promise<number> {
   const totalStart = Date.now();
-  const pending = new Map<string, Promise<TaskResult>>();
+  const ordered = orderTasks(tasks);
+  const concurrency = resolveConcurrency();
+  const timeoutMs = resolveTaskTimeoutMs();
+  const results = new Map<string, TaskResult>();
+  const pending = new Set(ordered.map((task) => task.id));
+  const running = new Set<string>();
 
-  async function execute(task: Task): Promise<TaskResult> {
-    const dependencies = await Promise.all((task.after ?? []).map(id => pending.get(id)!));
-    const failure = dependencies.find(result => result.code !== 0);
-    if (failure) {
-      console.log(`  - ${task.id} (skipped)`);
-      return { id: task.id, code: -1, durationMs: 0, output: `因前置任务 ${failure.id} 失败而跳过` };
-    }
-    console.log(`  ▶ ${task.id}`);
-    const result = await runTask(task);
-    const sec = (result.durationMs / 1000).toFixed(2);
-    console.log(`  ${result.code === 0 ? '✓' : '✗'} ${task.id} (${sec}s)`);
-    return result;
-  }
+  await new Promise<void>((resolveAll) => {
+    const pump = () => {
+      if (pending.size === 0 && running.size === 0) {
+        resolveAll();
+        return;
+      }
+      for (const task of ordered) {
+        if (!pending.has(task.id)) continue;
+        const deps = task.after ?? [];
+        if (deps.some((id) => !results.has(id))) continue;
+        const failure = deps.map((id) => results.get(id)!).find((res) => res.code !== 0);
+        if (failure) {
+          pending.delete(task.id);
+          console.log(`  - ${task.id} (skipped)`);
+          results.set(task.id, {
+            id: task.id,
+            code: -1,
+            durationMs: 0,
+            output: `因前置任务 ${failure.id} 失败而跳过`,
+          });
+          continue;
+        }
+        if (running.size >= concurrency) break;
+        pending.delete(task.id);
+        running.add(task.id);
+        console.log(`  ▶ ${task.id}`);
+        void runTask(task, timeoutMs).then((result) => {
+          running.delete(task.id);
+          results.set(task.id, result);
+          const sec = (result.durationMs / 1000).toFixed(2);
+          console.log(`  ${result.code === 0 ? '✓' : '✗'} ${task.id} (${sec}s)`);
+          pump();
+        });
+      }
+      if (pending.size === 0 && running.size === 0) resolveAll();
+    };
+    pump();
+  });
 
-  for (const task of orderTasks(tasks)) pending.set(task.id, execute(task));
-  const results = await Promise.all(pending.values());
-
+  const finalResults = ordered.map((task) => results.get(task.id)!);
   const totalSec = ((Date.now() - totalStart) / 1000).toFixed(2);
   console.log('\n验证汇总：');
-  for (const res of results) {
+  for (const res of finalResults) {
     const status = res.code === 0 ? 'PASS' : res.code === -1 ? 'SKIP' : `FAIL(${res.code})`;
     const sec = (res.durationMs / 1000).toFixed(2) + 's';
     console.log(`  ${status.padEnd(8)} ${res.id.padEnd(20)} ${sec}`);
   }
   console.log(`总耗时：${totalSec}s`);
 
-  const failures = results.filter((r) => r.code > 0);
+  const failures = finalResults.filter((r) => r.code > 0);
   if (failures.length > 0) {
     console.log('\n失败详情：');
     for (const fail of failures) {

@@ -18,11 +18,12 @@ try {
   await store.init();
   const codexBin = temp + '/agent',
     log = temp + '/requests';
+  const shQuote = (value) => "'" + value.replace(/'/g, "'\\''") + "'";
   writeFileSync(
     codexBin,
-    '#!/bin/sh\nif [ "$1" = "--version" ]; then echo test; exit 0; fi\ncat >> "' +
-      log +
-      '"\necho "本地测试替身，当前项目现状未知"\n',
+    '#!/bin/sh\nif [ "$1" = "--version" ]; then echo test; exit 0; fi\ncat >> ' +
+      shQuote(log) +
+      '\necho "本地测试替身，当前项目现状未知"\n',
     { mode: 0o700 },
   );
   const coordinator = new GenerationCoordinator({
@@ -57,6 +58,9 @@ try {
       if (msg.type() === 'error') errors.push(msg.text());
     });
     await page.addInitScript(() => {
+      window.addEventListener('securitypolicyviolation', (ev) => {
+        console.error('CSP violation: ' + ev.violatedDirective + ' ' + ev.blockedURI);
+      });
       Object.defineProperty(navigator, 'clipboard', {
         value: {
           writeText: async (v) => {
@@ -66,7 +70,7 @@ try {
       });
     });
     await page.goto(root);
-    await page.waitForLoadState('networkidle');
+    await page.locator('#refresh-btn').waitFor();
     for (const [i, date] of ['2026-12-17', '2026-12-18'].entries()) {
       const items = [
         makeSampleRadarItem({

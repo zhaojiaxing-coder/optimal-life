@@ -24,6 +24,14 @@ for (const [path, expected] of [
   const { tasks } = changedTasks([path]);
   for (const id of expected) assert.ok(tasks.some(task => task.id === id), path + ' → ' + id);
 }
+// .codegraph/ 为本机索引缓存，不应触发验证任务。
+assert.equal(changedTasks(['.codegraph/.gitignore']).tasks.length, 0);
+// learning 构建与类型检查不得与 astro:sync:learning 并发写 apps/learning/.astro/。
+for (const tasks of [fullTasks(), changedTasks(['apps/learning/src/courses/python.ts']).tasks]) {
+  assert.ok(!tasks.some(task => task.id === 'astro:sync:learning'));
+  const tc = tasks.find(task => task.id === 'typecheck:learning');
+  assert.deepEqual(tc?.after, ['build:learning']);
+}
 // 页面与其共享内容变动时必须覆盖对应布局，单纯构建无法发现页面行为回归。
 for (const [source, spec] of [
   ['apps/magazine/src/reader/components/ArticleMedia.astro', 'private-article-layout'],
@@ -32,8 +40,10 @@ for (const [source, spec] of [
   ['apps/magazine/tests/helpers/fixtures.ts', 'private-rebuild'],
 ] as const) {
   const plan = changedTasks([source]);
-  const args = plan.tasks.find(task => task.id === 'e2e:changed')?.steps[0]?.args;
-  assert.ok(args?.includes('apps/magazine/tests/' + spec + '.spec.ts'), source);
+  const e2eTask = plan.tasks.find(task => task.id === 'e2e:changed');
+  assert.ok(e2eTask, source + ' 应生成 e2e:changed 任务');
+  const args = e2eTask.steps[0]!.args;
+  assert.ok(args.includes('apps/magazine/tests/' + spec + '.spec.ts'), source);
 }
 
 const command = { cmd: process.execPath, args: ['-e', 'process.exit(0)'] };
@@ -120,7 +130,7 @@ try {
   assert.equal(valid.status, 0, valid.stderr);
   const blocked = [
     [radarFile, "import type { StoredWork } from '@server/library/work-queries'", "export * from '../magazine/sites/curated/data'", "import 'tools/verify'", "import type { LearningCourse } from '@optimal-life/learning/src/courses/types'"],
-    [learningFile, "import type { StoredWork } from '@server/library/work-queries'", "import '@private/db'", "import '@optimal-life/ai-radar'", "import 'tools/verify'", "import { readFileSync } from 'node:fs'"],
+    [learningFile, "import type { StoredWork } from '@server/library/work-queries'", "import '@private/db'", "import '@optimal-life/ai-radar'", "import 'tools/verify'", "import { readFileSync } from 'node:fs'", "import '../bin/serve'", "import '../tests/unit/learning'"],
     [magazineFile, "await import('../../../ai-radar/index')", "import type { Edition } from '@optimal-life/ai-radar'", "import type { LearningCourse } from '@optimal-life/learning'", "await import('../../../learning/src/index')", "import 'tools/verify'", "import '@curated/content'"],
     [curatedFile, "import { work } from '@server/library/work-queries'", "export { work } from '../../src/library/work-queries'", "await import('apps/magazine/src/library/work-queries')", "import '@private/db'"],
     [readerFile, "import 'fs/promises'", "import 'astro:content'", "import { readFileSync } from 'node:fs'", "import '@private/db'", "import '@demo/content/issues/issue-01.json'"],
