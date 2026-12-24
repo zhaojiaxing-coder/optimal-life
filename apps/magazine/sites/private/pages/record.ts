@@ -3,6 +3,11 @@ import { RecordUpdateSchema } from '@/lib/api-contracts';
 import { read, study } from '../db';
 import { readableWork } from '@server/library/work-queries';
 
+function hasHtmlAnchor(html: string, anchor: string): boolean {
+  const escaped = anchor.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`(?:^|[\\s<])id="${escaped}"`).test(html);
+}
+
 export const POST: APIRoute = async ({ request }) => {
   const parsed = RecordUpdateSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return new Response(null, { status: 400 });
@@ -13,8 +18,9 @@ export const POST: APIRoute = async ({ request }) => {
     if (
       input.kind === 'progress' &&
       !(
-        item.html.includes('id="' + input.anchor + '"') ||
-        item.data.photos.some((p) => p.id === input.anchor)
+        item.headings.some((h) => h.slug === input.anchor) ||
+        item.data.photos.some((p) => p.id === input.anchor) ||
+        hasHtmlAnchor(item.html, input.anchor)
       )
     )
       return new Response(null, { status: 400 });
@@ -32,7 +38,8 @@ export const POST: APIRoute = async ({ request }) => {
         ).run(input.slug, input.version, input.anchor);
     }, true);
     return new Response(null, { status: 204 });
-  } catch {
+  } catch (error) {
+    console.warn('阅读记录保存失败', error);
     return new Response(null, { status: 503 });
   }
 };

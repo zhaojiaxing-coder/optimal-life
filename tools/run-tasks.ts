@@ -51,53 +51,52 @@ async function runTask(task: Task): Promise<TaskResult> {
   };
 }
 
+// 先校验整张任务图，避免配置错误时已启动部分构建，或等待永远不会完成的任务。
+function orderTasks(tasks: Task[]): Task[] {
+  const byId = new Map<string, Task>();
+  for (const task of tasks) {
+    if (byId.has(task.id)) throw new Error('验证任务重复 ' + task.id);
+    byId.set(task.id, task);
+  }
+
+  const ordered: Task[] = [];
+  const visiting = new Set<string>();
+  const visited = new Set<string>();
+  function visit(id: string) {
+    if (visited.has(id)) return;
+    const task = byId.get(id);
+    if (!task) throw new Error('未找到验证任务 ' + id);
+    if (visiting.has(id)) throw new Error('验证任务存在循环依赖 ' + id);
+    visiting.add(id);
+    for (const dependency of task.after ?? []) visit(dependency);
+    visiting.delete(id);
+    visited.add(id);
+    ordered.push(task);
+  }
+  for (const task of tasks) visit(task.id);
+  return ordered;
+}
+
 export async function executeDag(tasks: Task[]): Promise<number> {
   const totalStart = Date.now();
-  const byId = new Map(tasks.map((t) => [t.id, t]));
-  const done = new Map<string, TaskResult>();
-  const running = new Set<string>();
-  const results: TaskResult[] = [];
+  const pending = new Map<string, Promise<TaskResult>>();
 
-  await new Promise<void>((resolveAll) => {
-    const launchReady = () => {
-      if (done.size === tasks.length) {
-        resolveAll();
-        return;
-      }
-      for (const task of tasks) {
-        if (done.has(task.id) || running.has(task.id)) continue;
-        const deps = (task.after ?? []).filter((d) => byId.has(d));
-        if (!deps.every((d) => done.has(d))) continue;
+  async function execute(task: Task): Promise<TaskResult> {
+    const dependencies = await Promise.all((task.after ?? []).map(id => pending.get(id)!));
+    const failure = dependencies.find(result => result.code !== 0);
+    if (failure) {
+      console.log(`  - ${task.id} (skipped)`);
+      return { id: task.id, code: -1, durationMs: 0, output: `因前置任务 ${failure.id} 失败而跳过` };
+    }
+    console.log(`  ▶ ${task.id}`);
+    const result = await runTask(task);
+    const sec = (result.durationMs / 1000).toFixed(2);
+    console.log(`  ${result.code === 0 ? '✓' : '✗'} ${task.id} (${sec}s)`);
+    return result;
+  }
 
-        const failedDep = deps.find((d) => done.get(d)?.code !== 0);
-        if (failedDep) {
-          const skipped: TaskResult = {
-            id: task.id,
-            code: -1,
-            durationMs: 0,
-            output: `因前置任务 ${failedDep} 失败而跳过`,
-          };
-          done.set(task.id, skipped);
-          results.push(skipped);
-          console.log(`  - ${task.id} (skipped)`);
-          continue;
-        }
-
-        running.add(task.id);
-        console.log(`  ▶ ${task.id}`);
-        void runTask(task).then((res) => {
-          running.delete(task.id);
-          done.set(task.id, res);
-          results.push(res);
-          const sec = (res.durationMs / 1000).toFixed(2);
-          console.log(`  ${res.code === 0 ? '✓' : '✗'} ${task.id} (${sec}s)`);
-          launchReady();
-        });
-      }
-      if (done.size === tasks.length) resolveAll();
-    };
-    launchReady();
-  });
+  for (const task of orderTasks(tasks)) pending.set(task.id, execute(task));
+  const results = await Promise.all(pending.values());
 
   const totalSec = ((Date.now() - totalStart) / 1000).toFixed(2);
   console.log('\n验证汇总：');

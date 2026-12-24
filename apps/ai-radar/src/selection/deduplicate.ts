@@ -261,6 +261,12 @@ export function clusterAndDeduplicateCandidates(
   candidates: CandidateRecord[],
   seenBeforeToday: SeenEvent[],
 ): CandidateCluster[] {
+  // 旧记录可能包含原始链接。比较前统一规范化，展示仍使用来源原文链接。
+  const history = seenBeforeToday.map(event => ({
+    ...event,
+    canonicalUrl: canonicalizeUrl(event.canonicalUrl),
+    knownUrls: event.knownUrls.map(canonicalizeUrl),
+  }));
   const byUrl = new Map<string, CandidateRecord>();
   for (const cand of candidates) {
     const key = canonicalizeUrl(cand.url);
@@ -423,7 +429,7 @@ export function clusterAndDeduplicateCandidates(
         canonicalUrl,
         tokens: group.tokens,
       },
-      seenBeforeToday,
+      history,
     );
 
     let suppressDuplicate = false;

@@ -93,28 +93,24 @@ test('私人阅读层通用换刊：四篇纯文字排版、全站导航、原�
     // 4-work all-text-only layout geometry on desktop (1440x900)
     const desktopLayout = await page.evaluate(() => {
       const lead = document.querySelector('#lead-article.pa-lead-spread--text-only')!;
-      const pairCards = Array.from(document.querySelectorAll('.secondary-pair .editorial-card'));
-      const banner = document.querySelector('.photo-banner.photo-banner--text-only')!;
-      const bannerCopy = banner.querySelector('.photo-banner-copy')!;
       const leadRect = lead.getBoundingClientRect();
-      const bannerRect = banner.getBoundingClientRect();
-      const copyRect = bannerCopy.getBoundingClientRect();
+      const items = Array.from(document.querySelectorAll('#issue-contents [data-issue-card]'));
       return {
         leadWidth: leadRect.width,
-        pairCount: pairCards.length,
-        allPairTextOnly: pairCards.every((el) => el.classList.contains('editorial-card--text-only')),
-        bannerWidth: bannerRect.width,
-        copyWidth: copyRect.width,
-        copyFillRatio: copyRect.width / bannerRect.width,
+        itemCount: items.length,
+        textOnly: items.every((el) => !el.querySelector('img, svg, figure')),
+        singleColumn: items.every((el, i) => {
+          const prev = i ? items[i - 1]! : lead;
+          return el.getBoundingClientRect().top >= prev.getBoundingClientRect().bottom;
+        }),
         scrollWidth: document.documentElement.scrollWidth,
         innerWidth: window.innerWidth,
       };
     });
     expect(desktopLayout.leadWidth).toBeGreaterThanOrEqual(780);
-    expect(desktopLayout.pairCount).toBe(2);
-    expect(desktopLayout.allPairTextOnly).toBe(true);
-    expect(desktopLayout.bannerWidth).toBeGreaterThanOrEqual(780);
-    expect(desktopLayout.copyFillRatio).toBeGreaterThanOrEqual(0.88);
+    expect(desktopLayout.itemCount).toBe(3);
+    expect(desktopLayout.textOnly).toBe(true);
+    expect(desktopLayout.singleColumn).toBe(true);
     expect(desktopLayout.scrollWidth).toBeLessThanOrEqual(desktopLayout.innerWidth + 1);
 
     await assertNoAxeViolations(page, 'edition home light');

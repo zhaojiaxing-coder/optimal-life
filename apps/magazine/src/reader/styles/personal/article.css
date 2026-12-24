@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Right Column: Crumb, Title, Deck, Media, Prose, Feedback, Colophon
+   Reading column: breadcrumb, title, deck, media, prose, feedback and colophon
    Everything shares the exact same left alignment line.
    ========================================================================== */
 
@@ -8,7 +8,7 @@ html[data-surface='personal-article'] .pa-crumb {
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  margin-bottom: 10px;
+  margin-bottom: 12px;
   font-size: 0.875rem;
   line-height: 1.5;
   color: var(--ink-secondary);
@@ -27,11 +27,6 @@ html[data-surface='personal-article'] .pa-crumb-issue:hover {
 html[data-surface='personal-article'] .pa-crumb-topic {
   color: var(--accent);
   font-weight: 620;
-}
-
-html[data-surface='personal-article'] .pa-crumb-meta {
-  color: var(--ink-secondary);
-  font-size: 0.84rem;
 }
 
 html[data-surface='personal-article'] .pa-version-banner {
@@ -143,14 +138,14 @@ html[data-surface='personal-article'] .pa-header {
 }
 
 html[data-surface='personal-article'] .pa-title {
-  margin: 0 0 10px;
+  margin: 0 0 12px;
   font-family: var(--font-sans);
-  font-size: clamp(1.75rem, 2.6vw, 2.625rem);
+  font-size: clamp(1.875rem, 3vw, 2.5rem);
   line-height: 1.26;
   font-weight: 740;
   letter-spacing: -0.025em;
   color: var(--ink);
-  text-wrap: pretty;
+  text-wrap: balance;
 }
 
 html[data-surface='personal-article'] .pa-subtitle {
@@ -162,15 +157,55 @@ html[data-surface='personal-article'] .pa-subtitle {
 }
 
 html[data-surface='personal-article'] .pa-deck {
-  margin: 0 0 18px;
-  padding: 0;
-  border: 0;
-  font-family: var(--font-deck);
-  font-size: 1.09375rem;
-  font-weight: 400;
-  line-height: 1.74;
-  letter-spacing: 0.015em;
+  margin: 0;
+  font-size: 1.125rem;
+  line-height: 1.75;
+  color: var(--ink-deck);
+}
+
+html[data-surface='personal-article'] .pa-byline {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px 20px;
+  font-size: 0.875rem;
   color: var(--ink-secondary);
+  margin-block: 14px 20px;
+}
+
+/* Share one line above the headline on desktop. Keep the byline after
+   the summary in the single-column mobile reading order. */
+@media (min-width: 900px) {
+  html[data-surface='personal-article'] .pa-header {
+    display: grid;
+    grid-template-columns: auto auto;
+    column-gap: 16px;
+    margin-bottom: 20px;
+  }
+
+  .pa-header > * {
+    grid-column: 1 / -1;
+    min-width: 0;
+  }
+
+  .pa-header .pa-crumb {
+    grid-area: 1 / 1;
+  }
+
+  html[data-surface='personal-article'] .pa-byline {
+    grid-area: 1 / 2;
+    justify-content: end;
+    line-height: 1.5;
+    margin: 0 0 12px;
+  }
+}
+
+html[data-surface='personal-article'] .pa-byline a {
+  text-decoration: none;
+}
+
+html[data-surface='personal-article'] .pa-byline a:hover {
+  text-decoration: underline;
 }
 
 /* Narrow-screen collapsible TOC (hidden on desktop >= 900px) */
@@ -211,7 +246,7 @@ html[data-surface='personal-article'] .pa-mobile-toc .pa-toc-list {
   border-top: 1px solid var(--rule);
 }
 
-/* Left-aligned Media, External Card, Chart & Photo Gallery inside right column */
+/* Keep authored image proportions. */
 html[data-surface='personal-article'] .external-source-card {
   max-width: 100%;
   margin: 0 0 24px;
@@ -224,7 +259,7 @@ html[data-surface='personal-article'] .article-cover {
 }
 
 html[data-surface='personal-article'] .article-cover img {
-  border-radius: 8px;
+  border-radius: 4px;
 }
 
 html[data-surface='personal-article'] #tomato-timeline-band .editorial-chart {
@@ -257,29 +292,8 @@ html[data-surface='personal-article'] .prose > :first-child {
   margin-top: 0;
 }
 
-/* Adaptive measure (default): fills right column up to 900px */
-html[data-surface='personal-article'][data-measure='32'] .prose > p,
-html[data-surface='personal-article'][data-measure='32'] .prose > h2,
-html[data-surface='personal-article'][data-measure='32'] .prose > h3,
-html[data-surface='personal-article'][data-measure='32'] .prose > ul,
-html[data-surface='personal-article'][data-measure='32'] .prose > ol,
-html[data-surface='personal-article'][data-measure='32'] .prose > blockquote,
-html[data-surface='personal-article'][data-measure='32'] .prose > details.sidenote {
-  max-width: min(32em, 100%);
-}
-
-html[data-surface='personal-article'][data-measure='36'] .prose > p,
-html[data-surface='personal-article'][data-measure='36'] .prose > h2,
-html[data-surface='personal-article'][data-measure='36'] .prose > h3,
-html[data-surface='personal-article'][data-measure='36'] .prose > ul,
-html[data-surface='personal-article'][data-measure='36'] .prose > ol,
-html[data-surface='personal-article'][data-measure='36'] .prose > blockquote,
-html[data-surface='personal-article'][data-measure='36'] .prose > details.sidenote {
-  max-width: min(36em, 100%);
-}
-
 html[data-surface='personal-article'] .prose p {
-  margin-block: 0 0.95em;
+  margin-block: 0 1.1em;
   text-align: left;
 }
 
@@ -316,7 +330,7 @@ html[data-surface='personal-article'] .prose details.sidenote {
   border-radius: 6px;
 }
 
-/* Article Feedback Section (harmonized with pine-green theme) */
+/* Article feedback */
 html[data-surface='personal-article'] .article-feedback {
   margin-top: 32px;
   padding-top: 20px;
@@ -384,7 +398,7 @@ html[data-surface='personal-article'] .pa-shelf-link:hover {
   text-decoration: underline;
 }
 
-/* Colophon (Sources, Revisions, Prev/Next Pager) aligned to right column */
+/* Sources, revisions and navigation */
 html[data-surface='personal-article'] .article-colophon {
   max-width: 100%;
   margin: 36px 0 0;
@@ -422,8 +436,7 @@ html[data-surface='personal-article'] .site-footer {
 }
 
 html[data-surface='personal-article'] .site-footer .site-shell {
-  max-width: 1360px;
-  width: min(1360px, calc(100% - clamp(48px, 6.5vw, 108px)));
+  max-width: none;
   padding-inline: 0;
 }
 

@@ -7,11 +7,22 @@ import Masthead from '../components/Masthead.astro';
 import type { IssueData } from '../lib/schemas';
 import { SURFACE_COLORS } from '../lib/theme-colors';
 
+// The reading view and the separate shelf share the same palette from the first paint.
+const palette = SURFACE_COLORS.personal;
+const personalDark = `
+  --paper: ${palette.darkBg};
+  --ink: ${palette.darkInk};
+  --ink-secondary: ${palette.darkMuted};
+  --accent: ${palette.darkAccent};
+  --rule: ${palette.darkRule};
+`;
 const prepaintSurfaceCss = `
-  html[data-surface='personal-article'],
-  html[data-surface='personal-article'] body {
-    background-color: ${SURFACE_COLORS.personal.lightBg};
-    color: ${SURFACE_COLORS.personal.lightInk};
+  html[data-surface='personal-article'] {
+    --paper: ${palette.lightBg};
+    --ink: ${palette.lightInk};
+    --ink-secondary: ${palette.lightMuted};
+    --accent: ${palette.lightAccent};
+    --rule: ${palette.lightRule};
   }
   html[data-theme='dark'],
   html[data-theme='dark'] body {
@@ -19,12 +30,7 @@ const prepaintSurfaceCss = `
     color: ${SURFACE_COLORS.demo.darkInk};
     color-scheme: dark;
   }
-  html[data-surface='personal-article'][data-theme='dark'],
-  html[data-surface='personal-article'][data-theme='dark'] body {
-    background-color: ${SURFACE_COLORS.personal.darkBg};
-    color: ${SURFACE_COLORS.personal.darkInk};
-    color-scheme: dark;
-  }
+  html[data-surface='personal-article'][data-theme='dark'] { ${personalDark} }
   @media (prefers-color-scheme: dark) {
     html:not([data-theme='light']),
     html:not([data-theme='light']) body {
@@ -32,12 +38,12 @@ const prepaintSurfaceCss = `
       color: ${SURFACE_COLORS.demo.darkInk};
       color-scheme: dark;
     }
-    html[data-surface='personal-article']:not([data-theme='light']),
-    html[data-surface='personal-article']:not([data-theme='light']) body {
-      background-color: ${SURFACE_COLORS.personal.darkBg};
-      color: ${SURFACE_COLORS.personal.darkInk};
-      color-scheme: dark;
-    }
+    html[data-surface='personal-article']:not([data-theme='light']) { ${personalDark} }
+  }
+  html[data-surface='personal-article'],
+  html[data-surface='personal-article'] body {
+    background-color: var(--paper);
+    color: var(--ink);
   }
 `;
 
@@ -85,6 +91,8 @@ const {
     <script is:inline>
       (function () {
         var root = document.documentElement;
+        // Without JS the directory stays accessible. With JS start in reading mode.
+        if (root.dataset.articleSidebar) root.dataset.articleSidebar = 'collapsed';
         try {
           var theme = window.localStorage.getItem('ol:theme');
           if (theme === 'light' || theme === 'dark' || theme === 'auto') {

@@ -1,6 +1,6 @@
-import { lstatSync, readFileSync } from 'node:fs';
+import { lstatSync, readFileSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
 export type ReasoningEffort = 'none' | 'low' | 'medium' | 'high' | 'max';
 
@@ -25,17 +25,42 @@ export const DEFAULT_HOST = '127.0.0.1';
 export const DEFAULT_BASE_URL = 'https://api.deepseek.com/v1';
 export const DEFAULT_MODEL = 'deepseek-flash';
 
+// src/config 与 dist/config 都以应用目录为基准，避免从不同工作目录启动时改变边界。
+const appRoot = resolve(import.meta.dirname, '../..');
+const repositoryRoot = basename(dirname(appRoot)) === 'apps' ? resolve(appRoot, '../..') : appRoot;
+
+function actualPath(input: string): string {
+  const target = resolve(input);
+  let parent = target;
+  for (;;) {
+    try {
+      return resolve(realpathSync(parent), relative(parent, target));
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT' || parent === dirname(parent)) throw error;
+      parent = dirname(parent);
+    }
+  }
+}
+
+function containsPath(root: string, target: string): boolean {
+  const rel = relative(root, target);
+  return !isAbsolute(rel) && rel !== '..' && !rel.startsWith('..' + sep);
+}
+
 export function resolveDataDir(override?: string, env: NodeJS.ProcessEnv = process.env): string {
-  const candidate = (override ?? env.AI_RADAR_DATA_DIR ?? '').trim();
-  if (candidate) {
-    return resolve(candidate);
-  }
   const home = homedir();
-  if (process.platform === 'darwin') {
-    return join(home, 'Library', 'Application Support', 'Optimal Life AI Radar');
+  const mac = process.platform === 'darwin';
+  const defaultBase = join(home, mac ? 'Library/Application Support' : '.local/share');
+  const defaultDir = mac
+    ? join(defaultBase, 'Optimal Life AI Radar')
+    : join(env.XDG_DATA_HOME?.trim() || defaultBase, 'optimal-life-ai-radar');
+  const target = actualPath((override ?? env.AI_RADAR_DATA_DIR)?.trim() || defaultDir);
+  if (containsPath(repositoryRoot, target)) throw new Error('日报数据必须存放在代码仓库以外');
+  const magazine = actualPath(env.OPTIMAL_LIFE_HOME || join(defaultBase, 'Optimal Life'));
+  if (containsPath(magazine, target) || containsPath(target, magazine)) {
+    throw new Error('日报数据目录与杂志数据目录不能重叠');
   }
-  const xdg = (env.XDG_DATA_HOME ?? '').trim();
-  return join(xdg || join(home, '.local', 'share'), 'optimal-life-ai-radar');
+  return target;
 }
 
 export function resolveServerBindConfig(

@@ -100,6 +100,12 @@ export function buildCodexReadonlyArgs(isolatedDir: string, outputFile: string):
   ];
 }
 
+export class EvaluationInProgressError extends Error {
+  constructor() {
+    super('该条目正在评估中，请稍候。');
+  }
+}
+
 export class CodexEvaluator {
   private readonly codexBin: string;
   private readonly timeoutMs: number;
@@ -113,20 +119,21 @@ export class CodexEvaluator {
     this.timeoutMs = Number.isFinite(rawTimeout) && rawTimeout >= 500 ? Math.min(rawTimeout, 300_000) : 90_000;
   }
 
-  isRunning(itemId: string): boolean {
-    return this.runningItems.has(itemId);
-  }
-
   checkAvailable(): boolean {
     return isCodexCliAvailable(this.codexBin);
   }
 
   async evaluateItem(item: RadarItem, editionDate: string, baseline?: string): Promise<EvaluationRecord> {
-    if (this.runningItems.has(item.itemId)) {
-      throw new Error('该条目正在评估中，请稍候。');
-    }
+    if (this.runningItems.has(item.itemId)) throw new EvaluationInProgressError();
     this.runningItems.add(item.itemId);
+    try {
+      return await this.runEvaluation(item, editionDate, baseline);
+    } finally {
+      this.runningItems.delete(item.itemId);
+    }
+  }
 
+  private async runEvaluation(item: RadarItem, editionDate: string, baseline?: string): Promise<EvaluationRecord> {
     const prompt = buildEvaluationPrompt(item, baseline);
     const envelope = buildCodexReadonlyEnvelope(prompt);
     const evalId = `eval_${randomUUID().replace(/-/g, '').slice(0, 12)}`;
@@ -139,61 +146,19 @@ export class CodexEvaluator {
       const outcome = await this.spawnCodex(args, envelope);
       const durationMs = Date.now() - started;
 
-      if (outcome.kind === 'unavailable') {
-        return {
-          evalId,
-          itemId: item.itemId,
-          editionDate,
-          createdAt: new Date().toISOString(),
-          status: 'unavailable',
-          agent: 'codex-readonly',
-          prompt,
-          error: outcome.error,
-          durationMs,
-        };
-      }
-
-      if (outcome.kind === 'timeout') {
-        return {
-          evalId,
-          itemId: item.itemId,
-          editionDate,
-          createdAt: new Date().toISOString(),
-          status: 'timeout',
-          agent: 'codex-readonly',
-          prompt,
-          error: outcome.error,
-          durationMs,
-        };
-      }
-
-      if (outcome.kind === 'error') {
-        return {
-          evalId,
-          itemId: item.itemId,
-          editionDate,
-          createdAt: new Date().toISOString(),
-          status: 'error',
-          agent: 'codex-readonly',
-          prompt,
-          error: outcome.error,
-          durationMs,
-        };
-      }
-
-      return {
+      const record = {
         evalId,
         itemId: item.itemId,
         editionDate,
         createdAt: new Date().toISOString(),
-        status: 'completed',
-        agent: 'codex-readonly',
+        agent: 'codex-readonly' as const,
         prompt,
-        output: outcome.output,
         durationMs,
       };
+      return outcome.kind === 'ok'
+        ? { ...record, status: 'completed', output: outcome.output }
+        : { ...record, status: outcome.kind, error: outcome.error };
     } finally {
-      this.runningItems.delete(item.itemId);
       rmSync(isolatedDir, { recursive: true, force: true });
     }
   }

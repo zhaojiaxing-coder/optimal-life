@@ -33,24 +33,27 @@ function details(db: DB, slug: string, version: string) {
   return { entry, id: Number(row.id), assets, media, fingerprint };
 }
 
-export function describe(db: DB, slug: string, version: string) {
-  const { id, assets, fingerprint } = details(db, slug, version);
+function describeItem(db: DB, slug: string, item: ReturnType<typeof details>) {
   const records = db
     .prepare(
       `SELECT p.id,p.version_id,p.status,v.version FROM publications p JOIN versions v ON v.id=p.version_id
     WHERE p.slug=? ORDER BY p.id DESC`,
     )
     .all(slug);
-  const status = String(records.find((r) => r.version_id === id)?.status ?? 'private');
+  const status = String(records.find((r) => r.version_id === item.id)?.status ?? 'private');
   const live = records.find((r) => r.status === 'published');
   const next = records.find((r) => r.status === 'pending' || r.status === 'approved');
   return {
     status,
-    assets,
-    token: digest(JSON.stringify([fingerprint, records])),
+    assets: item.assets,
+    token: digest(JSON.stringify([item.fingerprint, records])),
     live: live ? String(live.version) : undefined,
     next: next ? String(next.version) : undefined,
   };
+}
+
+export function describe(db: DB, slug: string, version: string) {
+  return describeItem(db, slug, details(db, slug, version));
 }
 
 // Explicitly project the fields needed by the static page. Never export the private index,
@@ -134,17 +137,17 @@ function removePrevious(root: string, previous: unknown) {
     if (outside(path) !== path || readFileSync(join(path, '.generated'), 'utf8') !== previous)
       return;
     rmSync(path, { recursive: true, force: true });
-  } catch {
-    console.warn('旧精选缓存清理未完成', previous);
+  } catch (error) {
+    console.warn('旧精选缓存清理未完成', previous, error);
   }
 }
 
 export function change(db: DB, root: string, input: Decision) {
   const { slug, version, action, assets, token, confirmed } = decision.parse(input);
   const previous = transaction(db, () => {
-    const state = describe(db, slug, version);
-    if (state.token !== token) throw new ShareConflictError('共享状态已变化，请刷新页面后重试');
     const item = details(db, slug, version);
+    const state = describeItem(db, slug, item);
+    if (state.token !== token) throw new ShareConflictError('共享状态已变化，请刷新页面后重试');
     if (action === 'queue') {
       if (state.next || state.status === 'published')
         throw new ShareConflictError('请先处理已选版本');

@@ -37,16 +37,16 @@ test('私人站 /library/ 文章库：成稿全量排序与筛选、专题原文
 
   await start();
   try {
-    // 1. Homepage PersonalTopBar & private sidebar direct entry to /library/
+    // 1. Homepage PersonalTopBar & issue overview direct entry to /library/
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/');
     const nav = page.locator('.pa-nav');
     for (const label of ['今日', '文章库', '往期', '检索', '书房', '选题书架']) {
       await expect(nav.getByRole('link', { name: label, exact: true })).toBeVisible();
     }
-    const homeSidebarLink = page.locator('.pa-sidebar a[href="/library/"]');
-    await expect(homeSidebarLink).toBeVisible();
-    await homeSidebarLink.click();
+    const homeLibraryLink = page.locator('.pa-issue-meta-links a[href="/library/"]');
+    await expect(homeLibraryLink).toBeVisible();
+    await homeLibraryLink.click();
     await expect(page).toHaveURL('/library/');
     await expect(page.locator('.pa-nav a[aria-current="page"]')).toHaveText('文章库');
     await expect(page.locator('[data-work-card]')).toHaveCount(4);
@@ -79,10 +79,18 @@ test('私人站 /library/ 文章库：成稿全量排序与筛选、专题原文
     expect(pageBodyText).not.toContain('危险协议链接导读不应显示');
     expect(pageBodyText).not.toContain('UNEXPECTED_RAW_BODY_MUST_NOT_APPEAR');
 
-    // Topic filter chip click
+    // 列表先于所有筛选项。选中主题后折回，保留筛选结果和键盘焦点。
+    const filter = page.locator('.lib-filter');
+    await expect(filter).not.toHaveAttribute('open', '');
+    await expect(workCards.first()).toBeInViewport();
+    await filter.locator('summary').click();
     await page.locator('[data-work-topic="家居观察"]').click();
     await expect(page.locator('[data-work-card]:visible')).toHaveCount(2);
     await expect(page.locator('[data-works-count]')).toContainText('已筛选「家居观察」');
+    await expect(filter).not.toHaveAttribute('open', '');
+    await expect(filter.locator('summary')).toBeFocused();
+    await expect(filter.locator('summary')).toContainText('家居观察');
+    await filter.locator('summary').click();
     await page.locator('[data-work-topic=""]').click();
     await expect(page.locator('[data-works-count]')).toContainText('共 ' + expectedWorkCount + ' 篇');
 
@@ -145,7 +153,7 @@ test('私人站 /library/ 文章库：成稿全量排序与筛选、专题原文
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
     expect(
       await page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor),
-    ).toBe('rgb(21, 33, 38)');
+    ).toBe('rgb(16, 23, 34)');
     await assertNoAxeViolations(page, 'library dark');
 
     // Switch back to light for responsive checks

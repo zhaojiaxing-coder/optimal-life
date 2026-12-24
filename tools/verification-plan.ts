@@ -1,7 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 
-
 export interface CommandStep {
   cmd: string;
   args: string[];
@@ -20,6 +19,11 @@ const radarBrowser: Task = {
   steps: [run('tsx', 'tools/radar-browser.test.mjs')],
   after: ['build:ai-radar'],
 };
+const learningE2e: Task = {
+  id: 'test:learning:e2e',
+  steps: [run('playwright', 'test', '--config', 'apps/learning/playwright.config.ts')],
+  after: ['build:learning'],
+};
 
 const UNIT_TASKS: Task[] = [
   { id: 'test:verification', steps: [run('tsx', 'tools/verification.test.ts')] },
@@ -36,6 +40,17 @@ const UNIT_TASKS: Task[] = [
   { id: 'test:unit:edition', steps: [run('tsx', 'apps/magazine/tests/unit/private-edition.ts')] },
   { id: 'test:unit:revision', steps: [run('tsx', 'apps/magazine/tests/unit/private-revision.ts')] },
   { id: 'test:unit:library', steps: [run('tsx', 'apps/magazine/tests/unit/private-library.ts')] },
+  { id: 'build:learning', steps: [run('astro', 'build', '--config', 'apps/learning/astro.config.ts')] },
+  { id: 'test:learning:unit', steps: [run('tsx', 'apps/learning/tests/unit/learning.ts')] },
+  { id: 'astro:sync:learning', steps: [run('astro', 'sync', '--config', 'apps/learning/astro.config.ts')] },
+  {
+    id: 'typecheck:learning',
+    steps: [
+      run('astro', 'check', '--noSync', '--root', 'apps/learning'),
+      run('tsc', '--noEmit', '-p', 'apps/learning/tsconfig.json'),
+    ],
+    after: ['astro:sync:learning'],
+  },
 ];
 
 const GLOBAL_TRIGGERS = [
@@ -82,6 +97,7 @@ export function fullTasks(): Task[] {
     },
     ...UNIT_TASKS,
     radarBrowser,
+    learningE2e,
     {
       id: 'astro:check',
       steps: [run('astro', 'check', '--noSync', '--config', 'apps/magazine/astro.config.ts')],
@@ -104,7 +120,7 @@ export function fastTasks(): Task[] {
   return [
     { id: 'check:boundaries', steps: [run('tsx', 'tools/check-boundaries.ts')] },
     { id: 'validate:content', steps: [run('tsx', 'apps/magazine/cli/validate-content.ts')] },
-    ...UNIT_TASKS.filter(task => task.id !== 'build:ai-radar'),
+    ...UNIT_TASKS.filter(task => task.id !== 'build:ai-radar' && task.id !== 'build:learning'),
     { id: 'astro:sync', steps: [run('astro', 'sync', '--config', 'apps/magazine/astro.config.ts')] },
     { id: 'astro:check', steps: [run('astro', 'check', '--noSync', '--config', 'apps/magazine/astro.config.ts')], after: ['astro:sync'] },
     { id: 'tsc', steps: [run('tsc', '--noEmit')], after: ['astro:sync'] },
@@ -112,26 +128,12 @@ export function fastTasks(): Task[] {
 }
 
 function collectChangedFiles(): string[] {
-  const files = new Set<string>();
-  const status = spawnSync('git', ['status', '--porcelain', '-uall'], { encoding: 'utf8' });
-  if (status.status === 0) {
-    for (const line of status.stdout.split('\n')) {
-      if (!line.trim()) continue;
-      let file = line.slice(3).trim();
-      const arrow = file.indexOf(' -> ');
-      if (arrow !== -1) file = file.slice(arrow + 4);
-      file = file.replace(/^"|"$/g, '');
-      if (file) files.add(file);
-    }
-  }
-  const diff = spawnSync('git', ['diff', '--name-only', 'HEAD'], { encoding: 'utf8' });
-  if (diff.status === 0) {
-    for (const line of diff.stdout.split('\n')) {
-      const file = line.trim();
-      if (file) files.add(file);
-    }
-  }
-  return [...files].filter((file) => {
+  // 保留中文、空格和换行。重命名按删除和新增处理，两侧模块都参与选测。
+  const status = spawnSync('git', ['status', '--porcelain=v1', '-z', '--no-renames', '-uall'], { encoding: 'utf8' });
+  if (status.error) throw status.error;
+  if (status.status !== 0) throw new Error(status.stderr || '无法读取 Git 工作区');
+  const files = status.stdout.split('\0').filter(Boolean).map(record => record.slice(3));
+  return files.filter((file) => {
     if (IGNORED_CHANGES.some((re) => re.test(file))) return false;
     if (file.endsWith('.md') && !file.startsWith('apps/magazine/sites/demo/content/')) return false;
     return true;
@@ -163,6 +165,14 @@ export function changedTasks(files = collectChangedFiles()): { tasks: Task[]; fi
       unitIds.add('build:ai-radar');
       unitIds.add('test:ai-radar');
       unitIds.add('typecheck:ai-radar');
+      continue;
+    }
+    if (file.startsWith('apps/learning/')) {
+      needBoundaryCheck = true;
+      unitIds.add('build:learning');
+      unitIds.add('test:learning:unit');
+      unitIds.add('astro:sync:learning');
+      unitIds.add('typecheck:learning');
       continue;
     }
     if (/\.(?:ts|tsx|astro|mjs|mts|js|jsx|cjs|cts|css)$/.test(file)) {
@@ -280,6 +290,13 @@ export function changedTasks(files = collectChangedFiles()): { tasks: Task[]; fi
     } else if (file === 'apps/magazine/tests/unit/private-library.ts') {
       unitIds.add('test:unit:library');
     } else if (file.startsWith('apps/magazine/sites/private/')) {
+      if (file === 'apps/magazine/sites/private/pages/index.astro' ||
+          file.startsWith('apps/magazine/sites/private/pages/issues/')) {
+        specs.add('apps/magazine/tests/private-home-layout.spec.ts');
+      }
+      if (file.startsWith('apps/magazine/sites/private/pages/works/')) {
+        specs.add('apps/magazine/tests/private-article-layout.spec.ts');
+      }
       needBuildPrivate = true;
       specs.add('apps/magazine/tests/cross-session-reading.spec.ts');
     } else if (
@@ -294,6 +311,7 @@ export function changedTasks(files = collectChangedFiles()): { tasks: Task[]; fi
       file === 'apps/magazine/src/reader/components/ReadingView.astro' ||
       file === 'apps/magazine/src/reader/components/ReadingProgress.astro' ||
       file === 'apps/magazine/src/reader/components/ArticleSidebar.astro' ||
+      file === 'apps/magazine/src/reader/components/ArticleMedia.astro' ||
       file === 'apps/magazine/tests/private-article-layout.spec.ts'
     ) {
       needBuildStatic = true;
@@ -311,7 +329,7 @@ export function changedTasks(files = collectChangedFiles()): { tasks: Task[]; fi
       specs.add('apps/magazine/tests/sample-issue.spec.ts');
       specs.add('apps/magazine/tests/cross-session-reading.spec.ts');
       specs.add('apps/magazine/tests/sharing.spec.ts');
-    } else if (file === 'apps/magazine/src/reader/lib/demo.ts' || file.startsWith('apps/magazine/sites/demo/pages/')) {
+    } else if (file === 'apps/magazine/sites/demo/content.ts' || file.startsWith('apps/magazine/sites/demo/pages/')) {
       needBuildStatic = true;
       specs.add('apps/magazine/tests/sample-issue.spec.ts');
     } else if (file.startsWith('apps/magazine/src/reader/components/')) {
@@ -324,6 +342,9 @@ export function changedTasks(files = collectChangedFiles()): { tasks: Task[]; fi
       unitIds.add('test:unit:library');
       needBuildStatic = true;
       needBuildPrivate = true;
+      if (file === 'apps/magazine/tests/helpers/fixtures.ts') {
+        specs.add('apps/magazine/tests/private-rebuild.spec.ts');
+      }
       for (const spec of [
         'apps/magazine/tests/cross-session-reading.spec.ts',
         'apps/magazine/tests/private-home-layout.spec.ts',
@@ -363,6 +384,7 @@ export function changedTasks(files = collectChangedFiles()): { tasks: Task[]; fi
   }
 
   if (unitIds.has('build:ai-radar')) tasks.push(radarBrowser);
+  if (unitIds.has('build:learning')) tasks.push(learningE2e);
 
   if (needBuildStatic) {
     tasks.push({

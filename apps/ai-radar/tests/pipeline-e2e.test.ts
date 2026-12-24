@@ -398,6 +398,25 @@ printf "只读评估完成：建议在单个测试修复任务上固定基线试
             body: JSON.stringify({ itemId: codexItem.itemId, editionDate: '2026-12-18', baseline }),
           });
           assert.equal((await evaluateWith('测'.repeat(501))).status, 400);
+          // 让两个请求都完成条目查询再竞争评估，同一条目只允许一个 Agent 运行。
+          const getEdition = store.getEdition.bind(store);
+          let release!: () => void;
+          const bothReading = new Promise<void>((resolve) => { release = resolve; });
+          const unblock = setTimeout(release, 5000);
+          let reads = 0;
+          store.getEdition = async (date) => {
+            const edition = await getEdition(date);
+            if (++reads === 2) release();
+            await bothReading;
+            return edition;
+          };
+          try {
+            const replies = await Promise.all([evaluateWith('A'), evaluateWith('B')]);
+            assert.deepEqual(replies.map(r => r.status).sort(), [200, 409]);
+          } finally {
+            clearTimeout(unblock);
+            store.getEdition = getEdition;
+          }
           const comparison = await evaluateWith('  先跑回归测试，再提交人工评审  ');
           assert.equal(comparison.status, 200);
           const result = await comparison.json() as typeof evalPayload;

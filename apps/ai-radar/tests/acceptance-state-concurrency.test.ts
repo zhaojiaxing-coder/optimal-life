@@ -6,7 +6,7 @@ import { createTempDataDir, makeSampleRadarItem } from './helpers/temp-env.js';
 import { RadarStore } from '../src/storage/store.js';
 import { GenerationCoordinator } from '../src/editions/generate-edition.js';
 import { DailyScheduler } from '../src/editions/scheduler.js';
-import type { CandidateRecord, SourceStatus } from '../src/domain/schemas.js';
+import type { CandidateRecord, RunStatus, SourceStatus } from '../src/domain/schemas.js';
 
 function okSource(id: string, fetchedCount = 1): SourceStatus {
   return {
@@ -103,6 +103,41 @@ export async function runAcceptanceStateConcurrencyTests(): Promise<void> {
           await assert.rejects(store.init());
           assert.deepEqual(await store.listEditionDates(), []);
           assert.equal(await store.getLatestRun(), undefined);
+        } finally { temp.cleanup(); }
+      },
+    },
+    {
+      name: '定时检查按日期判断，异常退出后按重试间隔恢复，并发检查只接受一次',
+      fn: async () => {
+        const temp = createTempDataDir();
+        try {
+          const store = new RadarStore(temp.dir);
+          await store.init();
+          let calls = 0;
+          const coordinator = new GenerationCoordinator({
+            store,
+            fetchSources: async () => {
+              calls++;
+              return { candidates: [], sourceResults: [okSource('test')], searchQueries: [] };
+            },
+          });
+          const date = '2026-12-18';
+          const scheduler = new DailyScheduler(store, coordinator);
+          const interrupted: RunStatus = {
+            date, runId: 'run_interrupted', trigger: 'scheduled', mode: 'rules_only',
+            status: 'running', startedAt: new Date().toISOString(), message: '运行中',
+            sourceResults: [], failedSources: [], searchQueries: [],
+          };
+          await store.saveRun(interrupted);
+          assert.equal(await scheduler.tick(date), false);
+          const sevenHoursAgo = new Date(Date.now() - 7 * 3_600_000).toISOString();
+          await store.saveRun({ ...interrupted, startedAt: sevenHoursAgo });
+          const attempts = await Promise.all([scheduler.tick(date), scheduler.tick(date)]);
+          assert.equal(attempts.filter(Boolean).length, 1);
+          await coordinator.triggerRun({ trigger: 'manual', date: '2026-12-17' });
+          assert.equal(await scheduler.tick(date), false);
+          assert.equal(await coordinator.ensureStartupCatchup(date), undefined);
+          assert.equal(calls, 2);
         } finally { temp.cleanup(); }
       },
     },

@@ -19,7 +19,7 @@
     function syncSidebarToggle() {
       if (!(toggleBtn instanceof HTMLButtonElement)) return;
       var collapsed = root.dataset.articleSidebar === 'collapsed';
-      var nextLabel = collapsed ? '展开侧栏' : '收起侧栏';
+      var nextLabel = collapsed ? '展开目录' : '收起目录';
       toggleBtn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
       toggleBtn.setAttribute('title', nextLabel);
       if (toggleLabel instanceof HTMLElement) {

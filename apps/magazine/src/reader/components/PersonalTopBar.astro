@@ -21,7 +21,6 @@ const navLinks = [
 <header class="pa-bar">
   <div class="pa-bar-inner">
     <div class="pa-bar-left">
-      <slot name="bar-start" />
       <a class="pa-brand" href="/" aria-label="高品质生活 首页">
         <svg
           class="pa-brand-mark"
@@ -30,8 +29,7 @@ const navLinks = [
           viewBox="0 0 32 32"
           aria-hidden="true"
         >
-          <rect width="32" height="32" rx="8" fill="currentColor" />
-          <path fill="var(--paper, #f9f7f1)" d="M6 21 16 6h6L12 21zm8 4 9-14 3 5-6 9Z" />
+          <path fill="currentColor" d="M1 27 10 5h10l-9 22zm13 0 9-22h8l-9 22Z" />
         </svg>
         <span>高品质生活</span>
       </a>
@@ -46,10 +44,19 @@ const navLinks = [
           {item.label}
         </a>
       ))}
-      <a href="http://127.0.0.1:4325/" target="_blank" rel="noreferrer">AI 日报</a>
+      <details class="pa-popover pa-more">
+        <summary>更多<svg aria-hidden="true" width="12" height="12" viewBox="0 0 12 12">
+          <path d="m2 4 4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5" />
+        </svg></summary>
+        <div class="pa-popover-panel">
+          <a href="http://127.0.0.1:4326/" target="_blank" rel="noreferrer">学习</a>
+          <a href="http://127.0.0.1:4325/" target="_blank" rel="noreferrer">AI 日报</a>
+        </div>
+      </details>
     </nav>
 
     <div class="pa-actions">
+      <slot name="bar-start" />
       <slot name="actions-start" />
       <ReadingPreferences compact />
       <slot name="actions-end" />

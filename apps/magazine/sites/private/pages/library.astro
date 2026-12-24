@@ -79,32 +79,18 @@ const sourceSummaryText = !sources.available
     data-total-groups={sources.groups.length}
     data-offline-sources={sources.offlineCount}
   >
-    <div class="pa-issue-main lib-main">
-      <div class="pa-crumb">
-        <span class="pa-crumb-topic">私人阅读库</span>
-        <span aria-hidden="true">·</span>
-        <span>成稿 {works.length} 篇</span>
-        {sources.available && (
-          <>
-            <span aria-hidden="true">·</span>
-            <span>专题原文 {sources.totalCount} 条</span>
-          </>
-        )}
-      </div>
-
+    <div class="lib-main">
       <header class="lib-header">
         <h1 class="lib-title">文章库</h1>
-        <p class="lib-subtitle">
-          按主题挑一篇文章，或从下方查找专题原文。样刊和旧稿可在<a href="/issues/">往期</a>回看。
-        </p>
+        <nav class="lib-nav" aria-label="文章库区块">
+          <a href="#works-library">文章 {works.length}</a>
+          <a href="#sources-directory">{sources.available ? `专题原文 ${sources.totalCount}` : '专题原文'}</a>
+          <a href="/issues/">往期</a>
+        </nav>
       </header>
 
       <section id="works-library" class="lib-section" aria-labelledby="works-heading">
-        <div class="section-heading-row">
-          <h2 id="works-heading" class="section-heading">文章列表</h2>
-          <p class="section-subnote" data-works-count>{workSummaryText}</p>
-        </div>
-
+        <h2 id="works-heading" class="sr-only">文章列表</h2>
         {worksUnavailable ? (
           <p class="lib-notice" role="alert">
             阅读库暂不可用，请检查私人数据目录。
@@ -113,31 +99,37 @@ const sourceSummaryText = !sources.available
           <p class="lib-notice">暂无新文章，可以先读<a href="/issues/">往期日刊</a>。</p>
         ) : (
           <>
-            <nav class="lib-filter-bar" aria-label="按主题筛选成稿">
-              <a
-                class="lib-chip"
-                href={sourceQuery ? `/library/?q=${encodeURIComponent(sourceQuery)}` : '/library/'}
-                data-work-topic=""
-                aria-current={!selectedTopic ? 'true' : undefined}
-              >
-                全部 ({works.length})
-              </a>
-              {[...workTopicCounts.entries()].map(([topic, count]) => {
-                const params = new URLSearchParams();
-                params.set('topic', topic);
-                if (sourceQuery) params.set('q', sourceQuery);
-                return (
+            <div class="lib-controls">
+              <details class="lib-filter">
+                <summary>按主题筛选<span data-selected-topic>{selectedTopic || '全部'}</span></summary>
+                <nav class="lib-filter-bar" aria-label="按主题筛选成稿">
                   <a
                     class="lib-chip"
-                    href={`/library/?${params.toString()}`}
-                    data-work-topic={topic}
-                    aria-current={selectedTopic === topic ? 'true' : undefined}
+                    href={sourceQuery ? `/library/?q=${encodeURIComponent(sourceQuery)}` : '/library/'}
+                    data-work-topic=""
+                    aria-current={!selectedTopic ? 'true' : undefined}
                   >
-                    {topic} ({count})
+                    全部 ({works.length})
                   </a>
-                );
-              })}
-            </nav>
+                  {[...workTopicCounts.entries()].map(([topic, count]) => {
+                    const params = new URLSearchParams();
+                    params.set('topic', topic);
+                    if (sourceQuery) params.set('q', sourceQuery);
+                    return (
+                      <a
+                        class="lib-chip"
+                        href={`/library/?${params.toString()}`}
+                        data-work-topic={topic}
+                        aria-current={selectedTopic === topic ? 'true' : undefined}
+                      >
+                        {topic} ({count})
+                      </a>
+                    );
+                  })}
+                </nav>
+              </details>
+              <p class="section-subnote" data-works-count aria-live="polite">{workSummaryText}</p>
+            </div>
 
             <div class="lib-works-grid" data-works-grid>
               {works.map((item) => (
@@ -163,7 +155,7 @@ const sourceSummaryText = !sources.available
                     <p class="lib-work-deck">{item.deck}</p>
                   </div>
                   <a class="card-footer-link" href={`/works/${item.slug}/`}>
-                    阅读全文 <span aria-hidden="true">→</span>
+                    阅读全文
                   </a>
                 </article>
               ))}
@@ -325,54 +317,11 @@ const sourceSummaryText = !sources.available
       </section>
     </div>
 
-    <aside class="pa-sidebar" aria-label="文章库导览">
-      <div class="pa-sidepart">
-        <h2 class="pa-side-heading">库内导览</h2>
-        <nav aria-label="文章库区块">
-          <ul class="pa-issue-nav-list">
-            <li>
-              <a class="pa-issue-nav-link" href="#works-library">
-                <span class="pa-issue-nav-kicker">全文阅读</span>
-                <span class="pa-issue-nav-title">文章列表（{works.length} 篇）</span>
-              </a>
-            </li>
-            <li>
-              <a class="pa-issue-nav-link" href="#sources-directory">
-                <span class="pa-issue-nav-kicker">按方向查找</span>
-                <span class="pa-issue-nav-title">
-                  {sources.available
-                    ? `专题原文（${sources.groups.length} 方向 · ${sources.totalCount} 条）`
-                    : '专题原文（暂不可用）'}
-                </span>
-              </a>
-            </li>
-          </ul>
-        </nav>
-        <div class="pa-issue-meta-links">
-          <a class="pa-all-issues" href="/">← 返回今日日刊</a>
-          <a class="pa-all-issues" href="/shelf">前往选题书架 ↗</a>
-        </div>
-      </div>
-
-      {sources.available && sources.groups.length > 0 && (
-        <div class="pa-sidepart">
-          <h2 class="pa-side-heading">专题方向</h2>
-          <div class="lib-side-topics">
-            {sources.groups.map((group, idx) => (
-              <a
-                class="lib-side-topic"
-                href={`#source-topic-${idx}`}
-                data-source-jump={group.topic}
-                data-target-group={`source-topic-${idx}`}
-              >
-                <span>{group.topic}</span>
-                <span class="lib-pill-count">{group.items.length}</span>
-              </a>
-            ))}
-          </div>
-        </div>
-      )}
-    </aside>
+    <nav class="lib-nav lib-end" aria-label="返回阅读入口">
+      <a href="#works-library">返回文章列表</a>
+      <a href="/">返回今日日刊</a>
+      <a href="/shelf">前往选题书架</a>
+    </nav>
   </div>
 
   <script>
@@ -386,6 +335,8 @@ const sourceSummaryText = !sources.available
 
       const topicChips = Array.from(document.querySelectorAll<HTMLElement>('[data-work-topic]'));
       const workCards = Array.from(document.querySelectorAll<HTMLElement>('[data-work-card]'));
+      const filter = document.querySelector<HTMLDetailsElement>('.lib-filter');
+      const selectedTopicEl = document.querySelector('[data-selected-topic]');
       const worksCountEl = document.querySelector('[data-works-count]');
       const worksEmptyEl = document.querySelector<HTMLElement>('[data-works-empty]');
 
@@ -433,10 +384,16 @@ const sourceSummaryText = !sources.available
           hiddenTopicInput.value = nextTopic;
         }
         syncUrlParam('topic', nextTopic);
+        if (selectedTopicEl) selectedTopicEl.textContent = nextTopic || '全部';
+        if (filter) {
+          filter.open = false;
+          filter.querySelector('summary')?.focus();
+        }
       }
 
       for (const chip of topicChips) {
         chip.addEventListener('click', (ev) => {
+          if (ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
           ev.preventDefault();
           const target = ev.currentTarget;
           if (!(target instanceof HTMLElement)) return;

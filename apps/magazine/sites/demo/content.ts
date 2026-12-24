@@ -1,6 +1,6 @@
 import type { CollectionEntry } from 'astro:content';
 import { getCollection } from 'astro:content';
-import { resolveIssue, type ResolvedIssue } from './content';
+import { resolveIssue, type ResolvedIssue } from '@/lib/content';
 type WorkEntry = CollectionEntry<'works'>;
 
 export async function getAllReadyWorks(): Promise<WorkEntry[]> {

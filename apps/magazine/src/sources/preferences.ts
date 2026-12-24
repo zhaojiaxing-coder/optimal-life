@@ -1,5 +1,5 @@
-import { chmodSync, existsSync } from 'node:fs';
-import { join } from 'node:path';
+import { chmodSync, closeSync, existsSync, mkdirSync, openSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { outside, transaction } from '../storage/database';
 import type { Assessment, Candidate } from './ranking';
@@ -59,10 +59,12 @@ export function changeFeedback(
   now = Date.now(),
 ) {
   const path = file(dir);
+  mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
+  closeSync(openSync(path, 'a', 0o600));
+  chmodSync(path, 0o600);
   const db = new DatabaseSync(path);
   try {
-    chmodSync(path, 0o600);
-    db.exec('PRAGMA busy_timeout=3000');
+    db.exec('PRAGMA busy_timeout=3000; PRAGMA journal_mode=WAL;');
     return transaction(db, () => {
       db.exec(`CREATE TABLE IF NOT EXISTS feedback(
       digest TEXT PRIMARY KEY, features TEXT NOT NULL, vote TEXT CHECK(vote IN ('useful','save','known','shallow','later')),

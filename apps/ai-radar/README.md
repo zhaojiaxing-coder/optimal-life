@@ -20,7 +20,7 @@ pnpm --dir apps/ai-radar run build
 pnpm --dir apps/ai-radar start
 ```
 
-打开 [本机日报](http://127.0.0.1:4325/)。默认只监听本机。启动时检查当天是否需要补生成，运行期间每 5 分钟检查一次本地日期。关掉进程即停止，不安装系统任务。全部失败时保留上期，运行中的服务会间隔至少 6 小时再自动尝试。当天已有一期或确认无更新时，可在页面手动重试。
+打开 [本机日报](http://127.0.0.1:4325/)。默认只监听本机。启动时检查当天是否需要补生成，运行期间每 5 分钟检查一次本地日期。关掉进程即停止，不安装系统任务。全部失败时保留上期，运行中的服务会间隔至少 6 小时再自动尝试。若上次生成意外中断，页面会提示可手动重试，定时检查按上次开始时间计算重试间隔。当天已有一期或确认无更新时，可在页面手动重试。
 
 ## 模型与费用
 
@@ -39,7 +39,7 @@ AI_RADAR_AI_ENV="$HOME/Library/Application Support/Optimal Life/ai.env" pnpm --d
 | `OPTIMAL_LIFE_AI_MODEL` 或 `DEEPSEEK_MODEL` | 默认 `deepseek-flash`，按供应商实际支持的模型配置 |
 | `OPTIMAL_LIFE_AI_EFFORT` | 可不填，按接口能力选用 `none`、`low`、`medium`、`high`、`max` |
 | `AI_RADAR_HOST` 和 `AI_RADAR_PORT` | 默认 `127.0.0.1` 和 `4325`，变更端口后请直接打开新地址，杂志入口指向默认地址 |
-| `AI_RADAR_DATA_DIR` 或 `--data-dir` | 独立数据目录，macOS 默认 `~/Library/Application Support/Optimal Life AI Radar`，Linux 默认 `$XDG_DATA_HOME/optimal-life-ai-radar` 或 `~/.local/share/optimal-life-ai-radar` |
+| `AI_RADAR_DATA_DIR` 或 `--data-dir` | 使用仓外目录，与杂志数据目录不能互相包含。macOS 默认 `~/Library/Application Support/Optimal Life AI Radar`，Linux 默认 `$XDG_DATA_HOME/optimal-life-ai-radar` 或 `~/.local/share/optimal-life-ai-radar` |
 
 ## 信源与筛选
 

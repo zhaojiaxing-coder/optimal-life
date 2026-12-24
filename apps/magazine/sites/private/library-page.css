@@ -9,27 +9,45 @@ html[data-surface='personal-article'] .lib-source-group {
   scroll-margin-top: var(--pa-scroll-offset);
 }
 
-html[data-surface='personal-article'] .lib-header {
-  padding-bottom: 20px;
-  border-bottom: 1px solid var(--rule);
+html[data-surface='personal-article'] .pa-layout--library {
+  max-width: 56rem;
 }
 
-html[data-surface='personal-article'] .lib-title {
-  margin: 0 0 8px;
-  font-family: var(--font-sans);
-  font-size: clamp(1.75rem, 2.5vw, 2.375rem);
-  line-height: 1.25;
-  font-weight: 740;
-  letter-spacing: -0.025em;
-  color: var(--ink);
+.lib-header,
+.lib-controls,
+.lib-nav {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 12px 24px;
 }
 
-html[data-surface='personal-article'] .lib-subtitle {
+.lib-header,
+.lib-controls {
+  justify-content: space-between;
+}
+
+.lib-title {
   margin: 0;
-  font-family: var(--font-deck);
-  font-size: 1.0625rem;
-  line-height: 1.7;
-  color: var(--ink-secondary);
+  font-size: clamp(2rem, 3vw, 2.625rem);
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+}
+
+.lib-nav {
+  font-size: 0.9375rem;
+}
+
+.lib-nav a {
+  text-decoration: none;
+}
+
+.lib-nav a:hover {
+  text-decoration: underline;
+}
+
+.lib-end {
+  margin-top: 40px;
 }
 
 html[data-surface='personal-article'] .lib-section {
@@ -81,60 +99,82 @@ html[data-surface='personal-article'] .lib-notice[hidden] {
   display: none;
 }
 
-/* Topic filter chips for ready works */
-html[data-surface='personal-article'] .lib-filter-bar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-bottom: 18px;
+/* A native disclosure keeps every topic reachable without scripting. */
+.lib-controls {
+  padding: 14px 0;
+  border-block: 1px solid var(--rule);
 }
 
-html[data-surface='personal-article'] .lib-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 36px;
-  padding: 5px 12px;
-  border: 1px solid var(--rule);
-  border-radius: 999px;
-  background-color: var(--paper-subtle);
-  color: var(--ink);
-  font-size: 0.875rem;
+.lib-filter {
+  max-width: 100%;
+}
+
+.lib-filter[open] {
+  flex-basis: 100%;
+}
+
+.lib-filter summary {
+  padding-block: 4px;
+  cursor: pointer;
   font-weight: 550;
-  text-decoration: none;
+  font-size: 0.9375rem;
 }
 
-html[data-surface='personal-article'] .lib-chip:hover {
-  border-color: var(--accent);
-  background-color: var(--accent-tint);
+.lib-filter summary span {
+  margin-left: 12px;
   color: var(--accent);
 }
 
-html[data-surface='personal-article'] .lib-chip[aria-current='true'] {
-  background-color: var(--accent);
-  border-color: var(--accent);
-  color: var(--paper);
-  font-weight: 640;
-}
-
-/* Ready works grid */
-html[data-surface='personal-article'] .lib-works-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
-}
-
-html[data-surface='personal-article'] .lib-work-card {
+.lib-filter-bar {
   display: flex;
-  flex-direction: column;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  padding-top: 12px;
+}
+
+.lib-chip {
+  padding: 6px 10px;
+  border-radius: 5px;
+  color: var(--ink-deck);
+  font-size: 0.9rem;
+  text-decoration: none;
+}
+
+.lib-chip:hover,
+.lib-chip[aria-current='true'] {
+  color: var(--accent);
+  background-color: var(--accent-tint);
+}
+
+.lib-chip[aria-current='true'] {
+  font-weight: 650;
+}
+
+.lib-work-card {
+  display: flex;
+  align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  min-width: 0;
-  padding: 18px 20px;
-  border: 1px solid var(--rule);
-  border-left: 3px solid var(--accent);
-  border-radius: 10px;
-  background-color: var(--paper-subtle);
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  padding-block: 26px;
+  border-bottom: 1px solid var(--rule);
+}
+
+.lib-work-card .lib-work-body {
+  flex: 1 1 34rem;
+}
+
+.lib-work-card .card-footer-link {
+  min-height: 36px;
+  padding: 0;
+  font-size: 0.9rem;
+  font-weight: 550;
+  color: var(--accent);
+  text-decoration: none;
+}
+
+.lib-work-card .card-footer-link:hover {
+  text-decoration: underline;
 }
 
 html[data-surface='personal-article'] .lib-work-card[hidden] {
@@ -166,7 +206,7 @@ html[data-surface='personal-article'] .lib-work-topic {
 html[data-surface='personal-article'] .lib-work-title {
   margin: 0;
   font-family: var(--font-sans);
-  font-size: 1.15rem;
+  font-size: 1.375rem;
   font-weight: 700;
   line-height: 1.4;
   text-wrap: pretty;
@@ -185,10 +225,10 @@ html[data-surface='personal-article'] .lib-work-title a:hover {
 
 html[data-surface='personal-article'] .lib-work-deck {
   margin: 0;
-  font-family: var(--font-deck);
-  font-size: 0.9875rem;
-  line-height: 1.66;
-  color: var(--ink-secondary);
+  color: var(--ink-deck);
+  font-size: 1.025rem;
+  line-height: 1.8;
+  max-width: 46em;
 }
 
 /* Editorial sources controls & quick jump pills */
@@ -421,40 +461,4 @@ html[data-surface='personal-article'] .lib-badge--offline {
 html[data-surface='personal-article'] .lib-badge--external {
   background-color: var(--paper-subtle);
   color: var(--ink-secondary);
-}
-
-/* Sidebar topic quick list */
-html[data-surface='personal-article'] .lib-side-topics {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-html[data-surface='personal-article'] .lib-side-topic {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 4px 9px;
-  border: 1px solid var(--rule);
-  border-radius: 6px;
-  background-color: var(--paper);
-  color: var(--ink);
-  font-size: 0.8rem;
-  text-decoration: none;
-}
-
-html[data-surface='personal-article'] .lib-side-topic:hover {
-  border-color: var(--accent);
-  background-color: var(--accent-tint);
-  color: var(--accent);
-}
-
-@media (max-width: 720px) {
-  html[data-surface='personal-article'] .lib-works-grid {
-    grid-template-columns: 1fr;
-  }
-}
-
-html[data-surface='personal-article'] .pa-layout--library .pa-issue-nav-link {
-  transition: none;
 }

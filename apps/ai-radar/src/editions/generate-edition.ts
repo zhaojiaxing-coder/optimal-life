@@ -3,7 +3,7 @@ import type { JsonLlmClient } from '../ai/openai-client.js';
 import { planActiveSearchQueries } from '../sources/plan-search.js';
 import { curateScoredClusters } from '../selection/curate.js';
 import { DEFAULT_SUBSCRIPTIONS, type SubscriptionSource } from '../sources/subscriptions.js';
-import { clusterAndDeduplicateCandidates } from '../selection/deduplicate.js';
+import { canonicalizeUrl, clusterAndDeduplicateCandidates } from '../selection/deduplicate.js';
 import { MAX_DAILY_ITEMS, selectionPolicy } from '../selection/policy.js';
 import { scoreAndFilterClusters } from '../selection/score.js';
 import { formatLocalDate, normalizeText, redactSecrets } from '../domain/sanitize.js';
@@ -128,8 +128,8 @@ export class GenerationCoordinator {
     if (existingEdition) {
       return undefined;
     }
-    const latestRun = await this.store.getLatestRun();
-    if (latestRun && latestRun.date === date && latestRun.status === 'no_updates') {
+    const latestRun = await this.store.getLatestRun(date);
+    if (latestRun?.status === 'no_updates') {
       return undefined;
     }
     return this.triggerRun({ date, trigger: 'startup' });
@@ -246,20 +246,19 @@ export class GenerationCoordinator {
         },
       };
 
-
       const seenToRecord: SeenEvent[] = curated.items.map((item) => {
         const matchedCluster = scored.find((sc) => sc.cluster.eventKey === item.eventKey)?.cluster;
         return {
           eventKey: item.eventKey,
           canonicalTitle: matchedCluster?.canonicalTitle ?? item.titleZh,
-          canonicalUrl: matchedCluster?.canonicalUrl ?? item.evaluationInput.primaryUrl,
+          canonicalUrl: matchedCluster?.canonicalUrl ?? canonicalizeUrl(item.evaluationInput.primaryUrl),
           versionTag: matchedCluster?.versionTags[matchedCluster.versionTags.length - 1],
           lastReportedDate: date,
           lastContentHash: matchedCluster?.contentHash ?? item.itemId,
           lastEvidenceCount:
             matchedCluster?.nonRepostCount ??
             item.sources.filter((s) => s.role !== 'repost').length,
-          knownUrls: item.sources.map((s) => s.url),
+          knownUrls: item.sources.map((s) => canonicalizeUrl(s.url)),
         };
       });
 

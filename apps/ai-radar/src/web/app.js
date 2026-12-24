@@ -101,6 +101,12 @@ function renderStatusBanner(data) {
   const run = data.latestRun;
   if (!run) return;
 
+  if (run.status === 'running') {
+    banner.classList.add('is-warn');
+    banner.appendChild(el('strong', '', '上次生成中断，可手动重试。'));
+    return;
+  }
+
   if (run.status === 'failed') {
     banner.classList.add('is-error');
     const title = el('strong', '', `巡检异常（${run.date}）：`);

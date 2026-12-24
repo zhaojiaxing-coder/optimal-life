@@ -158,14 +158,9 @@ export class RadarStore {
     });
   }
 
-  async getLatestRun(): Promise<RunStatus | undefined> {
-    return withFileMutex(this.runsFile, () => {
-      const store = readJsonValidatedSync(this.runsFile, RunsStoreSchema, () => ({
-        version: 1 as const,
-        runs: [],
-      }));
-      return store.runs[0];
-    });
+  async getLatestRun(date?: string): Promise<RunStatus | undefined> {
+    const runs = await this.listRuns();
+    return date === undefined ? runs[0] : runs.find(run => run.date === date);
   }
 
   async listRuns(): Promise<RunStatus[]> {

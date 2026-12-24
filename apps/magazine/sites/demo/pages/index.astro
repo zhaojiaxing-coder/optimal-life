@@ -1,5 +1,5 @@
 ---
 import IssueView from '@/components/IssueView.astro';
-import { getLatestIssuedIssue } from '@/lib/demo';
+import { getLatestIssuedIssue } from '@demo/content';
 ---
 <IssueView resolved={await getLatestIssuedIssue()} />

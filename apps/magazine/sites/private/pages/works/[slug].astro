@@ -66,6 +66,20 @@ const page=read(db=>{
 });
 if(!page) return Astro.rewrite('/404');
 const {entry,current,resolvedIssue,isOriginalIssue,latestNumber,allWorks}=page;
+// Repair literal emphasis markers next to Chinese text at display time.
+// The stored HTML and private reading database remain unchanged.
+const displayHtml = entry.html.replace(
+  /(<p\b[^>]*>)([\s\S]*?)(<\/p>)/giu,
+  (_match, open: string, body: string, close: string) =>
+    open +
+    body
+      .replace(/(<[^>]*>|[^<]+)/gu, (part: string) =>
+        part.startsWith('<')
+          ? part
+          : part.replace(/\*\*([^*\n]+?)\*\*/gu, '<strong>$1</strong>'),
+      ) +
+    close,
+);
 let preference='';
 try {
   const root=home();
@@ -144,7 +158,7 @@ try { saved=study(db=>!!db.prepare('SELECT 1 FROM favorites WHERE slug=?').get(s
       </a>
     </aside>
   )}
-  <Fragment set:html={entry.html} />
+  <Fragment set:html={displayHtml} />
   {preference && (
     <aside slot="after-prose" class="article-feedback" aria-label="文章阅读反馈">
       <link rel="stylesheet" href="/feedback.css" />

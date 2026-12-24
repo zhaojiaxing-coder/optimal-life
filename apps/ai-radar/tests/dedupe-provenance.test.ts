@@ -360,6 +360,13 @@ export async function runDedupeProvenanceTests(): Promise<void> {
         );
         assert.equal(day2WithCounter[0]?.suppressDuplicate, false);
         assert.ok(day2WithCounter[0]?.incrementalNote?.includes('2026-12-17'));
+
+        // 旧日报保存的是原始链接，同一条反例换了 URL 写法仍然属于旧闻。
+        const reports = day2WithCounter[0]!.candidates.map(({ candidate }) => candidate);
+        const history = [{ ...seenYesterday[0]!, knownUrls: [
+          oldCand.url, 'https://NEWS.ycombinator.com/item/?id=888777',
+        ] }];
+        assert.equal(clusterAndDeduplicateCandidates(reports, history)[0]?.suppressDuplicate, true);
       },
     },
     {

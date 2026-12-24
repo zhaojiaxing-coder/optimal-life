@@ -390,6 +390,22 @@ try {
   assert.equal(fatalScreen.ranked.length, 0);
   assert.equal(fatalScreen.skipped.length, 2);
   assert.ok(!JSON.stringify(fatalScreen).includes('secret-test-key'));
+
+  // Malformed JSON from provider is wrapped as retryable LlmError.
+  globalThis.fetch = async () =>
+    new Response(
+      JSON.stringify({ choices: [{ message: { content: '{not-valid-json' } }] }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } },
+    );
+  await assert.rejects(
+    () => client.infer(modelInput(article, excerpts)),
+    (err: unknown) => err instanceof LlmError && !err.fatal,
+  );
+  globalThis.fetch = async () => new Response('not-json-body', { status: 200 });
+  await assert.rejects(
+    () => client.infer(modelInput(article, excerpts)),
+    (err: unknown) => err instanceof LlmError && !err.fatal,
+  );
 } finally {
   globalThis.fetch = originalFetch;
   rmSync(dir, { recursive: true, force: true });

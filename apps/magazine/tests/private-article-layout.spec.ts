@@ -58,10 +58,16 @@ async function prepareArticle(request: APIRequestContext, port: string) {
           verifiedAt: '2026-12-17',
         },
       ],
-      body: `第一段正文用于验证首段位置与左对齐宽排效果，确认在 1440 桌面视口下无需滚动即可顺畅进入阅读。\n\n## 排练室的签到记录\n\n第二段正文展开具体观察，配合左侧常驻目录进行章节定位与高亮验证。`,
+      body: `第一段正文用于验证首段位置与左对齐宽排效果，确认在 1440 桌面视口下无需滚动即可顺畅进入阅读。\n\n## 排练室的签到记录\n\n第二段正文展开具体观察，配合左侧常驻目录进行章节定位与高亮验证。\n\n**这段重点内容。**接下来的正文继续解释。`,
     }),
   );
   await importFolder(db, root, synthDir);
+  const importedHtml = db
+    .prepare('SELECT id,html FROM versions WHERE slug=? AND version=?')
+    .get('feedback-sample', '1.0') as { id: number; html: string } | undefined;
+  if (!importedHtml || !importedHtml.html.includes('**这段重点内容。**')) {
+    throw new Error('Markdown emphasis fixture did not retain its raw delimiter');
+  }
   db.close();
 
   await start();
@@ -77,13 +83,15 @@ test.describe('文章页桌面排版、偏好、反馈和无障碍', () => {
     test.setTimeout(90_000);
     const cleanup = await prepareArticle(request, port);
     try {
-      // 1. 1440×900 text-only essay: swapped A layout geometry, y < 390, prose width 850–920px, left alignment.
+      // 1. 1440×900 text-only essay: 默认聚焦正文，目录按需打开，标题、导语、正文沿同一条线排布。
       await page.setViewportSize({ width: 1440, height: 900 });
       await page.goto('/works/morning-route-two-streets/?issue=1');
 
       await expect(page.locator('html')).toHaveAttribute('data-surface', 'personal-article');
       await expect(page.locator('html')).toHaveAttribute('data-measure', 'auto');
-      await expect(page.locator('html')).toHaveAttribute('data-article-sidebar', 'expanded');
+      await expect(page.locator('html')).toHaveAttribute('data-article-sidebar', 'collapsed');
+      await expect(page.locator('#pa-article-sidebar')).toBeHidden();
+      await expect(page.locator('.pa-header .pa-byline')).toBeVisible();
 
       // Compact top bar checks + sidebar toggle button attributes
       const nav = page.locator('.pa-nav');
@@ -92,8 +100,11 @@ test.describe('文章页桌面排版、偏好、反馈和无障碍', () => {
       }
       const sidebarToggle = page.locator('[data-sidebar-toggle]');
       await expect(sidebarToggle).toBeVisible();
-      await expect(sidebarToggle).toHaveAccessibleName('收起侧栏');
-      await expect(sidebarToggle).toHaveAttribute('title', '收起侧栏');
+      await expect(sidebarToggle).toHaveAccessibleName('展开目录');
+      await sidebarToggle.click();
+      await expect(page.locator('#pa-article-sidebar')).toBeVisible();
+      await expect(sidebarToggle).toHaveAccessibleName('收起目录');
+      await expect(sidebarToggle).toHaveAttribute('title', '收起目录');
       await expect(sidebarToggle).toHaveAttribute('aria-controls', 'pa-article-sidebar');
       await expect(sidebarToggle).toHaveAttribute('aria-expanded', 'true');
       await expect(sidebarToggle.locator('svg')).toHaveAttribute('aria-hidden', 'true');
@@ -141,12 +152,12 @@ test.describe('文章页桌面排版、偏好、反馈和无障碍', () => {
       expect(Math.abs(metrics1440.titleX - metrics1440.firstPX)).toBeLessThanOrEqual(2);
       expect(metrics1440.textAlign).toBe('left');
       expect(metrics1440.firstPY).toBeLessThan(390);
-      expect(metrics1440.firstPWidth).toBeGreaterThanOrEqual(850);
-      expect(metrics1440.firstPWidth).toBeLessThanOrEqual(920);
+      expect(metrics1440.firstPWidth).toBeGreaterThanOrEqual(680);
+      expect(metrics1440.firstPWidth).toBeLessThanOrEqual(760);
       expect(metrics1440.scrollWidth).toBeLessThanOrEqual(metrics1440.innerWidth + 1);
-      expect(metrics1440.bgLight).toBe('rgb(249, 247, 241)');
-      expect(metrics1440.bodyBgLight).toBe('rgb(249, 247, 241)');
-      expect(metrics1440.barBgLight).toBe('rgb(249, 247, 241)');
+      expect(metrics1440.bgLight).toBe('rgb(255, 255, 255)');
+      expect(metrics1440.bodyBgLight).toBe('rgb(255, 255, 255)');
+      expect(metrics1440.barBgLight).toBe('rgb(255, 255, 255)');
 
       // 2. Left sidebar: TOC jump & active highlight, sources summary, other issue articles preserving ?issue=1.
       const tocLinks = page.locator('.pa-side-toc [data-toc-link]');
@@ -182,32 +193,32 @@ test.describe('文章页桌面排版、偏好、反馈和无障碍', () => {
         pRect: document.querySelector('.prose > p')!.getBoundingClientRect().toJSON(),
       }));
       expect(Math.abs(m32.titleX - m32.pRect.x)).toBeLessThanOrEqual(2);
-      expect(m32.pRect.width).toBeLessThan(metrics1440.firstPWidth - 150);
+      expect(m32.pRect.width).toBeCloseTo(32 * 20, 0);
 
       await prefsDetails.locator('[data-pref-key="measure"][data-pref-value="36"]').click();
       const m36Width = await page.evaluate(
         () => document.querySelector('.prose > p')!.getBoundingClientRect().width,
       );
       expect(m36Width).toBeGreaterThan(m32.pRect.width);
-      expect(m36Width).toBeLessThan(metrics1440.firstPWidth - 50);
+      expect(m36Width).toBeCloseTo(36 * 20, 0);
 
       await prefsDetails.locator('[data-pref-key="measure"][data-pref-value="auto"]').click();
       const mAutoWidth = await page.evaluate(
         () => document.querySelector('.prose > p')!.getBoundingClientRect().width,
       );
-      expect(mAutoWidth).toBeGreaterThanOrEqual(850);
+      expect(mAutoWidth).toBeCloseTo(metrics1440.firstPWidth, 0);
 
       // Night mode switch + reload pre-paint check
       await prefsDetails.locator('[data-pref-key="theme"][data-pref-value="dark"]').click();
       await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
       expect(
         await page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor),
-      ).toBe('rgb(21, 33, 38)');
+      ).toBe('rgb(16, 23, 34)');
       await page.reload();
       await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
       expect(
         await page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor),
-      ).toBe('rgb(21, 33, 38)');
+      ).toBe('rgb(16, 23, 34)');
 
       // Axe accessibility check in dark mode on text-only essay (including WCAG 2.1 A/AA)
       await assertNoAxeViolations(page, 'article dark essay');
@@ -271,6 +282,8 @@ test.describe('文章页桌面排版、偏好、反馈和无障碍', () => {
       await page.goto('/works/feedback-sample/');
       const fb = page.locator('.article-feedback');
       await expect(fb).toBeVisible();
+      await expect(page.locator('.prose')).not.toContainText('**');
+      await expect(page.locator('.prose strong')).toHaveText('这段重点内容。');
       await fb.getByRole('button', { name: '很有收获' }).click();
       await expect(fb.getByRole('button', { name: '很有收获' })).toHaveAttribute(
         'aria-pressed',
@@ -328,10 +341,10 @@ test.describe('文章页桌面排版、偏好、反馈和无障碍', () => {
         };
       });
 
-      expect(metrics1920.layoutWidth).toBeGreaterThanOrEqual(1580);
-      expect(metrics1920.layoutWidth).toBeLessThanOrEqual(1660);
-      expect(metrics1920.firstPWidth).toBeGreaterThanOrEqual(1080);
-      expect(metrics1920.firstPWidth).toBeLessThanOrEqual(1130);
+      expect(metrics1920.layoutWidth).toBeGreaterThanOrEqual(1080);
+      expect(metrics1920.layoutWidth).toBeLessThanOrEqual(1280);
+      expect(metrics1920.firstPWidth).toBeGreaterThanOrEqual(680);
+      expect(metrics1920.firstPWidth).toBeLessThanOrEqual(760);
       expect(metrics1920.sidebarRight).toBeLessThan(metrics1920.articleX);
       expect(metrics1920.sidebarWidth / metrics1920.layoutWidth).toBeGreaterThanOrEqual(0.2);
       expect(metrics1920.sidebarWidth / metrics1920.layoutWidth).toBeLessThanOrEqual(0.3);
@@ -342,7 +355,7 @@ test.describe('文章页桌面排版、偏好、反馈和无障碍', () => {
       expect(Math.abs(metrics1920.titleX - metrics1920.deckX)).toBeLessThanOrEqual(2);
       expect(Math.abs(metrics1920.titleX - metrics1920.firstPX)).toBeLessThanOrEqual(2);
       expect(metrics1920.textAlign).toBe('left');
-      expect(metrics1920.titleFontSize).toBeGreaterThan(metrics1440.titleFontSize);
+      expect(metrics1920.titleFontSize).toBeGreaterThanOrEqual(metrics1440.titleFontSize);
       expect(metrics1920.firstPY).toBeLessThan(390);
       expect(metrics1920.scrollWidth).toBeLessThanOrEqual(metrics1920.innerWidth + 1);
 
@@ -356,14 +369,14 @@ test.describe('文章页桌面排版、偏好、反馈和无障碍', () => {
         pRect: document.querySelector('.prose > p')!.getBoundingClientRect().toJSON(),
       }));
       expect(Math.abs(w32.titleX - w32.pRect.x)).toBeLessThanOrEqual(2);
-      expect(w32.pRect.width).toBeLessThan(metrics1920.firstPWidth - 300);
+      expect(w32.pRect.width).toBeCloseTo(32 * 20, 0);
 
       await prefs1920.locator('[data-pref-key="measure"][data-pref-value="36"]').click();
       const w36Width = await page.evaluate(
         () => document.querySelector('.prose > p')!.getBoundingClientRect().width,
       );
       expect(w36Width).toBeGreaterThan(w32.pRect.width);
-      expect(w36Width).toBeLessThan(metrics1920.firstPWidth - 200);
+      expect(w36Width).toBeCloseTo(36 * 20, 0);
 
       await prefs1920.locator('[data-pref-key="measure"][data-pref-value="auto"]').click();
       for (const expectedSize of ['18', '20', '22']) {
@@ -490,6 +503,11 @@ test.describe('侧栏折叠、跨页记忆、首屏主题与存储失败', () =>
       await page.setViewportSize({ width: 1440, height: 900 });
       await page.goto('/works/morning-route-two-streets/?issue=1');
 
+      const toggleBtn = page.locator('[data-sidebar-toggle]');
+      await expect(page.locator('#pa-article-sidebar')).toBeHidden();
+      await toggleBtn.click();
+      await expect(page.locator('#pa-article-sidebar')).toBeVisible();
+      await expect(page.locator('.pa-related-card svg')).toHaveCount(0);
       // Original TOC inside sidebar remains independently collapsible before collapsing sidebar
       const desktopToc = page.locator('.pa-toc-details');
       await expect(desktopToc).toHaveAttribute('open', '');
@@ -499,14 +517,13 @@ test.describe('侧栏折叠、跨页记忆、首屏主题与存储失败', () =>
       await expect(desktopToc).toHaveAttribute('open', '');
 
       // Keyboard Enter collapses sidebar; Space expands back; focus stays on toggle button and zero focusable elements remain in hidden sidebar
-      const toggleBtn = page.locator('[data-sidebar-toggle]');
       await toggleBtn.focus();
       await page.keyboard.press('Enter');
       await expect(page.locator('html')).toHaveAttribute('data-article-sidebar', 'collapsed');
       await expect(toggleBtn).toBeFocused();
       await expect(toggleBtn).toHaveAttribute('aria-expanded', 'false');
-      await expect(toggleBtn).toHaveAttribute('title', '展开侧栏');
-      await expect(toggleBtn).toHaveAccessibleName('展开侧栏');
+      await expect(toggleBtn).toHaveAttribute('title', '展开目录');
+      await expect(toggleBtn).toHaveAccessibleName('展开目录');
       await expect(page.locator('#pa-article-sidebar')).toBeHidden();
       const hiddenFocusableCount = await page.evaluate(() => {
         const sb = document.getElementById('pa-article-sidebar')!;
@@ -515,7 +532,7 @@ test.describe('侧栏折叠、跨页记忆、首屏主题与存储失败', () =>
       });
       expect(hiddenFocusableCount).toBe(0);
 
-      // Collapsed 1440x900 single-column geometry: 1000-1060px width, centered, aligned title/deck/prose/colophon
+      // Collapsed 1440x900 single-column geometry: 34–38 full-width characters, centered, aligned title/deck/prose/colophon
       const collapsed1440 = await page.evaluate(() => {
         const article = document.querySelector('.pa-article')!.getBoundingClientRect();
         const title = document.querySelector('.pa-title')!.getBoundingClientRect();
@@ -535,10 +552,10 @@ test.describe('侧栏折叠、跨页记忆、首屏主题与存储失败', () =>
           innerWidth: window.innerWidth,
         };
       });
-      expect(collapsed1440.articleWidth).toBeGreaterThanOrEqual(1000);
-      expect(collapsed1440.articleWidth).toBeLessThanOrEqual(1060);
-      expect(collapsed1440.firstPWidth).toBeGreaterThanOrEqual(1000);
-      expect(collapsed1440.firstPWidth).toBeLessThanOrEqual(1060);
+      expect(collapsed1440.articleWidth).toBeGreaterThanOrEqual(680);
+      expect(collapsed1440.articleWidth).toBeLessThanOrEqual(760);
+      expect(collapsed1440.firstPWidth).toBeGreaterThanOrEqual(680);
+      expect(collapsed1440.firstPWidth).toBeLessThanOrEqual(760);
       expect(Math.abs(collapsed1440.articleLeft - (1440 - collapsed1440.articleRight))).toBeLessThanOrEqual(2);
       expect(Math.abs(collapsed1440.titleX - collapsed1440.deckX)).toBeLessThanOrEqual(2);
       expect(Math.abs(collapsed1440.titleX - collapsed1440.firstPX)).toBeLessThanOrEqual(2);
@@ -571,7 +588,7 @@ test.describe('侧栏折叠、跨页记忆、首屏主题与存储失败', () =>
       await collapsedPrefs.locator('[data-pref-key="measure"][data-pref-value="auto"]').click();
       await page.keyboard.press('Escape');
 
-      // Collapsed Axe checks in light (#f9f7f1) & dark (#152126) on feedback-sample and tomato-chilling-comparison
+      // Collapsed Axe checks in light (#ffffff) & dark (#101722) on feedback-sample and tomato-chilling-comparison
       await page.goto('/works/feedback-sample/');
       await expect(page.locator('html')).toHaveAttribute('data-article-sidebar', 'collapsed');
       await expect(page.locator('#pa-article-sidebar')).toBeHidden();
@@ -647,18 +664,19 @@ test.describe('侧栏折叠、跨页记忆、首屏主题与存储失败', () =>
         expect(await isSnippetVisible(beforeSnippet!)).toBe(true);
       }
 
-      // 1024x768 collapsed uses spacious single-column width (>900px) & passes Axe
+      // 1024x768 collapsed keeps a readable measure & passes Axe
       await page.setViewportSize({ width: 1024, height: 768 });
       const c1024 = await page.evaluate(() => ({
         articleWidth: document.querySelector('.pa-article')!.getBoundingClientRect().width,
         scrollWidth: document.documentElement.scrollWidth,
         innerWidth: window.innerWidth,
       }));
-      expect(c1024.articleWidth).toBeGreaterThan(900);
+      expect(c1024.articleWidth).toBeGreaterThanOrEqual(680);
+      expect(c1024.articleWidth).toBeLessThanOrEqual(760);
       expect(c1024.scrollWidth).toBeLessThanOrEqual(c1024.innerWidth + 1);
       await assertNoAxeViolations(page, 'collapsed 1024');
 
-      // 1920x1080 collapsed: avoids ultra-long lines (1080-1140px), centered, 32/36 centered, Axe pass
+      // 1920x1080 collapsed: keeps the same measure on wide screens, centered, 32/36 centered, Axe pass
       await page.setViewportSize({ width: 1920, height: 1080 });
       await page.goto('/works/morning-route-two-streets/?issue=1');
       const c1920 = await page.evaluate(() => {
@@ -671,8 +689,8 @@ test.describe('侧栏折叠、跨页记忆、首屏主题与存储失败', () =>
           innerWidth: window.innerWidth,
         };
       });
-      expect(c1920.articleWidth).toBeGreaterThanOrEqual(1080);
-      expect(c1920.articleWidth).toBeLessThanOrEqual(1140);
+      expect(c1920.articleWidth).toBeGreaterThanOrEqual(680);
+      expect(c1920.articleWidth).toBeLessThanOrEqual(760);
       expect(Math.abs(c1920.articleLeft - (1920 - c1920.articleRight))).toBeLessThanOrEqual(2);
       expect(c1920.scrollWidth).toBeLessThanOrEqual(c1920.innerWidth + 1);
       await collapsedPrefs.locator('summary').click();
@@ -690,10 +708,10 @@ test.describe('侧栏折叠、跨页记忆、首屏主题与存储失败', () =>
       await page.goto('/');
       await expect(page.locator('html')).not.toHaveAttribute('data-article-sidebar', 'collapsed');
       await expect(page.locator('[data-sidebar-toggle]')).toHaveCount(0);
-      await expect(page.locator('.pa-sidebar')).toBeVisible();
+      await expect(page.locator('.pa-issue-toc > summary')).toBeVisible();
       await page.goto('/issues/1/');
       await expect(page.locator('html')).not.toHaveAttribute('data-article-sidebar', 'collapsed');
-      await expect(page.locator('.pa-sidebar')).toBeVisible();
+      await expect(page.locator('.pa-issue-toc > summary')).toBeVisible();
 
       // Mobile (390x844) ignores collapsed article sidebar preference: no invalid toggle button, mobile TOC + bottom sidebar visible
       await page.setViewportSize({ width: 390, height: 844 });
@@ -709,11 +727,11 @@ test.describe('侧栏折叠、跨页记忆、首屏主题与存储失败', () =>
       await expect(page.locator('html')).toHaveAttribute('data-article-sidebar', 'expanded');
       await expect(page.locator('#pa-article-sidebar')).toBeVisible();
 
-      // First-frame pre-paint check on personal article (light #f9f7f1, dark #152126, collapsed state pre-restored)
+      // First-frame pre-paint check on personal article (light #ffffff, dark #101722, collapsed state pre-restored)
       for (const scenario of [
-        { colorScheme: 'light' as const, theme: 'auto', sidebar: 'expanded', expectedBg: 'rgb(249, 247, 241)' },
-        { colorScheme: 'light' as const, theme: 'light', sidebar: 'collapsed', expectedBg: 'rgb(249, 247, 241)' },
-        { colorScheme: 'light' as const, theme: 'dark', sidebar: 'collapsed', expectedBg: 'rgb(21, 33, 38)' },
+        { colorScheme: 'light' as const, theme: 'auto', sidebar: 'expanded', expectedBg: 'rgb(255, 255, 255)' },
+        { colorScheme: 'light' as const, theme: 'light', sidebar: 'collapsed', expectedBg: 'rgb(255, 255, 255)' },
+        { colorScheme: 'light' as const, theme: 'dark', sidebar: 'collapsed', expectedBg: 'rgb(16, 23, 34)' },
       ]) {
         const ffCtx = await browser.newContext({
           baseURL,
@@ -770,12 +788,13 @@ test.describe('侧栏折叠、跨页记忆、首屏主题与存储失败', () =>
       const blockedErrors: Error[] = [];
       blockedPage.on('pageerror', (err) => blockedErrors.push(err));
       await blockedPage.goto('/works/morning-route-two-streets/?issue=1');
-      await blockedPage.locator('[data-sidebar-toggle]').click();
       await expect(blockedPage.locator('html')).toHaveAttribute('data-article-sidebar', 'collapsed');
       await expect(blockedPage.locator('#pa-article-sidebar')).toBeHidden();
       await blockedPage.locator('[data-sidebar-toggle]').click();
       await expect(blockedPage.locator('html')).toHaveAttribute('data-article-sidebar', 'expanded');
       await expect(blockedPage.locator('#pa-article-sidebar')).toBeVisible();
+      await blockedPage.locator('[data-sidebar-toggle]').click();
+      await expect(blockedPage.locator('#pa-article-sidebar')).toBeHidden();
       expect(blockedErrors).toHaveLength(0);
       await blockedCtx.close();
 

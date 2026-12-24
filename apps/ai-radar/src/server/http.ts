@@ -14,7 +14,7 @@ import {
 } from '../domain/schemas.js';
 import { formatLocalDate, redactSecrets } from '../domain/sanitize.js';
 import { buildEvaluationPrompt } from '../evaluation/prompt-builder.js';
-import type { CodexEvaluator } from '../evaluation/codex-evaluator.js';
+import { EvaluationInProgressError, type CodexEvaluator } from '../evaluation/codex-evaluator.js';
 import type { GenerationCoordinator } from '../editions/generate-edition.js';
 import type { RadarStore } from '../storage/store.js';
 
@@ -257,7 +257,6 @@ export function createRadarHttpServer(deps: RadarServerDeps): Server {
           }
         }
 
-        const activeRun = deps.coordinator.getActiveRun() ?? null;
         const dates = await deps.store.listEditionDates();
         const selectedDate = requestedDate ?? dates[0];
         const edition = selectedDate ? await deps.store.getEdition(selectedDate) : undefined;
@@ -280,7 +279,7 @@ export function createRadarHttpServer(deps: RadarServerDeps): Server {
           selectedDate: edition?.date ?? null,
           edition: edition ?? null,
           latestRun: latestRun ?? null,
-          activeRun,
+          activeRun: deps.coordinator.getActiveRun() ?? null,
           favorites,
           recentEvaluations: recentEvaluations.slice(0, RECENT_EVALUATIONS),
           evaluationPrompts,
@@ -386,10 +385,6 @@ export function createRadarHttpServer(deps: RadarServerDeps): Server {
           sendJson(res, 400, { error: '评估参数不合法', details: parsed.error.issues });
           return;
         }
-        if (deps.evaluator.isRunning(parsed.data.itemId)) {
-          sendJson(res, 409, { error: '该条目正在评估中，请稍候。' });
-          return;
-        }
         const target = await findItemForEvaluation(
           deps.store,
           parsed.data.itemId,
@@ -411,7 +406,7 @@ export function createRadarHttpServer(deps: RadarServerDeps): Server {
 
       sendJson(res, 404, { error: '接口不存在' });
     } catch (error) {
-      const status = (error as { statusCode?: number }).statusCode ?? 500;
+      const status = error instanceof EvaluationInProgressError ? 409 : (error as { statusCode?: number }).statusCode ?? 500;
       const message = redactSecrets(error instanceof Error ? error.message : String(error));
       sendJson(res, status, { error: message });
     }

@@ -91,7 +91,14 @@ try {
         },
       });
     }
+    await store.saveRun({
+      runId: 'run_interrupted', date: '2026-12-19', trigger: 'scheduled', mode: 'rules_only',
+      status: 'running', startedAt: '2026-12-19T00:00:00Z', message: '上次生成',
+      sourceResults: [], failedSources: [], searchQueries: [],
+    });
     inStartup = false;
+    await page.getByText('上次生成中断，可手动重试。').waitFor();
+    assert.equal(await page.locator('#refresh-btn').isEnabled(), true);
     await page
       .getByText('只读代码审查能否找出跨模块改动的风险？', { exact: true })
       .first()

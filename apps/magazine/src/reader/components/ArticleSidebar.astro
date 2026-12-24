@@ -17,16 +17,6 @@ const isPinnedInIssue = Boolean(
 const otherIssueSlots = resolvedIssue
   ? resolvedIssue.orderedSlots.filter((s) => s.work.data.slug !== work.slug)
   : [];
-
-const slotVariant = (slotKey: string, idx: number) => {
-  const map: Record<string, number> = {
-    leadWork: 0,
-    knowledgeWork: 1,
-    discoveryWork: 2,
-    artWork: 3,
-  };
-  return map[slotKey] ?? idx % 4;
-};
 ---
 
 <aside id="pa-article-sidebar" class="pa-sidebar" aria-label="目录与文章信息">
@@ -222,17 +212,16 @@ const slotVariant = (slotKey: string, idx: number) => {
         <span class="pa-issue-count">另 {otherIssueSlots.length} 篇</span>
       </div>
       <ul class="pa-related-list">
-        {otherIssueSlots.map((slot, idx) => {
+        {otherIssueSlots.map((slot) => {
           const thumbSrc =
             slot.work.data.cover?.src ?? slot.work.data.photos?.[0]?.src;
-          const variant = slotVariant(slot.slotKey, idx);
           return (
             <li>
               <a
                 class="pa-related-card"
                 href={`/works/${slot.work.data.slug}/${issueQuery}`}
               >
-                {thumbSrc ? (
+                {thumbSrc && (
                   <img
                     class="pa-related-thumb"
                     src={thumbSrc}
@@ -241,113 +230,6 @@ const slotVariant = (slotKey: string, idx: number) => {
                     height="58"
                     decoding="async"
                   />
-                ) : (
-                  <svg
-                    class="pa-related-thumb"
-                    viewBox="0 0 160 114"
-                    preserveAspectRatio="xMidYMid slice"
-                    aria-hidden="true"
-                  >
-                    {variant === 0 && (
-                      <>
-                        <rect width="160" height="114" fill="#b4d3fa" />
-                        <path fill="#4380cf" d="M0 88L160 20v94H0z" />
-                        <g transform="rotate(-12 78 58)">
-                          <path fill="#f6f7ed" d="M35 15h93v84H35z" />
-                          <path fill="#1c3b64" d="M43 24h77v11H43zM43 42h33v28H43z" />
-                          <path
-                            d="M81 44h38M81 53h38M81 62h38M45 79h74M45 88h74"
-                            stroke="#3b5985"
-                            stroke-width="4"
-                          />
-                        </g>
-                        <path fill="#f4a76a" d="M93 81h44v21H93z" />
-                      </>
-                    )}
-                    {variant === 1 && (
-                      <>
-                        <rect width="160" height="114" fill="#f6d8a7" />
-                        <path fill="#df865b" d="M0 87l160-55v82H0z" />
-                        <g transform="rotate(-14 38 45)">
-                          <rect x="21" y="19" width="60" height="79" rx="2" fill="#fff3d8" />
-                          <path
-                            stroke="#a65035"
-                            stroke-width="4"
-                            d="M32 33h37M32 44h30M32 55h36M32 66h24"
-                          />
-                        </g>
-                        <circle
-                          cx="103"
-                          cy="60"
-                          r="37"
-                          fill="#fff6de"
-                          stroke="#463d39"
-                          stroke-width="6"
-                        />
-                        <path
-                          stroke="#523d32"
-                          stroke-linecap="round"
-                          stroke-width="5"
-                          d="M103 38v22l16 9"
-                        />
-                        <circle cx="103" cy="60" r="4" fill="#d16b47" />
-                      </>
-                    )}
-                    {variant === 2 && (
-                      <>
-                        <rect width="160" height="114" fill="#cde6df" />
-                        <path fill="#699b94" d="M0 52l160 28v34H0z" />
-                        <g transform="rotate(13 87 54)">
-                          <rect x="58" y="8" width="74" height="90" fill="#40726f" />
-                          <rect x="51" y="13" width="74" height="90" fill="#f7f4da" />
-                          <path
-                            d="M62 27h52M62 39h52M62 50h26M62 60h26M62 70h26M62 82h52"
-                            stroke="#40726f"
-                            stroke-width="5"
-                          />
-                          <rect x="93" y="48" width="21" height="25" fill="#e6a158" />
-                        </g>
-                        <circle
-                          cx="59"
-                          cy="56"
-                          r="23"
-                          stroke="#1f4144"
-                          stroke-width="6"
-                          fill="#e0f4f1"
-                          fill-opacity=".55"
-                        />
-                        <path
-                          d="M43 73L20 96"
-                          stroke="#1f4144"
-                          stroke-linecap="round"
-                          stroke-width="9"
-                        />
-                      </>
-                    )}
-                    {variant === 3 && (
-                      <>
-                        <rect width="160" height="114" fill="#d9e6dc" />
-                        <path fill="#4f857b" d="M0 78q52-24 102 0t58-10v46H0z" />
-                        <circle cx="116" cy="36" r="20" fill="#f6e3b4" />
-                        <rect
-                          x="26"
-                          y="24"
-                          width="58"
-                          height="66"
-                          rx="4"
-                          fill="#fffaf0"
-                          stroke="#2d5450"
-                          stroke-width="4"
-                        />
-                        <path
-                          d="M38 42h34M38 54h26M38 66h30"
-                          stroke="#2d5450"
-                          stroke-width="4"
-                          stroke-linecap="round"
-                        />
-                      </>
-                    )}
-                  </svg>
                 )}
                 <span class="pa-related-info">
                   <span class="pa-related-title">{slot.work.data.title}</span>

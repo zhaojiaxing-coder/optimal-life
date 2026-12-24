@@ -1,7 +1,7 @@
 ---
 import { render, type CollectionEntry } from 'astro:content';
 import ReadingView from '@/components/ReadingView.astro';
-import { getAllReadyWorks,getLatestIssuedIssue } from '@/lib/demo';
+import { getAllReadyWorks,getLatestIssuedIssue } from '@demo/content';
 
 export async function getStaticPaths() {
   const works = await getAllReadyWorks();

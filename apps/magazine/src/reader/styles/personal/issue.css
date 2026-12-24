@@ -1,458 +1,422 @@
-/* ==========================================================================
-   Personal Home & Issue View (/ and /issues/[number]/ when personal=true)
-   Shares .pa-bar, .pa-layout, white/pine-green palette, and sans headings
-   with the personal article page, while keeping deck typography distinct.
-   ========================================================================== */
+/* A photograph can use the full spread. Without one, the lead and the rest of
+   the issue share a single, centered column with a common left edge. */
+html[data-surface='personal-article'] .pa-layout--issue {
+  max-width: 56rem;
+  padding-top: clamp(1.25rem, 3vw, 2.75rem);
+}
 
-html[data-surface='personal-article'] .pa-issue-main #lead-article,
-html[data-surface='personal-article'] .pa-issue-main #issue-contents,
-html[data-surface='personal-article'] .pa-issue-main [data-issue-card] {
+html[data-surface='personal-article'] .pa-issue--illustrated {
+  max-width: none;
+}
+
+.pa-layout--issue :is(#lead-article, #issue-contents, [data-issue-card]) {
   scroll-margin-top: var(--pa-scroll-offset);
 }
 
-html[data-surface='personal-article'] .pa-crumb-archive {
-  margin-left: auto;
-  font-size: 0.84rem;
-  font-weight: 560;
-  color: var(--accent);
-  text-decoration: none;
-}
-
-html[data-surface='personal-article'] .pa-crumb-archive:hover {
-  text-decoration: underline;
-}
-
-html[data-surface='personal-article'] .pa-issue-theme {
-  margin: 0 0 8px;
-  font-family: var(--font-sans);
-  font-size: 1.03125rem;
-  font-weight: 680;
-  line-height: 1.45;
-  color: var(--ink);
-}
-
-html[data-surface='personal-article'] .pa-issue-note {
-  margin: 0 0 10px;
-  font-size: 0.875rem;
-  line-height: 1.68;
-  color: var(--ink-secondary);
-}
-
-html[data-surface='personal-article'] .pa-issue-summary-meta {
-  margin: 0;
-  font-size: 0.8125rem;
-  color: var(--ink-secondary);
-}
-
-html[data-surface='personal-article'] .pa-issue-meta-links {
+.pa-issue-line,
+.pa-issue-line .pa-crumb,
+.pa-issue-meta-links,
+.pa-lead-actions,
+.pa-layout--issue .resume-line {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 14px;
-  margin-top: 10px;
+  gap: 8px 18px;
 }
 
-html[data-surface='personal-article'] .pa-issue-meta-links .pa-all-issues {
-  margin-top: 0;
-}
-
-html[data-surface='personal-article'] .pa-edition-banner {
-  align-items: center;
-}
-
-html[data-surface='personal-article'] .pa-edition-banner .pa-version-banner-title {
-  margin: 0;
-}
-
-html[data-surface='personal-article'] .pa-issue-resume:not(:has(.resume-line)) {
-  display: none;
-}
-
-html[data-surface='personal-article'] .pa-issue-resume .resume-line {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 5px;
-  margin: 0;
-  padding: 12px 14px;
-  border: 1px solid var(--rule);
-  border-left: 3px solid var(--accent);
-  border-radius: 8px;
-  background-color: var(--accent-tint);
-  font-size: 0.875rem;
-  line-height: 1.5;
-}
-
-html[data-surface='personal-article'] .pa-issue-resume .resume-line .kicker {
-  font-size: 0.78rem;
-  font-weight: 650;
-  letter-spacing: 0.04em;
-  color: var(--accent);
-}
-
-html[data-surface='personal-article'] .pa-issue-resume .resume-line a {
-  color: var(--ink);
-  font-weight: 600;
-  text-decoration: none;
-  overflow-wrap: anywhere;
-}
-
-html[data-surface='personal-article'] .pa-issue-resume .resume-line a:hover {
-  color: var(--accent);
-  text-decoration: underline;
-}
-
-html[data-surface='personal-article'] .pa-issue-nav-list {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-html[data-surface='personal-article'] .pa-issue-nav-link {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 7px 10px;
-  margin-inline: -10px;
-  border-radius: 7px;
-  border-left: 2px solid transparent;
-  text-decoration: none;
-  color: var(--ink);
-  transition: background-color 0.12s ease, color 0.12s ease, border-color 0.12s ease;
-}
-
-html[data-surface='personal-article'] .pa-issue-nav-link:hover {
-  background-color: var(--paper-subtle);
-  border-left-color: var(--accent);
-  color: var(--accent);
-}
-
-html[data-surface='personal-article'] .pa-issue-nav-kicker {
-  font-size: 0.75rem;
-  font-weight: 560;
-  color: var(--ink-secondary);
-}
-
-html[data-surface='personal-article'] .pa-issue-nav-title {
-  font-size: 0.875rem;
-  font-weight: 600;
-  line-height: 1.45;
-  color: inherit;
-}
-
-/* Lead Spread inside right column */
-html[data-surface='personal-article'] .lead-spread {
-  display: grid;
-  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
-  gap: 22px 28px;
-  align-items: start;
-  padding: 6px 0 30px;
+.pa-issue-line {
+  justify-content: space-between;
+  padding-bottom: 12px;
   border-bottom: 1px solid var(--rule);
 }
 
-html[data-surface='personal-article'] .lead-spread.pa-lead-spread--text-only {
-  display: block;
-  max-width: 100%;
+html[data-surface='personal-article'] .pa-issue-line .pa-crumb {
   margin: 0;
-  padding: 6px 0 30px;
+  gap: 6px 16px;
+  font-variant-numeric: tabular-nums;
 }
 
-html[data-surface='personal-article'] .lead-image-link {
-  border-radius: 8px;
-  border: 1px solid var(--rule);
-  background-color: var(--paper-subtle);
+.pa-issue-line .masthead-issue-code {
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-weight: 650;
+  letter-spacing: 0;
 }
 
-html[data-surface='personal-article'] .lead-image-credit {
-  margin: 8px 0 0;
-  font-size: 0.8125rem;
-  line-height: 1.5;
-  color: var(--ink-secondary);
+.pa-crumb-archive,
+.pa-issue-meta-links a,
+.pa-issued-origin-link {
+  text-decoration: none;
 }
 
-html[data-surface='personal-article'] .lead-copy {
+.pa-issue-toc > summary {
   display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding-top: 0;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  font-size: 0.9rem;
+  font-weight: 550;
+  color: var(--ink-secondary);
+  list-style: none;
+  cursor: pointer;
 }
 
-html[data-surface='personal-article'] .kicker {
-  font-size: 0.84rem;
-  font-weight: 620;
-  letter-spacing: 0.03em;
+.pa-issue-toc > summary::-webkit-details-marker {
+  display: none;
+}
+
+.pa-issue-toc[open] > summary,
+.pa-issue-toc > summary:hover {
   color: var(--accent);
 }
 
-html[data-surface='personal-article'] .lead-headline {
+html[data-surface='personal-article'] .pa-issue-toc nav {
+  padding: 6px 18px;
+  max-height: min(440px, 60vh);
+  overflow-y: auto;
+}
+
+.pa-issue-toc a {
+  display: block;
+  padding-block: 12px;
+  color: var(--ink);
+  font-size: 0.94rem;
+  text-decoration: none;
+}
+
+.pa-issue-toc a + a {
+  border-top: 1px solid var(--rule);
+}
+
+.pa-issue-toc a span {
+  display: block;
+  margin-bottom: 2px;
+  font-size: 0.8rem;
+  color: var(--ink-secondary);
+}
+
+.pa-issue-toc a:hover {
+  color: var(--accent);
+}
+
+html[data-surface='personal-article'] .pa-edition-banner {
+  margin-top: 20px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.pa-layout--issue .lead-spread {
+  grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.05fr);
+  align-items: center;
+  row-gap: 18px;
+  column-gap: clamp(1.75rem, 4vw, 4rem);
+  padding-block: clamp(2.5rem, 4.5vw, 4.5rem);
+  border: none;
+}
+
+.pa-layout--issue .pa-lead-spread--text-only {
+  display: block;
+}
+
+.pa-layout--issue .lead-copy {
+  align-items: flex-start;
+  padding: 0;
+  gap: 18px;
+}
+
+.pa-layout--issue.pa-issue--illustrated .lead-copy {
+  display: contents;
+}
+
+.pa-layout--issue.pa-issue--illustrated .lead-copy > .kicker {
+  grid-column: 1;
+  grid-row: 1;
+}
+
+.pa-layout--issue.pa-issue--illustrated .lead-copy > .lead-headline {
+  grid-column: 1;
+  grid-row: 2;
+}
+
+.pa-layout--issue.pa-issue--illustrated .lead-copy > .lead-figure {
+  grid-column: 2;
+  grid-row: 1 / span 5;
+  align-self: center;
+}
+
+.pa-layout--issue.pa-issue--illustrated .lead-copy > .lead-subtitle {
+  grid-column: 1;
+  grid-row: 3;
+}
+
+.pa-layout--issue.pa-issue--illustrated .lead-copy > .lead-deck {
+  grid-column: 1;
+  grid-row: 4;
+}
+
+.pa-layout--issue.pa-issue--illustrated .lead-copy > .pa-lead-actions {
+  grid-column: 1;
+  grid-row: 5;
+}
+
+.pa-layout--issue .kicker {
+  color: var(--accent);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  letter-spacing: 0;
+  gap: 10px;
+}
+
+.pa-layout--issue .kicker [aria-hidden] {
+  opacity: 0.55;
+  font-weight: 400;
+}
+
+.pa-revised-badge {
+  font-size: 0.8rem;
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: var(--accent-tint);
+}
+
+.pa-layout--issue .lead-headline {
+  font-size: clamp(2rem, 3.1vw, 2.8rem);
+  letter-spacing: -0.035em;
+  line-height: 1.28;
+  font-weight: 750;
+  text-wrap: balance;
+}
+
+.pa-lead-spread--text-only .lead-headline {
+  font-size: clamp(2rem, 3.8vw, 3.25rem);
+}
+
+.pa-layout--issue .lead-subtitle,
+.pa-layout--issue .lead-deck {
+  max-width: 38em;
+  color: var(--ink-deck);
+  font: 400 clamp(1.06rem, 1.4vw, 1.1875rem) / 1.8 var(--font-sans);
+}
+
+.pa-layout--issue .lead-subtitle {
+  margin-top: -6px;
+  font-weight: 550;
+}
+
+.pa-lead-actions {
+  margin-top: 12px;
+  gap: 12px 24px;
+}
+
+.pa-layout--issue .lead-cta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 46px;
+  border-radius: 7px;
+  padding: 10px 22px;
+  background-color: var(--accent);
+  color: var(--paper);
+  font-size: 1rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.pa-layout--issue .lead-cta:hover {
+  background-color: var(--accent-hover);
+}
+
+.pa-layout--issue .meta-line {
+  gap: 4px 16px;
+  font-size: 0.9rem;
+  line-height: 1.6;
+}
+
+.pa-layout--issue .lead-image-link,
+.pa-layout--issue .card-thumb-link {
+  border: none;
+  border-radius: 5px;
   margin: 0;
-  font-family: var(--font-sans);
-  font-size: clamp(1.75rem, 2.5vw, 2.5rem);
-  line-height: 1.26;
-  font-weight: 740;
-  letter-spacing: -0.025em;
+}
+
+.pa-layout--issue .lead-image-link img {
+  aspect-ratio: auto;
+  max-height: 32rem;
+  object-fit: contain;
+}
+
+.pa-layout--issue .lead-image-credit {
+  font-size: 0.8125rem;
+  margin-top: 10px;
+}
+
+.pa-layout--issue .resume-line {
+  font-size: 0.9375rem;
+  border-top: 1px solid var(--rule);
+  border-bottom: none;
+  padding: 16px 0;
+  margin: 0;
+}
+
+.pa-layout--issue .resume-line .kicker {
+  color: var(--ink-secondary);
+  font-size: 0.875rem;
+  font-weight: 450;
+}
+
+.pa-layout--issue .resume-line a {
+  text-decoration: none;
+}
+
+.pa-layout--issue .section-heading-row {
+  margin: 0;
+  border-top: 1px solid var(--rule);
+  border-bottom: none;
+  padding: 32px 0 0;
+}
+
+.pa-layout--issue .section-heading,
+.lib-section .section-heading {
+  font-size: 1.25rem;
+  letter-spacing: 0;
+}
+
+.pa-issue-work {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-block: 28px;
+  gap: clamp(24px, 5vw, 60px);
+  border-bottom: 1px solid var(--rule);
+}
+
+.pa-issue-copy {
+  display: grid;
+  min-width: 0;
+  gap: 10px;
+}
+
+.pa-issue-copy .meta-line:first-child > :first-child {
+  font-weight: 600;
+  color: var(--ink-deck);
+}
+
+.pa-issue-copy .card-title {
+  font-size: clamp(1.25rem, 1.9vw, 1.6rem);
+  line-height: 1.4;
+  letter-spacing: -0.015em;
   text-wrap: pretty;
 }
 
-html[data-surface='personal-article'] .lead-headline a {
-  color: var(--ink);
-  text-decoration: none;
-}
-
-html[data-surface='personal-article'] .lead-headline a:hover {
-  color: var(--accent);
-  text-decoration: underline;
-  text-underline-offset: 0.16em;
-  text-decoration-thickness: 1.5px;
-}
-
-html[data-surface='personal-article'] .lead-subtitle {
+.pa-issue-copy .card-deck {
   margin: 0;
-  font-family: var(--font-sans);
-  font-size: 1.0625rem;
-  line-height: 1.5;
-  color: var(--ink-secondary);
+  color: var(--ink-deck);
+  font: 400 1.0625rem / 1.8 var(--font-sans);
+  max-width: 46em;
 }
 
-html[data-surface='personal-article'] .lead-deck,
-html[data-surface='personal-article'] .card-deck {
-  margin: 0;
-  font-family: var(--font-deck);
-  font-weight: 400;
-  letter-spacing: 0.015em;
-  color: var(--ink-secondary);
-}
-
-html[data-surface='personal-article'] .lead-deck {
-  font-size: 1.125rem;
-  line-height: 1.74;
-}
-
-html[data-surface='personal-article'] .card-deck {
-  font-size: 1.03125rem;
-  line-height: 1.72;
-}
-
-html[data-surface='personal-article'] .meta-line {
-  font-size: 0.875rem;
-  line-height: 1.55;
-  color: var(--ink-secondary);
-}
-
-html[data-surface='personal-article'] .lead-cta {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  align-self: flex-start;
-  min-height: 42px;
-  margin-top: 4px;
-  padding: 9px 18px;
-  border-radius: 7px;
-  background-color: var(--accent);
-  color: var(--paper);
-  font-size: 0.96875rem;
-  font-weight: 600;
-  text-decoration: none;
-  transition: background-color 0.12s ease;
-}
-
-html[data-surface='personal-article'] .lead-cta:hover {
-  background-color: var(--accent-hover);
-  color: var(--paper);
-  text-decoration: none;
-}
-
-html[data-surface='personal-article'] .pa-revised-badge {
-  display: inline-block;
-  padding: 1px 8px;
-  border-radius: 999px;
-  border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--rule));
-  background-color: var(--accent-tint);
-  font-size: 0.78rem;
-  font-weight: 620;
+.pa-issue-copy .card-footer-link {
+  padding: 0;
+  min-height: 28px;
   color: var(--accent);
-  vertical-align: baseline;
-}
-
-html[data-surface='personal-article'] .pa-lead-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px 16px;
-  margin-top: 4px;
-}
-
-html[data-surface='personal-article'] .pa-lead-actions .lead-cta {
-  margin-top: 0;
-}
-
-html[data-surface='personal-article'] .pa-issued-origin-link {
-  display: inline-flex;
-  align-items: center;
-  min-height: 42px;
   font-size: 0.9rem;
-  font-weight: 560;
-  color: var(--ink-secondary);
+  font-weight: 550;
+  text-decoration: none;
+}
+
+.pa-issue-work .card-thumb-link {
+  flex: 0 0 29%;
+}
+
+.pa-layout--issue a:hover:not(.lead-cta, .pa-version-banner-cta) {
   text-decoration: underline;
   text-underline-offset: 0.2em;
 }
 
-html[data-surface='personal-article'] .pa-issued-origin-link:hover {
-  color: var(--accent);
-}
-
-/* Secondary Contents */
-html[data-surface='personal-article'] .section-heading-row {
-  margin: 28px 0 18px;
-  padding-bottom: 10px;
-  border-bottom: 1px solid var(--rule);
-}
-
-html[data-surface='personal-article'] .section-heading {
-  font-family: var(--font-sans);
-  font-size: 1.1875rem;
-  font-weight: 700;
-  letter-spacing: 0;
-}
-
-html[data-surface='personal-article'] .section-subnote {
-  font-size: 0.875rem;
+.pa-issue-meta-part {
+  padding: 28px 0 0;
   color: var(--ink-secondary);
 }
 
-html[data-surface='personal-article'] .secondary-pair {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 20px;
-  margin-bottom: 22px;
+.pa-issue-main + .pa-issue-meta-part,
+.resume-line + .pa-issue-meta-part {
+  border-top: 1px solid var(--rule);
 }
 
-html[data-surface='personal-article'] .secondary-pair.secondary-pair--single {
-  grid-template-columns: 1fr;
+.pa-issue-theme {
+  margin: 0;
+  font-size: 1.125rem;
 }
 
-html[data-surface='personal-article'] .editorial-card {
-  gap: 11px;
-  padding: 20px 22px;
-  border: 1px solid var(--rule);
-  border-radius: 10px;
-  background-color: var(--paper-subtle);
+.pa-issue-note {
+  max-width: 50em;
+  margin: 10px 0;
+  line-height: 1.75;
 }
 
-html[data-surface='personal-article'] .editorial-card--text-only {
-  background-color: var(--paper-subtle);
-  border: 1px solid var(--rule);
-  border-left: 3px solid var(--accent);
-}
-
-html[data-surface='personal-article'] .card-thumb-link {
-  border-radius: 7px;
-  border: 1px solid var(--rule);
-}
-
-html[data-surface='personal-article'] .card-title {
-  font-family: var(--font-sans);
-  font-size: clamp(1.1875rem, 1.6vw, 1.375rem);
-  font-weight: 700;
-  line-height: 1.36;
-}
-
-html[data-surface='personal-article'] .card-footer-link {
-  min-height: 36px;
+.pa-issue-meta-links {
+  margin-top: 14px;
   font-size: 0.9rem;
-  color: var(--accent);
-  text-decoration: none;
 }
 
-html[data-surface='personal-article'] .card-footer-link:hover {
-  text-decoration: underline;
-}
-
-html[data-surface='personal-article'] .badge {
-  padding: 2px 10px;
-  border-radius: 999px;
-  border-color: var(--rule);
-  background-color: var(--paper);
-  font-size: 0.78rem;
-  color: var(--ink-secondary);
-}
-
-html[data-surface='personal-article'] .photo-banner {
-  display: grid;
-  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
-  gap: 20px 24px;
-  padding: 20px 22px;
-  border: 1px solid var(--rule);
-  border-radius: 10px;
-  background-color: var(--paper-subtle);
-}
-
-html[data-surface='personal-article'] .photo-banner.photo-banner--text-only {
-  display: block;
-  border-left: 3px solid var(--accent);
-}
-
-html[data-surface='personal-article'] .photo-banner-media {
-  border-radius: 8px;
-  border: 1px solid var(--rule);
-}
-
-html[data-surface='personal-article'] .photo-banner-copy {
-  gap: 11px;
-}
-
-@media (max-width: 1080px) {
-  html[data-surface='personal-article'] .lead-spread {
-    grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
-    gap: 18px 22px;
+@media (max-width: 860px) {
+  .pa-layout--issue .lead-spread {
+    grid-template-columns: 1fr;
+    gap: 24px;
+    padding-block: 32px;
   }
 
-  html[data-surface='personal-article'] .lead-spread.pa-lead-spread--text-only {
-    grid-template-columns: 1fr;
+  .pa-layout--issue.pa-issue--illustrated .lead-spread {
+    row-gap: 14px;
+  }
+
+  .pa-layout--issue.pa-issue--illustrated .lead-copy > .kicker,
+  .pa-layout--issue.pa-issue--illustrated .lead-copy > .lead-headline,
+  .pa-layout--issue.pa-issue--illustrated .lead-copy > .lead-figure,
+  .pa-layout--issue.pa-issue--illustrated .lead-copy > .lead-subtitle,
+  .pa-layout--issue.pa-issue--illustrated .lead-copy > .lead-deck,
+  .pa-layout--issue.pa-issue--illustrated .lead-copy > .pa-lead-actions {
+    grid-area: auto;
+  }
+
+  .pa-layout--issue .lead-copy {
+    gap: 14px;
   }
 }
 
-@media (max-width: 899px) {
-  html[data-surface='personal-article'] .lead-spread,
-  html[data-surface='personal-article'] .secondary-pair,
-  html[data-surface='personal-article'] .photo-banner {
-    grid-template-columns: 1fr;
+@media (max-width: 600px) {
+  .pa-layout--issue.pa-issue--illustrated .lead-figure {
+    width: min(100%, 280px);
+    margin-inline: auto;
+  }
+
+  .pa-layout--issue.pa-issue--illustrated .lead-headline {
+    font-size: 1.75rem;
+    line-height: 1.32;
+  }
+
+  .pa-issue-line {
+    align-items: flex-start;
+    flex-wrap: nowrap;
+    gap: 10px;
+  }
+
+  html[data-surface='personal-article'] .pa-issue-line .pa-crumb {
+    padding-top: 6px;
+    gap: 4px 12px;
+  }
+
+  .pa-issue-toc > summary {
+    white-space: nowrap;
+  }
+
+  .pa-issue-work {
+    flex-direction: column;
+    align-items: stretch;
     gap: 16px;
   }
-}
 
-/* Keep diagrams intact and limit the height of portrait originals. */
-html[data-surface='personal-article'] .prose .editorial-figure {
-  max-width: 840px;
-  margin: 2em auto;
-}
-html[data-surface='personal-article'] .prose .editorial-figure img {
-  display: block;
-  max-width: 100%;
-  width: auto;
-  height: auto;
-  max-height: 620px;
-  margin: auto;
-  object-fit: contain;
-}
-html[data-surface='personal-article'] .pa-inline-video {
-  display: block;
-  width: min(100%, 840px);
-  aspect-ratio: 16 / 9;
-  border: 0;
-  margin: 1.5em auto 0.5em;
-}
-html[data-surface='personal-article'] .pa-play-video {
-  background: var(--accent);
-  color: var(--paper);
-  font: inherit;
-  font-size: 0.9em;
-  padding: 0.35em 1em;
-  margin-right: 0.8em;
-  border: 0;
-  border-radius: 6px;
-  cursor: pointer;
+  .pa-issue-work .card-thumb-link {
+    order: -1;
+  }
 }

@@ -10,7 +10,7 @@ const port = '14329';
 const baseURL = 'http://127.0.0.1:' + port;
 test.use({ baseURL });
 
-test('私人首页与单期共用白底松绿紧凑横栏、无图主文左对齐横铺、左目录键盘折叠、导语独立字体及去标签回归', async ({
+test('私人首页与单期突出原图和主文，无图时文字居中成列，保留目录、续读与阅读设置', async ({
   page,
   browser,
   request,
@@ -26,7 +26,7 @@ test('私人首页与单期共用白底松绿紧凑横栏、无图主文左对�
   await start();
 
   try {
-    // 1. Private home (/) multi-work issue shares compact bar, white/pine-green palette, nav, and distinct deck font
+    // 1. Private home (/) multi-work issue shares compact bar, white/blue palette, navigation, and sans-serif summaries
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/');
 
@@ -37,11 +37,20 @@ test('私人首页与单期共用白底松绿紧凑横栏、无图主文左对�
     for (const label of ['今日', '往期', '检索', '书房', '选题书架']) {
       await expect(nav.getByRole('link', { name: label, exact: true })).toBeVisible();
     }
-    // AI Radar §4：专栏未启动时也能读杂志，无需请求另一个应用。
+    // 独立应用仅通过本地链接连接：未启动时也不影响杂志阅读。
+    const more = nav.locator('.pa-more > summary');
+    await more.click();
+    const learning = nav.getByRole('link', { name: '学习', exact: true });
+    await expect(learning).toHaveAttribute('href', 'http://127.0.0.1:4326/');
+    await expect(learning).toHaveAttribute('rel', /noreferrer/);
+    await expect(learning).toHaveAttribute('target', '_blank');
     const radar = nav.getByRole('link', { name: 'AI 日报' });
     await expect(radar).toHaveAttribute('href', 'http://127.0.0.1:4325/');
     await expect(radar).toHaveAttribute('rel', /noreferrer/);
     await expect(radar).toHaveAttribute('target', '_blank');
+    await page.keyboard.press('Escape');
+    await expect(more).toBeFocused();
+    await expect(learning).toBeHidden();
     await expect(nav.getByRole('link', { name: '今日', exact: true })).toHaveAttribute(
       'aria-current',
       'page',
@@ -53,8 +62,9 @@ test('私人首页与单期共用白底松绿紧凑横栏、无图主文左对�
       const barEl = document.querySelector('.pa-bar')!;
       const bar = document.querySelector('.pa-bar-inner')!.getBoundingClientRect();
       const layout = document.querySelector('.pa-layout')!.getBoundingClientRect();
-      const sidebar = document.querySelector('.pa-sidebar')!.getBoundingClientRect();
-      const main = document.querySelector('.pa-issue-main')!.getBoundingClientRect();
+      const cover = document.querySelector<HTMLImageElement>('.lead-figure img')!;
+      const lead = document.querySelector('#lead-article')!.getBoundingClientRect();
+      const others = document.querySelector('#issue-contents')!.getBoundingClientRect();
       const titleEl = document.querySelector('#lead-article-title')!;
       const deckEl = document.querySelector('.lead-deck')!;
       const cardDeckEl = document.querySelector('.card-deck')!;
@@ -70,30 +80,55 @@ test('私人首页与单期共用白底松绿紧凑横栏、无图主文左对�
         ctaBg: getComputedStyle(ctaEl).backgroundColor,
         barX: bar.x,
         layoutX: layout.x,
-        sidebarRight: sidebar.right,
-        mainX: main.x,
+        leadBottom: lead.bottom,
+        coverWidth: cover.getBoundingClientRect().width,
+        hasCover: cover.naturalWidth > 0,
+        othersTop: others.top,
         scrollWidth: document.documentElement.scrollWidth,
         innerWidth: window.innerWidth,
       };
     });
 
-    expect(homeMetrics.bg).toBe('rgb(249, 247, 241)');
-    expect(homeMetrics.bodyBg).toBe('rgb(249, 247, 241)');
-    expect(homeMetrics.barBg).toBe('rgb(249, 247, 241)');
-    expect(homeMetrics.ctaBg).toBe('rgb(8, 118, 107)');
-    expect(homeMetrics.sidebarRight).toBeLessThan(homeMetrics.mainX);
+    expect(homeMetrics.bg).toBe('rgb(255, 255, 255)');
+    expect(homeMetrics.bodyBg).toBe('rgb(255, 255, 255)');
+    expect(homeMetrics.barBg).toBe('rgb(255, 255, 255)');
+    expect(homeMetrics.ctaBg).toBe('rgb(25, 89, 209)');
+    expect(homeMetrics.hasCover).toBe(true);
+    expect(homeMetrics.coverWidth).toBeGreaterThan(420);
+    const mobilePage = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    await mobilePage.goto('/');
+    const mobileFigure = await mobilePage.locator('.lead-figure').evaluate((el) => {
+      const title = document.querySelector('#lead-article-title')!.getBoundingClientRect();
+      const image = el.getBoundingClientRect();
+      return { imageTop: image.top, titleBottom: title.bottom, width: image.width };
+    });
+    expect(mobileFigure.imageTop).toBeGreaterThan(mobileFigure.titleBottom);
+    expect(mobileFigure.imageTop).toBeLessThan(620);
+    expect(mobileFigure.width).toBeLessThanOrEqual(280);
+    await mobilePage.close();
+    expect(homeMetrics.othersTop).toBeGreaterThanOrEqual(homeMetrics.leadBottom);
+    await expect(page.locator('.pa-sidebar')).toHaveCount(0);
     expect(Math.abs(homeMetrics.barX - homeMetrics.layoutX)).toBeLessThanOrEqual(2);
-    expect(homeMetrics.deckFont).not.toBe(homeMetrics.titleFont);
+    expect(homeMetrics.deckFont).toBe(homeMetrics.titleFont);
     expect(homeMetrics.cardDeckFont).toBe(homeMetrics.deckFont);
     expect(homeMetrics.deckWeight).toBeLessThanOrEqual(450);
     expect(homeMetrics.scrollWidth).toBeLessThanOrEqual(homeMetrics.innerWidth + 1);
 
-    // Low-value tags stripped on private home; secondary count vs sidebar total count
+    // Low-value tags stripped on private home; secondary count vs whole issue count
     const homeText = await page.locator('#main-content').innerText();
     expect(homeText).not.toMatch(/\b原作\b|\bv1\.0\b|项原始出处/);
     await expect(page.locator('.masthead-issue-code')).toHaveText('第 01 期');
     await expect(page.locator('#issue-contents .section-subnote')).toHaveText('共收 3 篇');
     await expect(page.locator('.pa-issue-summary-meta')).toHaveText('本期共 4 篇');
+
+    const issueMenu = page.locator('.pa-issue-toc');
+    await expect(issueMenu).not.toHaveAttribute('open', '');
+    await issueMenu.locator('summary').click();
+    await expect(issueMenu.locator('a')).toHaveCount(4);
+    await issueMenu.locator('a').nth(1).click();
+    await expect(page.locator('[id^="card-"]').first()).toBeInViewport();
+    await expect(issueMenu).not.toHaveAttribute('open', '');
+    await page.goto('/');
 
     // Light Axe check on multi-work home
     await assertNoAxeViolations(page, 'home light');
@@ -106,12 +141,12 @@ test('私人首页与单期共用白底松绿紧凑横栏、无图主文左对�
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
     expect(
       await page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor),
-    ).toBe('rgb(21, 33, 38)');
+    ).toBe('rgb(16, 23, 34)');
     await page.reload();
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
     expect(
       await page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor),
-    ).toBe('rgb(21, 33, 38)');
+    ).toBe('rgb(16, 23, 34)');
 
     await assertNoAxeViolations(page, 'home dark');
 
@@ -133,27 +168,27 @@ test('私人首页与单期共用白底松绿紧凑横栏、无图主文左对�
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
     expect(
       await page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor),
-    ).toBe('rgb(249, 247, 241)');
+    ).toBe('rgb(255, 255, 255)');
     await expect(page.locator('[data-sidebar-toggle]')).toHaveCount(0);
 
     // Article sidebar collapse preference must not affect private home (/) or single issue (/issues/1/)
     await page.evaluate(() => window.localStorage.setItem('ol:articleSidebar', 'collapsed'));
     await page.reload();
     await expect(page.locator('html')).not.toHaveAttribute('data-article-sidebar', 'collapsed');
-    await expect(page.locator('.pa-sidebar')).toBeVisible();
+    await expect(page.locator('.pa-issue-toc > summary')).toBeVisible();
     await page.goto('/');
     await expect(page.locator('html')).not.toHaveAttribute('data-article-sidebar', 'collapsed');
-    await expect(page.locator('.pa-sidebar')).toBeVisible();
+    await expect(page.locator('.pa-issue-toc > summary')).toBeVisible();
     await page.evaluate(() => window.localStorage.removeItem('ol:articleSidebar'));
 
-    // 2. Article page: collapsible desktop left TOC (default open, keyboard Enter/Space), distinct deck font vs sans & serif prose, stripped crumb tags, preserved audit UI
+    // 2. 目录按需打开，导语使用清晰的无衬线体，正文仍可独立切换字体。
     await page.goto('/works/morning-route-two-streets/?issue=1');
     const crumbText = await page.locator('.pa-crumb').innerText();
     expect(crumbText).toContain('第 01 期');
     expect(crumbText).toContain('日常与居住');
     expect(crumbText).not.toMatch(/散文|原作|v1\.0/);
 
-    // Distinct deck font vs BOTH sans and serif prose, while left-aligned
+    // 标题、导语和正文左边缘对齐。
     const checkFontsAndAlignment = async () =>
       page.evaluate(() => {
         const title = document.querySelector('.pa-title')!;
@@ -171,7 +206,7 @@ test('私人首页与单期共用白底松绿紧凑横栏、无图主文左对�
       });
 
     const sansFonts = await checkFontsAndAlignment();
-    expect(sansFonts.deckFont).not.toBe(sansFonts.proseFont);
+    expect(sansFonts.deckFont).toBe(sansFonts.proseFont);
     expect(sansFonts.deckWeight).toBeLessThanOrEqual(450);
     expect(Math.abs(sansFonts.titleX - sansFonts.deckX)).toBeLessThanOrEqual(2);
     expect(Math.abs(sansFonts.titleX - sansFonts.firstPX)).toBeLessThanOrEqual(2);
@@ -192,7 +227,9 @@ test('私人首页与单期共用白底松绿紧凑横栏、无图主文左对�
       .click();
     await page.keyboard.press('Escape');
 
-    // Desktop TOC collapsible behavior: default open, keyboard Enter/Space toggles, focus kept, active link preserved
+    // 打开桌面侧栏后，目录仍可独立用键盘操作。
+    await expect(page.locator('.pa-sidebar')).toBeHidden();
+    await page.locator('[data-sidebar-toggle]').click();
     const desktopToc = page.locator('.pa-toc-details');
     const desktopTocSummary = desktopToc.locator('> summary');
     await expect(desktopToc).toHaveAttribute('open', '');
@@ -282,15 +319,13 @@ test('私人首页与单期共用白底松绿紧凑横栏、无图主文左对�
         const crumb = document.querySelector('.pa-crumb')!.getBoundingClientRect();
         const lead = document.querySelector('.pa-lead-spread--text-only')!.getBoundingClientRect();
         const title = document.querySelector('#lead-article-title')!.getBoundingClientRect();
-        const sidebar = document.querySelector('.pa-sidebar')!.getBoundingClientRect();
-        const main = document.querySelector('.pa-issue-main')!.getBoundingClientRect();
+        const cta = document.querySelector('.lead-cta')!.getBoundingClientRect();
         return {
           crumbX: crumb.x,
           leadX: lead.x,
           leadWidth: lead.width,
           titleX: title.x,
-          sidebarRight: sidebar.right,
-          mainX: main.x,
+          ctaBottom: cta.bottom,
           scrollWidth: document.documentElement.scrollWidth,
           innerWidth: window.innerWidth,
           bodyText: document.body.innerText,
@@ -300,13 +335,15 @@ test('私人首页与单期共用白底松绿紧凑横栏、无图主文左对�
       expect(textOnlyMetrics.scrollWidth).toBeLessThanOrEqual(textOnlyMetrics.innerWidth + 1);
       expect(Math.abs(textOnlyMetrics.crumbX - textOnlyMetrics.titleX)).toBeLessThanOrEqual(2);
       if (vp.width >= 900) {
-        expect(textOnlyMetrics.sidebarRight).toBeLessThan(textOnlyMetrics.mainX);
+        expect(textOnlyMetrics.ctaBottom).toBeLessThan(vp.height);
+        expect(Math.abs(textOnlyMetrics.leadX * 2 + textOnlyMetrics.leadWidth - vp.width)).toBeLessThanOrEqual(2);
       }
       if (vp.width >= 1440) {
         expect(textOnlyMetrics.leadWidth).toBeGreaterThanOrEqual(780);
       }
-      // Resume line is in sidebar and editorialNote == deckLine is not duplicated
-      await expect(page.locator('.pa-sidebar .resume-line a')).toBeVisible();
+      // 仅显示真实配图。无图时不占位，保留续读和编辑按语去重。
+      await expect(page.locator('#lead-article img, #lead-article .lead-figure')).toHaveCount(0);
+      await expect(page.locator('.resume-line a')).toBeVisible();
       expect(textOnlyMetrics.bodyText.split(deckLine).length - 1).toBe(1);
       expect(textOnlyMetrics.bodyText).not.toMatch(/\b散文\b|\b原作\b|\bv2\.0\b|本期独篇/);
 

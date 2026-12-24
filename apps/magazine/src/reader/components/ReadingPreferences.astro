@@ -78,7 +78,7 @@ const { compact = false } = Astro.props;
         </div>
 
         <div class="pref-group" role="group" aria-label="页面主题">
-          <span class="pref-label">纸色</span>
+          <span class="pref-label">主题</span>
           <button type="button" class="pref-btn" data-pref-key="theme" data-pref-value="auto" aria-pressed="true">跟随系统</button>
           <button type="button" class="pref-btn" data-pref-key="theme" data-pref-value="light" aria-pressed="false">日间</button>
           <button type="button" class="pref-btn" data-pref-key="theme" data-pref-value="dark" aria-pressed="false">夜读</button>
@@ -86,7 +86,7 @@ const { compact = false } = Astro.props;
       </div>
 
       <p class="prefs-status" data-prefs-status aria-live="polite">
-        偏好保存在本机浏览器；调整排版时保持当前阅读位置。
+        偏好保存在本机浏览器。调整排版时保留阅读位置。
       </p>
       <noscript>
         <p class="prefs-status">
@@ -277,7 +277,8 @@ const { compact = false } = Astro.props;
       if (!(target instanceof Node)) return;
       var popovers = getCompactPopovers();
       for (var j = 0; j < popovers.length; j++) {
-        if (popovers[j].open && !popovers[j].contains(target)) {
+        if (popovers[j].open && (!popovers[j].contains(target) ||
+          (target instanceof Element && target.closest('a[href]')))) {
           popovers[j].open = false;
         }
       }

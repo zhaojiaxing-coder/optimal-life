@@ -38,8 +38,9 @@ export const GET: APIRoute = ({ params, request }) => {
           'Cache-Control': cacheControl,
         },
       });
-  } catch {
+  } catch (error) {
     /* Missing local media must not affect article rendering. */
+    console.warn('本地媒体读取失败', hash, error);
   }
   return new Response(null, { status: 503 });
 };

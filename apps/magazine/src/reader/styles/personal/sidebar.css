@@ -1,36 +1,54 @@
-/* ==========================================================================
-   Main Swapped Two-Column Grid (Left ~25% Sidebar, Right Wide Article)
-   ========================================================================== */
-
+/* Only the reader can open a second column. Keep the text measure independent
+   of the available screen width, even on a large desktop. */
 html[data-surface='personal-article'] .pa-layout {
+  padding-block: clamp(2rem, 3.8vw, 3.5rem) 2rem;
+}
+
+html[data-surface='personal-article'] .pa-layout--article {
   display: grid;
-  grid-template-columns: clamp(256px, 24.5vw, 336px) minmax(0, 1fr);
-  column-gap: clamp(32px, 4.2vw, 64px);
-  padding: 22px 0 68px;
+  grid-template-columns: minmax(0, 1fr);
   align-items: start;
+  padding-top: 30px;
+}
+
+html[data-surface='personal-article'] .pa-article {
+  width: min(100%, var(--pa-measure));
+  margin-inline: auto;
+  min-width: 0;
+  grid-row: 1;
 }
 
 html[data-surface='personal-article'] .pa-sidebar {
-  grid-column: 1;
-  grid-row: 1;
   min-width: 0;
-  position: sticky;
-  top: 78px;
-  max-height: calc(100vh - 96px);
-  overflow-y: auto;
-  scrollbar-width: thin;
-  padding-right: clamp(18px, 2.1vw, 30px);
-  border-right: 1px solid var(--rule);
   font-size: 0.9375rem;
 }
 
-html[data-surface='personal-article'] .pa-article,
-html[data-surface='personal-article'] .pa-issue-main {
-  grid-column: 2;
-  grid-row: 1;
-  min-width: 0;
-  max-width: 900px;
-  width: 100%;
+@media (min-width: 900px) {
+  html[data-article-sidebar='expanded'] .pa-layout--article {
+    grid-template-columns: clamp(228px, 23%, 280px) minmax(0, 1fr);
+    column-gap: clamp(32px, 4vw, 56px);
+  }
+
+  html[data-article-sidebar='expanded'] .pa-article {
+    grid-column: 2;
+    margin-inline-start: 0;
+  }
+
+  html[data-article-sidebar='collapsed'] .pa-sidebar {
+    display: none;
+  }
+
+  html[data-surface='personal-article'] .pa-sidebar {
+    grid-column: 1;
+    grid-row: 1;
+    position: sticky;
+    top: var(--pa-scroll-offset);
+    max-height: calc(100vh - var(--pa-scroll-offset) - 1rem);
+    overflow-y: auto;
+    scrollbar-width: thin;
+    padding: 0 22px 0 8px;
+    border-right: 1px solid var(--rule);
+  }
 }
 
 /* ==========================================================================

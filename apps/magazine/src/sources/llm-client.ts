@@ -23,6 +23,7 @@ export const DEFAULT_MODEL = 'deepseek-flash';
 export const DEFAULT_EFFORT: ReasoningEffort = 'low';
 
 const EFFORTS = new Set<ReasoningEffort>(['none', 'low', 'medium', 'high', 'max']);
+const MAX_RESPONSE_BYTES = 1024 * 1024;
 
 export class LlmError extends Error {
   readonly status?: number;
@@ -183,15 +184,32 @@ export function createLlmClient(config: LlmConfig): ScreeningModel {
         );
       }
 
-      const payload = (await res.json()) as {
-        choices?: { message?: { content?: unknown } }[];
-      };
+      const contentLength = Number(res.headers.get('content-length') ?? '0');
+      if (Number.isFinite(contentLength) && contentLength > MAX_RESPONSE_BYTES) {
+        throw new LlmError('外部模型响应体过大', { fatal: false });
+      }
+      const rawPayload = await res.text();
+      if (Buffer.byteLength(rawPayload, 'utf8') > MAX_RESPONSE_BYTES) {
+        throw new LlmError('外部模型响应体过大', { fatal: false });
+      }
+      let payload: { choices?: { message?: { content?: unknown } }[] };
+      try {
+        payload = JSON.parse(rawPayload) as {
+          choices?: { message?: { content?: unknown } }[];
+        };
+      } catch {
+        throw new LlmError('外部模型返回响应不是合法 JSON', { fatal: false });
+      }
       const content = payload.choices?.[0]?.message?.content;
       if (typeof content !== 'string' || !content.trim()) {
         throw new LlmError('模型未返回有效文本', { fatal: false });
       }
       const cleaned = content.trim().replace(/^```(?:json)?\s*|\s*```$/g, '');
-      return JSON.parse(cleaned);
+      try {
+        return JSON.parse(cleaned);
+      } catch {
+        throw new LlmError('模型返回内容不是合法 JSON', { fatal: false });
+      }
     },
     close() {},
   };

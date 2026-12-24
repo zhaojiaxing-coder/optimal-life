@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, statSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { hash } from '@server/sources/service';
@@ -62,6 +63,14 @@ function vote(value: Vote | null, revision: number, at = now) {
 try {
   assert.deepEqual(evaluate(), baseline);
   assert.equal(vote('useful', 0), 1);
+  const prefsFile = join(dir, 'preferences.sqlite');
+  assert.equal(statSync(prefsFile).mode & 0o777, 0o600);
+  const checkDb = new DatabaseSync(prefsFile, { readOnly: true });
+  try {
+    assert.equal(checkDb.prepare('PRAGMA journal_mode').get()?.journal_mode, 'wal');
+  } finally {
+    checkDb.close();
+  }
   assert.equal(vote('useful', 0, now + day), 1);
   assert.equal(feedback(dir).size, 1);
   assert.ok(!row(source).pick);

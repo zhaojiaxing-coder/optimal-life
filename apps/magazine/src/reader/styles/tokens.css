@@ -1,5 +1,6 @@
 /* ==========================================================================
-   Design Tokens — 纸本杂志 (Paper Magazine)
+   Shared typography and default palette for the demo and public selection.
+   The private reader overrides these colors below and in BaseLayout.
    Contrast ratios verified per docs/design-research.md §2:
    Light (#F9F7F1): ink #222923 (13.91:1), accent #8B3524 (7.45:1), muted #596159 (5.98:1)
    Dark  (#1C201F): ink #E2E1DA (12.55:1), accent #F0B493 (9.14:1), muted #B4B9B7 (8.28:1)
@@ -96,6 +97,37 @@
   --chart-fresh-bg: #203125;
   --chart-neutral: #b4b9b7;
   --chart-neutral-bg: #292f2e;
+}
+
+/* Private reader. The critical foreground, background, rule and accent are set
+   by BaseLayout with the palette shared by the standalone shelf. */
+html:root[data-surface='personal-article'] {
+  --paper-subtle: color-mix(in srgb, var(--ink) 3.5%, var(--paper));
+  --paper-elevated: var(--paper);
+  --ink-deck: color-mix(in srgb, var(--ink) 46%, var(--ink-secondary));
+  --accent-hover: color-mix(in srgb, var(--accent) 78%, var(--ink));
+  --accent-tint: color-mix(in srgb, var(--accent) 8%, var(--paper));
+  --rule-strong: color-mix(in srgb, var(--ink) 22%, var(--rule));
+  --focus-ring: var(--accent);
+  --pa-shadow: 0 10px 32px rgb(13 33 67 / 14%);
+  --pa-scroll-offset: 88px;
+  --pa-shell: min(1200px, 100% - 2 * var(--gutter));
+  --pa-measure: calc(37 * var(--reading-font-size));
+}
+
+@media (max-width: 899px) {
+  /* The sticky navigation occupies two rows on small screens. */
+  html:root[data-surface='personal-article'] {
+    --pa-scroll-offset: 120px;
+  }
+}
+
+html[data-surface='personal-article'][data-measure='32'] {
+  --pa-measure: calc(32 * var(--reading-font-size));
+}
+
+html[data-surface='personal-article'][data-measure='36'] {
+  --pa-measure: calc(36 * var(--reading-font-size));
 }
 
 /* Reading preference attribute bindings */

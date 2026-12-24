@@ -179,6 +179,7 @@ test('私人首页修订版展示与归档隔离、旧链接、旧进度及文�
     await assertNoAxeViolations(page, 'revision article');
 
     // Navigate to secondary work via sidebar, then click lead in sidebar (?issue=2)
+    await page.locator('[data-sidebar-toggle]').click();
     await peerLinks.nth(0).click();
     await expect(page).toHaveURL(`/works/${sideSlugA}/?issue=2`);
     await page.locator(`.pa-related-card[href="/works/${leadSlug}/?issue=2"]`).click();

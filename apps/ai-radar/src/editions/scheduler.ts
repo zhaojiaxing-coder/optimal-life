@@ -24,7 +24,9 @@ export class DailyScheduler {
   start(): void {
     if (this.timer) return;
     this.timer = setInterval(() => {
-      void this.tick();
+      void this.tick().catch(error => {
+        console.error('日报定时检查失败', error instanceof Error ? error.message : String(error));
+      });
     }, this.intervalMs);
     this.timer.unref();
   }
@@ -40,22 +42,14 @@ export class DailyScheduler {
     if (this.coordinator.getActiveRun()) return false;
     const existing = await this.store.getEdition(today);
     if (existing) return false;
-    const latestRun = await this.store.getLatestRun();
-    if (
-      latestRun &&
-      latestRun.date === today &&
-      (latestRun.status === 'no_updates' || latestRun.status === 'running')
-    ) {
-      return false;
+    const latestRun = await this.store.getLatestRun(today);
+    if (latestRun?.status === 'no_updates') return false;
+    // 进程退出可能留下 running 记录。真正执行中的任务由上方的内存状态判断。
+    if (latestRun?.status === 'failed' || latestRun?.status === 'running') {
+      const lastAttempt = Date.parse(latestRun.finishedAt ?? latestRun.startedAt);
+      if (Date.now() - lastAttempt < FAILED_RUN_RETRY_MS) return false;
     }
-    // Avoid auto-retrying continuously on the same day if a scheduled/startup run already failed recently.
-    if (latestRun && latestRun.date === today && latestRun.status === 'failed') {
-      const finishedTs = Date.parse(latestRun.finishedAt ?? latestRun.startedAt);
-      if (Number.isFinite(finishedTs) && Date.now() - finishedTs < FAILED_RUN_RETRY_MS) {
-        return false;
-      }
-    }
-    await this.coordinator.triggerRun({ date: today, trigger: 'scheduled' });
-    return true;
+    const result = await this.coordinator.triggerRun({ date: today, trigger: 'scheduled' });
+    return result.accepted;
   }
 }
