@@ -19,13 +19,11 @@ export interface CandidateCluster {
     role: SourceRole;
   }>;
   sourceRefs: SourceRef[];
-  distinctPublishers: number;
   distinctNonRepostPublishers: number;
   nonRepostCount: number;
   hasCounterexample: boolean;
   hasReproduction: boolean;
   hasOfficial: boolean;
-  incrementalFromDate?: string;
   incrementalNote?: string;
   suppressDuplicate: boolean;
   contentHash: string;
@@ -49,7 +47,7 @@ const REPOST_PUBLISHER_RE =
 
 const REPOST_TITLE_RE = /^(?:repost|rt|fwd|转载|转发|转述)\s*[:：\-]/i;
 
-const VERSION_RE = /\b(?:rust-)?v?(\d+)\.(\d+)(?:\.(\d+))?(?:-[a-z0-9.]+)?\b/i;
+const VERSION_RE = /\b(?:rust-)?v?(\d+)\.(\d+)(?:\.(\d+))?(-[a-z0-9.]+)?\b/i;
 
 const STOP_WORDS = new Set([
   'the',
@@ -96,9 +94,60 @@ export function extractVersionInfo(text: string): {
   const major = match[1];
   const minor = match[2];
   const patch = match[3];
-  const fullVersion = `v${major}.${minor}${patch !== undefined ? `.${patch}` : ''}`;
+  const prerelease = match[4] ? match[4].toLowerCase() : '';
+  const fullVersion = `v${major}.${minor}${patch !== undefined ? `.${patch}` : ''}${prerelease}`;
   const majorMinorFamily = `v${major}.${minor}`;
   return { fullVersion, majorMinorFamily };
+}
+
+function parseVersionTag(tag: string): {
+  major: number;
+  minor: number;
+  patch: number;
+  prerelease: string[];
+} | undefined {
+  const match = tag.trim().match(/^v?(\d+)\.(\d+)(?:\.(\d+))?(?:-([a-z0-9.]+))?$/i);
+  if (!match) return undefined;
+  return {
+    major: Number(match[1]),
+    minor: Number(match[2]),
+    patch: match[3] !== undefined ? Number(match[3]) : 0,
+    prerelease: match[4] ? match[4].toLowerCase().split('.') : [],
+  };
+}
+
+export function compareVersionTags(a: string, b: string): number {
+  const pa = parseVersionTag(a);
+  const pb = parseVersionTag(b);
+  if (!pa || !pb) {
+    return a.localeCompare(b, 'en', { numeric: true });
+  }
+  if (pa.major !== pb.major) return pa.major - pb.major;
+  if (pa.minor !== pb.minor) return pa.minor - pb.minor;
+  if (pa.patch !== pb.patch) return pa.patch - pb.patch;
+  // SemVer: a prerelease version has lower precedence than a normal version (v2.1.10-rc.1 < v2.1.10).
+  if (pa.prerelease.length === 0 && pb.prerelease.length === 0) return 0;
+  if (pa.prerelease.length === 0) return 1;
+  if (pb.prerelease.length === 0) return -1;
+  const maxLen = Math.max(pa.prerelease.length, pb.prerelease.length);
+  for (let i = 0; i < maxLen; i += 1) {
+    const idA = pa.prerelease[i];
+    const idB = pb.prerelease[i];
+    if (idA === undefined) return -1;
+    if (idB === undefined) return 1;
+    const numA = /^\d+$/.test(idA);
+    const numB = /^\d+$/.test(idB);
+    if (numA && numB) {
+      const diff = Number(idA) - Number(idB);
+      if (diff !== 0) return diff;
+    } else if (numA !== numB) {
+      return numA ? -1 : 1;
+    } else {
+      const diff = idA.localeCompare(idB, 'en');
+      if (diff !== 0) return diff;
+    }
+  }
+  return 0;
 }
 
 function extractReleaseRepoKey(candidate: CandidateRecord): string | undefined {
@@ -154,26 +203,27 @@ export function extractTopicTokens(title: string): string[] {
   return Array.from(tokens);
 }
 
-function tokenOverlap(a: string[], b: string[]): number {
-  if (a.length === 0 || b.length === 0) return 0;
-  const setA = new Set(a);
-  const setB = new Set(b);
+function intersectionSize(setA: ReadonlySet<string>, setB: ReadonlySet<string>): number {
   let intersection = 0;
   for (const t of setA) {
     if (setB.has(t)) intersection += 1;
   }
+  return intersection;
+}
+
+function tokenOverlap(a: string[], b: string[]): number {
+  if (a.length === 0 || b.length === 0) return 0;
+  const setA = new Set(a);
+  const setB = new Set(b);
   const minSize = Math.min(setA.size, setB.size);
-  return minSize === 0 ? 0 : intersection / minSize;
+  return minSize === 0 ? 0 : intersectionSize(setA, setB) / minSize;
 }
 
 export function tokenJaccard(a: string[], b: string[]): number {
   if (a.length === 0 || b.length === 0) return 0;
   const setA = new Set(a);
   const setB = new Set(b);
-  let intersection = 0;
-  for (const t of setA) {
-    if (setB.has(t)) intersection += 1;
-  }
+  const intersection = intersectionSize(setA, setB);
   const union = setA.size + setB.size - intersection;
   return union === 0 ? 0 : intersection / union;
 }
@@ -200,8 +250,7 @@ function classifyRole(candidate: CandidateRecord, isPrimaryInCluster: boolean): 
   }
   if (
     !isPrimaryInCluster &&
-    (REPOST_TITLE_RE.test(candidate.title) ||
-      REPOST_PUBLISHER_RE.test(candidate.publisher) ||
+    (REPOST_PUBLISHER_RE.test(candidate.publisher) ||
       candidate.originKind === 'search' ||
       candidate.sourceType === 'community')
   ) {
@@ -277,10 +326,23 @@ export function clusterAndDeduplicateCandidates(
     }
   }
 
-  const uniqueCandidates = Array.from(byUrl.values());
+  const SOURCE_TYPE_RANK: Record<CandidateRecord['sourceType'], number> = {
+    official: 0,
+    research: 1,
+    developer: 2,
+    community: 3,
+  };
+  const uniqueCandidates = Array.from(byUrl.values()).sort((a, b) => {
+    const typeDiff = SOURCE_TYPE_RANK[a.sourceType] - SOURCE_TYPE_RANK[b.sourceType];
+    if (typeDiff !== 0) return typeDiff;
+    const originDiff = (a.originKind === 'search' ? 1 : 0) - (b.originKind === 'search' ? 1 : 0);
+    if (originDiff !== 0) return originDiff;
+    return canonicalizeUrl(a.url).localeCompare(canonicalizeUrl(b.url));
+  });
   const groups: Array<{
     items: CandidateRecord[];
     tokens: string[];
+    itemTokens: string[][];
     versionFamily?: string;
     releaseRepoKey?: string;
     pureVersionRelease: boolean;
@@ -318,15 +380,21 @@ export function clusterAndDeduplicateCandidates(
         break;
       }
 
-      const sim = tokenJaccard(group.tokens, candTokens);
-      const overlap = tokenOverlap(group.tokens, candTokens);
-      const minLen = Math.min(group.tokens.length, candTokens.length);
       const sameVersionFamily =
         Boolean(group.versionFamily) &&
         Boolean(candVersion.majorMinorFamily) &&
-        group.versionFamily === candVersion.majorMinorFamily &&
-        sim >= VERSION_FAMILY_SIMILARITY;
-      if (sim >= TITLE_SIMILARITY || (minLen >= MIN_OVERLAP_TOKENS && overlap >= TITLE_OVERLAP) || sameVersionFamily) {
+        group.versionFamily === candVersion.majorMinorFamily;
+      const matchesMember = group.itemTokens.some((memberTokens) => {
+        const sim = tokenJaccard(memberTokens, candTokens);
+        const overlap = tokenOverlap(memberTokens, candTokens);
+        const minLen = Math.min(memberTokens.length, candTokens.length);
+        return (
+          (minLen >= MIN_OVERLAP_TOKENS && sim >= TITLE_SIMILARITY) ||
+          (minLen >= MIN_OVERLAP_TOKENS && overlap >= TITLE_OVERLAP) ||
+          (sameVersionFamily && minLen >= 2 && sim >= VERSION_FAMILY_SIMILARITY)
+        );
+      });
+      if (matchesMember) {
         matchedGroup = group;
         break;
       }
@@ -335,6 +403,9 @@ export function clusterAndDeduplicateCandidates(
     if (matchedGroup) {
       matchedGroup.items.push(cand);
       matchedGroup.urls.add(candUrl);
+      if (matchedGroup.itemTokens.length < 6) {
+        matchedGroup.itemTokens.push(candTokens);
+      }
       if (!matchedGroup.versionFamily && candVersion.majorMinorFamily) {
         matchedGroup.versionFamily = candVersion.majorMinorFamily;
       }
@@ -346,6 +417,7 @@ export function clusterAndDeduplicateCandidates(
       groups.push({
         items: [cand],
         tokens: candTokens,
+        itemTokens: [candTokens],
         versionFamily: candVersion.majorMinorFamily,
         releaseRepoKey: candRepoKey,
         pureVersionRelease: candPureVersion,
@@ -363,7 +435,7 @@ export function clusterAndDeduplicateCandidates(
           .map((c) => extractVersionInfo(c.title).fullVersion)
           .filter((v): v is string => Boolean(v)),
       ),
-    ).sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
+    ).sort(compareVersionTags);
 
     const classified = group.items.map((cand) => {
       const isPrimary = cand.sourceId === primary.sourceId;
@@ -433,7 +505,6 @@ export function clusterAndDeduplicateCandidates(
     );
 
     let suppressDuplicate = false;
-    let incrementalFromDate: string | undefined;
     let incrementalNote: string | undefined;
 
     if (matchedSeen) {
@@ -442,14 +513,13 @@ export function clusterAndDeduplicateCandidates(
       const hasCounterexampleNow = newReports.some((c) => c.role === 'counterexample');
       const hasReproductionNow = newReports.some((c) => c.role === 'reproduction');
       const newerVersions = versionTags.filter(tag => !matchedSeen.versionTag ||
-        tag.localeCompare(matchedSeen.versionTag, 'en', { numeric: true }) > 0);
+        compareVersionTags(tag, matchedSeen.versionTag) > 0);
       const hasNewVersion = newerVersions.length > 0;
       const hasNewIndependentEvidence = hasCounterexampleNow || hasReproductionNow;
 
       if (!hasNewVersion && !hasNewIndependentEvidence) {
         suppressDuplicate = true;
       } else {
-        incrementalFromDate = matchedSeen.lastReportedDate;
         const reasons: string[] = [];
         if (hasNewVersion) reasons.push(`新增版本 ${newerVersions.join(' / ')}`);
         if (hasCounterexampleNow) reasons.push('出现独立反例或失败反馈');
@@ -458,7 +528,6 @@ export function clusterAndDeduplicateCandidates(
       }
     }
 
-    const publishers = new Set(group.items.map((c) => c.publisher.toLowerCase()));
     return {
       eventKey: matchedSeen ? matchedSeen.eventKey : eventKey,
       canonicalTitle: primary.title,
@@ -468,13 +537,11 @@ export function clusterAndDeduplicateCandidates(
       versionTags,
       candidates: classified,
       sourceRefs,
-      distinctPublishers: publishers.size,
       distinctNonRepostPublishers,
       nonRepostCount,
       hasCounterexample: classified.some((c) => c.role === 'counterexample'),
       hasReproduction: classified.some((c) => c.role === 'reproduction'),
       hasOfficial: classified.some((c) => c.candidate.sourceType === 'official'),
-      incrementalFromDate,
       incrementalNote,
       suppressDuplicate,
       contentHash,
@@ -497,7 +564,8 @@ function findMatchingSeenEvent(
       return seen;
     }
     const seenTokens = extractTopicTokens(seen.canonicalTitle);
-    if (tokenJaccard(target.tokens, seenTokens) >= HISTORY_SIMILARITY) {
+    const minLen = Math.min(target.tokens.length, seenTokens.length);
+    if (minLen >= MIN_OVERLAP_TOKENS && tokenJaccard(target.tokens, seenTokens) >= HISTORY_SIMILARITY) {
       return seen;
     }
   }

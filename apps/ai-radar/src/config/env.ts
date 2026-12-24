@@ -18,7 +18,9 @@ export interface ServerBindConfig {
 }
 
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', '::1', 'localhost']);
+const LOOPBACK_URL_HOSTNAMES = new Set(['127.0.0.1', 'localhost', '[::1]', '::1']);
 const EFFORTS = new Set<ReasoningEffort>(['none', 'low', 'medium', 'high', 'max']);
+const MAX_AI_ENV_BYTES = 64 * 1024;
 
 export const DEFAULT_PORT = 4325;
 export const DEFAULT_HOST = '127.0.0.1';
@@ -93,6 +95,13 @@ export function readSafeAiEnvFile(filePath?: string): Record<string, string> {
   if (!stat.isFile()) {
     return {};
   }
+  if (stat.size > MAX_AI_ENV_BYTES) {
+    throw new Error(`ai.env 文件超过 64 KB 上限，已拒绝读取：${resolved}`);
+  }
+  if (process.platform !== 'win32' && (stat.mode & 0o077) !== 0) {
+    const modeOctal = (stat.mode & 0o777).toString(8);
+    throw new Error(`ai.env 权限过宽（当前 ${modeOctal}），请先执行 chmod 600 "${resolved}" 后重试`);
+  }
 
   const entries: Record<string, string> = {};
   for (const rawLine of readFileSync(resolved, 'utf8').split(/\r?\n/)) {
@@ -141,16 +150,7 @@ export function resolveAiLlmConfig(
     DEFAULT_BASE_URL
   ).trim();
 
-  let parsed: URL;
-  try {
-    parsed = new URL(baseUrl);
-  } catch {
-    throw new Error('外部模型接口 Base URL 格式无效');
-  }
-  const isLoopback = parsed.hostname === '127.0.0.1' || parsed.hostname === 'localhost';
-  if (parsed.protocol !== 'https:' && !(isLoopback && parsed.protocol === 'http:')) {
-    throw new Error('外部模型接口仅允许 HTTPS 或本机回环 HTTP 地址');
-  }
+  const normalizedBaseUrl = validateAiBaseUrl(baseUrl);
 
   const model = (
     env.OPTIMAL_LIFE_AI_MODEL ||
@@ -177,9 +177,26 @@ export function resolveAiLlmConfig(
 
   return {
     apiKey,
-    baseUrl: baseUrl.replace(/\/+$/, ''),
+    baseUrl: normalizedBaseUrl,
     model,
     effort: effortRaw ? effortRaw as ReasoningEffort : undefined,
     timeoutMs,
   };
+}
+
+export function validateAiBaseUrl(baseUrl: string): string {
+  let parsed: URL;
+  try {
+    parsed = new URL(baseUrl.trim());
+  } catch {
+    throw new Error('外部模型接口 Base URL 格式无效');
+  }
+  if (parsed.username || parsed.password) {
+    throw new Error('外部模型接口 Base URL 不允许包含内嵌凭据');
+  }
+  const isLoopback = LOOPBACK_URL_HOSTNAMES.has(parsed.hostname.toLowerCase());
+  if (parsed.protocol !== 'https:' && !(isLoopback && parsed.protocol === 'http:')) {
+    throw new Error('外部模型接口仅允许 HTTPS 或本机回环 HTTP 地址');
+  }
+  return baseUrl.trim().replace(/\/+$/, '');
 }

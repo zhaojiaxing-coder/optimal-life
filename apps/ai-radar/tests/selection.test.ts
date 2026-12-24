@@ -1,17 +1,30 @@
 import assert from 'node:assert/strict';
 import { runSuite } from './helpers/assertions.js';
+import { makeSampleCandidate } from './helpers/temp-env.js';
 import { clusterAndDeduplicateCandidates } from '../src/selection/deduplicate.js';
 import { scoreAndFilterClusters } from '../src/selection/score.js';
 
 const today = new Date('2026-12-18T12:00:00Z');
 
 function sample(publishedAt: string) {
-  const [topic] = clusterAndDeduplicateCandidates([{
-    sourceId: 'test_1', channelId: 'feed_1', originKind: 'search',
-    channelName: 'Source', sourceType: 'community', language: 'en',
-    title: 'AI tooling', snippet: 'New approach', publisher: 'Developer', author: 'Author',
-    url: 'https://example.org/tool', publishedAt,
-  }], []);
+  const [topic] = clusterAndDeduplicateCandidates(
+    [
+      makeSampleCandidate({
+        sourceId: 'test_1',
+        channelId: 'feed_1',
+        originKind: 'search',
+        channelName: 'Source',
+        sourceType: 'community',
+        title: 'AI tooling',
+        snippet: 'New approach',
+        publisher: 'Developer',
+        author: 'Author',
+        url: 'https://example.org/tool',
+        publishedAt,
+      }),
+    ],
+    [],
+  );
   assert.ok(topic);
   return topic;
 }

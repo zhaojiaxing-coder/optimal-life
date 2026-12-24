@@ -1,6 +1,13 @@
-import { el, showToast, apiFetch } from './ui.js';
+import { el, getErrorMessage, showToast, apiFetch } from './ui.js';
 import { withBaseline, MAX_BASELINE_LENGTH } from './baseline.js';
 
+/**
+ * @param {HTMLElement} card
+ * @param {import('./ui.js').RadarItem} item
+ * @param {string} editionDate
+ * @param {Record<string, string> | undefined} promptsMap
+ * @param {import('./ui.js').CardActions} actions
+ */
 export function appendEvaluation(card, item, editionDate, promptsMap, { state, renderAll }) {
   // On-demand Evaluation Actions (never auto-invoked)
   const actions = el('div', 'card-actions');
@@ -20,7 +27,7 @@ export function appendEvaluation(card, item, editionDate, promptsMap, { state, r
   baseline.addEventListener('input', () => {
     state.baselines.set(item.itemId, baseline.value);
     const preview = card.querySelector('.eval-panel .prompt-preview');
-    if (preview) preview.value = currentPrompt();
+    if (preview instanceof HTMLTextAreaElement) preview.value = currentPrompt();
   });
   context.appendChild(baseline);
   card.appendChild(context);
@@ -40,16 +47,17 @@ export function appendEvaluation(card, item, editionDate, promptsMap, { state, r
         method: 'POST',
         body: JSON.stringify({ itemId: item.itemId, editionDate, baseline: baseline.value }),
       });
-      if (res.evaluation) {
-        state.evalByItem.set(item.itemId, res.evaluation);
-        if (res.evaluation.status === 'completed') {
+      const evaluation = /** @type {import('./ui.js').EvaluationRecord | undefined} */ (res.evaluation);
+      if (evaluation) {
+        state.evalByItem.set(item.itemId, evaluation);
+        if (evaluation.status === 'completed') {
           showToast('本地 Codex 只读评估已完成');
         } else {
-          showToast(res.evaluation.error || '本地 Agent 评估未完成');
+          showToast(evaluation.error || '本地 Agent 评估未完成');
         }
       }
     } catch (err) {
-      showToast(err.message);
+      showToast(getErrorMessage(err));
     } finally {
       state.busyEvaluate.delete(item.itemId);
       renderAll();

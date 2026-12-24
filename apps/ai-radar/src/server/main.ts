@@ -1,4 +1,5 @@
 import { createOpenAiJsonClient } from '../ai/openai-client.js';
+import { parseStrictArgs } from '../cli/args.js';
 import {
   resolveAiLlmConfig,
   resolveDataDir,
@@ -10,42 +11,50 @@ import { DailyScheduler } from '../editions/scheduler.js';
 import { RadarStore } from '../storage/store.js';
 import { createRadarHttpServer } from './http.js';
 
+const SERVER_USAGE = [
+  '用法: node dist/server/main.js [选项]',
+  '选项:',
+  '  --port <port>            监听端口（默认 4325）',
+  '  --host <host>            监听回环地址（默认 127.0.0.1）',
+  '  --data-dir <dir>         仓外数据目录',
+  '  --ai-env <path>          ai.env 路径（权限须为 600）',
+  '  --no-startup-generate    跳过启动补生成',
+  '  -h, --help               显示帮助',
+].join('\n');
+
 interface CliFlags {
   port?: number;
   host?: string;
   dataDir?: string;
   aiEnvPath?: string;
   skipStartupGenerate: boolean;
+  help: boolean;
 }
 
 function parseFlags(argv: string[]): CliFlags {
-  const flags: CliFlags = {
-    skipStartupGenerate: process.env.AI_RADAR_SKIP_STARTUP_GENERATE === '1',
+  const parsed = parseStrictArgs(argv, {
+    valueFlags: new Set(['--port', '--host', '--data-dir', '--ai-env']),
+    booleanFlags: new Set(['--no-startup-generate']),
+  });
+  return {
+    port: parsed.values['--port'] !== undefined ? Number(parsed.values['--port']) : undefined,
+    host: parsed.values['--host'],
+    dataDir: parsed.values['--data-dir'],
+    aiEnvPath: parsed.values['--ai-env'],
+    skipStartupGenerate:
+      process.env.AI_RADAR_SKIP_STARTUP_GENERATE === '1' ||
+      parsed.booleans.has('--no-startup-generate'),
+    help: parsed.help,
   };
-  for (let i = 0; i < argv.length; i += 1) {
-    const arg = argv[i];
-    const next = argv[i + 1];
-    if (arg === '--port' && next) {
-      flags.port = Number(next);
-      i += 1;
-    } else if (arg === '--host' && next) {
-      flags.host = next;
-      i += 1;
-    } else if (arg === '--data-dir' && next) {
-      flags.dataDir = next;
-      i += 1;
-    } else if (arg === '--ai-env' && next) {
-      flags.aiEnvPath = next;
-      i += 1;
-    } else if (arg === '--no-startup-generate') {
-      flags.skipStartupGenerate = true;
-    }
-  }
-  return flags;
 }
 
 async function main(): Promise<void> {
   const flags = parseFlags(process.argv.slice(2));
+  if (flags.help) {
+    console.log(SERVER_USAGE);
+    return;
+  }
+
   const dataDir = resolveDataDir(flags.dataDir);
   const bind = resolveServerBindConfig({ host: flags.host, port: flags.port });
   const llmConfig = resolveAiLlmConfig({ aiEnvPath: flags.aiEnvPath, dataDir });
@@ -89,8 +98,13 @@ async function main(): Promise<void> {
     });
   }
 
+  let shuttingDown = false;
   const shutdown = () => {
+    if (shuttingDown) return;
+    shuttingDown = true;
     scheduler.stop();
+    evaluator.terminateActive();
+    server.closeAllConnections();
     server.close(() => {
       process.exit(0);
     });

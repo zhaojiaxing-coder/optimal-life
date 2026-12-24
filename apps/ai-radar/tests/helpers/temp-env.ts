@@ -1,7 +1,8 @@
 import { mkdtempSync, rmSync, writeFileSync, chmodSync } from 'node:fs';
+import type { Server } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { RadarItem } from '../../src/domain/schemas.js';
+import type { CandidateRecord, Edition, RadarItem } from '../../src/domain/schemas.js';
 
 export function createTempDataDir(prefix = 'ai-radar-test-'): {
   dir: string;
@@ -11,6 +12,47 @@ export function createTempDataDir(prefix = 'ai-radar-test-'): {
   return {
     dir,
     cleanup: () => rmSync(dir, { recursive: true, force: true }),
+  };
+}
+
+export function makeSampleCandidate(overrides: Partial<CandidateRecord> = {}): CandidateRecord {
+  return {
+    sourceId: 'src_1',
+    channelId: 'zed-blog',
+    channelName: 'Zed Blog',
+    originKind: 'rss',
+    sourceType: 'official',
+    language: 'en',
+    title: 'Zed Agent Skills v1.4.1 Released',
+    url: 'https://zed.dev/blog/agent-skills',
+    publisher: 'Zed',
+    author: 'Zed Team',
+    publishedAt: '2026-12-18T05:00:00Z',
+    snippet: 'Adds on-demand skills loading for coding workflows.',
+    ...overrides,
+  };
+}
+
+export function makeSampleEdition(
+  date: string,
+  items: RadarItem[],
+  overrides: Partial<Edition> = {},
+): Edition {
+  return {
+    date,
+    generatedAt: `${date}T08:00:00.000Z`,
+    status: 'complete',
+    mode: 'rules_only',
+    summaryNote: `${date} 测试日报`,
+    items,
+    sourceFailures: [],
+    stats: {
+      totalCandidates: items.length,
+      deduplicatedClusters: items.length,
+      selectedCount: items.length,
+      searchQueriesUsed: [],
+    },
+    ...overrides,
   };
 }
 
@@ -81,4 +123,52 @@ export function createMockExecutable(dir: string, filename: string, scriptBody: 
   writeFileSync(filePath, `#!/bin/sh\n${scriptBody}\n`, 'utf8');
   chmodSync(filePath, 0o755);
   return filePath;
+}
+
+export function createMockCodex(dir: string, filename: string, scriptBody: string): string {
+  return createMockExecutable(
+    dir,
+    filename,
+    `OUT_FILE=""
+EXPECT_OUT=0
+for A in "$@"; do
+  if [ "$EXPECT_OUT" = "1" ]; then OUT_FILE="$A"; EXPECT_OUT=0; continue; fi
+  if [ "$A" = "-o" ]; then EXPECT_OUT=1; fi
+done
+${scriptBody}`,
+  );
+}
+
+export async function withHttpServer<T>(
+  server: Server,
+  fn: (info: { base: string; port: number }) => Promise<T>,
+): Promise<T> {
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  try {
+    const addr = server.address();
+    if (typeof addr !== 'object' || !addr) {
+      throw new Error('HTTP server did not expose a TCP address');
+    }
+    return await fn({ base: `http://127.0.0.1:${addr.port}`, port: addr.port });
+  } finally {
+    server.closeAllConnections();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+}
+
+export function postJson(
+  base: string,
+  path: string,
+  body: unknown,
+  headers?: Record<string, string>,
+): Promise<Response> {
+  return fetch(`${base}${path}`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Origin: base,
+      ...headers,
+    },
+    body: JSON.stringify(body),
+  });
 }

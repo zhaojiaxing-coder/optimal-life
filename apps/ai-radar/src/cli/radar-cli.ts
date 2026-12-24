@@ -1,8 +1,19 @@
 import { createOpenAiJsonClient } from '../ai/openai-client.js';
+import { parseStrictArgs } from './args.js';
 import { resolveAiLlmConfig, resolveDataDir } from '../config/env.js';
 import { formatLocalDate } from '../domain/sanitize.js';
 import { GenerationCoordinator } from '../editions/generate-edition.js';
 import { RadarStore } from '../storage/store.js';
+
+const CLI_USAGE = [
+  '用法: node dist/cli/radar-cli.js [generate|status] [选项]',
+  '选项:',
+  '  --data-dir <dir>         仓外数据目录',
+  '  --ai-env <path>          ai.env 路径（权限须为 600）',
+  '  --date <YYYY-MM-DD>      指定生成日期（默认当日）',
+  '  --rules-only             仅使用纯规则筛选，不调用模型',
+  '  -h, --help               显示帮助',
+].join('\n');
 
 function parseCliArgs(argv: string[]): {
   command: string;
@@ -10,34 +21,34 @@ function parseCliArgs(argv: string[]): {
   aiEnvPath?: string;
   date?: string;
   rulesOnly: boolean;
+  help: boolean;
 } {
-  const command = argv[0] && !argv[0].startsWith('-') ? argv[0] : 'generate';
-  let dataDir: string | undefined;
-  let aiEnvPath: string | undefined;
-  let date: string | undefined;
-  let rulesOnly = false;
-
-  for (let i = 0; i < argv.length; i += 1) {
-    const arg = argv[i];
-    const next = argv[i + 1];
-    if (arg === '--data-dir' && next) {
-      dataDir = next;
-      i += 1;
-    } else if (arg === '--ai-env' && next) {
-      aiEnvPath = next;
-      i += 1;
-    } else if (arg === '--date' && next) {
-      date = next;
-      i += 1;
-    } else if (arg === '--rules-only') {
-      rulesOnly = true;
-    }
+  const parsed = parseStrictArgs(argv, {
+    allowCommand: true,
+    valueFlags: new Set(['--data-dir', '--ai-env', '--date']),
+    booleanFlags: new Set(['--rules-only']),
+  });
+  const command = parsed.command ?? 'generate';
+  if (command !== 'generate' && command !== 'status') {
+    throw new Error(`未知子命令: ${command}（支持 generate | status）`);
   }
-  return { command, dataDir, aiEnvPath, date, rulesOnly };
+  return {
+    command,
+    dataDir: parsed.values['--data-dir'],
+    aiEnvPath: parsed.values['--ai-env'],
+    date: parsed.values['--date'],
+    rulesOnly: parsed.booleans.has('--rules-only'),
+    help: parsed.help,
+  };
 }
 
 async function main(): Promise<void> {
   const opts = parseCliArgs(process.argv.slice(2));
+  if (opts.help) {
+    console.log(CLI_USAGE);
+    return;
+  }
+
   const dataDir = resolveDataDir(opts.dataDir);
   const store = new RadarStore(dataDir);
   await store.init();

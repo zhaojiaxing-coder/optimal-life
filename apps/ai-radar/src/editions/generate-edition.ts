@@ -24,6 +24,7 @@ export interface FetchSourcesOutput {
   candidates: CandidateRecord[];
   sourceResults: SourceStatus[];
   searchQueries: string[];
+  aiFatalError?: string;
 }
 
 export interface CoordinatorOptions {
@@ -146,6 +147,7 @@ export class GenerationCoordinator {
       candidates: [...feeds.candidates, ...search.candidates],
       sourceResults: [...feeds.sourceResults, ...search.sourceResults],
       searchQueries: plan.queries,
+      aiFatalError: plan.aiFatalError,
     };
   }
 
@@ -155,71 +157,74 @@ export class GenerationCoordinator {
   ): Promise<TriggerRunResult> {
     const activeLlm = effectiveMode === 'ai' ? this.llm : undefined;
     const date = initialRun.date;
+    const buildRun = (patch: Partial<RunStatus>): RunStatus => ({
+      ...initialRun,
+      finishedAt: new Date().toISOString(),
+      ...patch,
+    });
+    const finishRun = async (patch: Partial<RunStatus>): Promise<TriggerRunResult> => {
+      const run = buildRun(patch);
+      await this.store.saveRun(run);
+      return { accepted: true, run };
+    };
 
     try {
       const fetchOutput = await this.collectSources(date, activeLlm);
       const failedSources = fetchOutput.sourceResults.filter((s) => !s.ok);
       const succeededSources = fetchOutput.sourceResults.filter((s) => s.ok);
+      const sourceMeta = {
+        sourceResults: fetchOutput.sourceResults,
+        failedSources,
+        searchQueries: fetchOutput.searchQueries,
+      };
 
       if (succeededSources.length === 0 && fetchOutput.candidates.length === 0) {
         const latestReal = await this.store.getLatestEditionDate();
         const failedNames = failedSources.map((s) => s.name).join('、') || '全部信源';
-        const failedRun: RunStatus = {
-          ...initialRun,
+        return finishRun({
+          ...sourceMeta,
           status: 'failed',
-          finishedAt: new Date().toISOString(),
           latestRealEditionDate: latestReal,
-          sourceResults: fetchOutput.sourceResults,
-          failedSources,
-          searchQueries: fetchOutput.searchQueries,
           message: `全部信源获取失败（${normalizeText(failedNames, 240)}），已保留最近一期真实日报${latestReal ? `（${latestReal}）` : ''}与现有收藏。`,
           error: '所有信息源均抓取失败',
-        };
-        await this.store.saveRun(failedRun);
-        return { accepted: true, run: failedRun };
+        });
       }
 
       const seenBeforeToday = await this.store.getSeenEventsBefore(date);
       const clusters = clusterAndDeduplicateCandidates(fetchOutput.candidates, seenBeforeToday);
       const scored = scoreAndFilterClusters(
-        clusters, new Date(`${date}T12:00:00`), activeLlm ? MAX_DAILY_ITEMS * selectionPolicy.candidatesPerSlot : MAX_DAILY_ITEMS,
+        clusters, new Date(`${date}T12:00:00Z`), activeLlm ? MAX_DAILY_ITEMS * selectionPolicy.candidatesPerSlot : MAX_DAILY_ITEMS,
       );
 
-      const curated = await curateScoredClusters(scored, activeLlm);
+      const curateLlm = fetchOutput.aiFatalError ? undefined : activeLlm;
+      const curated = await curateScoredClusters(scored, curateLlm);
+      const aiWarning =
+        fetchOutput.aiFatalError
+          ? `外部模型认证或配置异常，已跳过后续模型调用并使用规则层兜底。`
+          : curated.aiWarning;
 
       if (curated.items.length === 0) {
         const latestReal = await this.store.getLatestEditionDate();
         if (failedSources.length > 0) {
           const failedNames = failedSources.map((s) => s.name).join('、');
-          const partialFailedRun: RunStatus = {
-            ...initialRun,
+          return finishRun({
+            ...sourceMeta,
             status: 'failed',
-            finishedAt: new Date().toISOString(),
             latestRealEditionDate: latestReal,
-            sourceResults: fetchOutput.sourceResults,
-            failedSources,
-            searchQueries: fetchOutput.searchQueries,
             message: `部分信源抓取失败（${normalizeText(failedNames, 240)}），其余信源未产生可用条目，请勿视为无更新，可稍后重试。`,
             error: '部分信源失败且无可用条目',
-          };
-          await this.store.saveRun(partialFailedRun);
-          return { accepted: true, run: partialFailedRun };
+          });
         }
 
-        const noUpdatesRun: RunStatus = {
-          ...initialRun,
+        return finishRun({
+          ...sourceMeta,
           status: 'no_updates',
-          finishedAt: new Date().toISOString(),
           latestRealEditionDate: latestReal,
-          sourceResults: fetchOutput.sourceResults,
           failedSources: [],
-          searchQueries: fetchOutput.searchQueries,
           message: latestReal
             ? `今日（${date}）已完成全部信源巡检，暂无值得占用时间的新变化；当前保留最近一期（${latestReal}）日报。`
             : `今日（${date}）已完成全部信源巡检，暂无值得占用时间的新变化。`,
-        };
-        await this.store.saveRun(noUpdatesRun);
-        return { accepted: true, run: noUpdatesRun };
+        });
       }
 
       const editionStatus: 'complete' | 'partial' =
@@ -228,7 +233,7 @@ export class GenerationCoordinator {
         failedSources.length > 0
           ? `（注意：${failedSources.map((s) => s.name).join('、')} 获取失败，其余可用内容照常展示）`
           : '';
-      const aiWarnSuffix = curated.aiWarning ? ` · ${curated.aiWarning}` : '';
+      const aiWarnSuffix = aiWarning ? ` · ${aiWarning}` : '';
 
       const edition: Edition = {
         date,
@@ -262,35 +267,27 @@ export class GenerationCoordinator {
         };
       });
 
-      const completedRun: RunStatus = {
-        ...initialRun,
+      const completedRun = buildRun({
+        ...sourceMeta,
         mode: edition.mode,
         status: editionStatus,
-        finishedAt: new Date().toISOString(),
         latestRealEditionDate: date,
-        sourceResults: fetchOutput.sourceResults,
-        failedSources,
-        searchQueries: fetchOutput.searchQueries,
         message:
           editionStatus === 'partial'
             ? `已生成 ${date} 日报（共 ${curated.items.length} 条），但有 ${failedSources.length} 个信源失败，可点击重试补全。`
             : `已生成 ${date} 日报，共筛选 ${curated.items.length} 条高价值变化。`,
-      };
+      });
       await commitEdition(this.store, { edition, events: seenToRecord, run: completedRun });
       return { accepted: true, run: completedRun, edition };
     } catch (error) {
       const latestReal = await this.store.getLatestEditionDate();
       const errMsg = redactSecrets(error instanceof Error ? error.message : String(error));
-      const failedRun: RunStatus = {
-        ...initialRun,
+      return finishRun({
         status: 'failed',
-        finishedAt: new Date().toISOString(),
         latestRealEditionDate: latestReal,
         message: `日报生成异常：${normalizeText(errMsg, 220)}。已保留上期真实日期与收藏。`,
         error: normalizeText(errMsg, 400),
-      };
-      await this.store.saveRun(failedRun);
-      return { accepted: true, run: failedRun };
+      });
     }
   }
 }

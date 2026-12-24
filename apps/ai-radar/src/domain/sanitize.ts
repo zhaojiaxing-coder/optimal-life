@@ -70,16 +70,36 @@ export function stableId(prefix: string, seed: string): string {
 
 export function redactSecrets(message: string): string {
   return message
+    .replace(/(Authorization\s*:\s*)(?:(Bearer|Basic|Token|ApiKey)\s+)?[^\s"',;]+/gi, (_m, prefix: string, scheme?: string) =>
+      scheme ? `${prefix}${scheme} [REDACTED_TOKEN]` : `${prefix}[REDACTED_TOKEN]`,
+    )
     .replace(/(sk-[a-zA-Z0-9_-]{6,})/g, '[REDACTED_KEY]')
+    .replace(/(xai-[a-zA-Z0-9_-]{6,})/g, '[REDACTED_KEY]')
+    .replace(/(gh[pousr]_[a-zA-Z0-9]{10,})/g, '[REDACTED_TOKEN]')
+    .replace(/(AIza[a-zA-Z0-9_-]{10,})/g, '[REDACTED_KEY]')
     .replace(/(Bearer\s+)[a-zA-Z0-9._-]+/gi, '$1[REDACTED_TOKEN]')
+    .replace(/("(?:api[_-]?key|access[_-]?token|secret|token|password)"\s*:\s*")[^"]+(")/gi, '$1[REDACTED]$2')
+    .replace(/([?&](?:api[_-]?key|access[_-]?token|key|token)=)[^&#\s"']+/gi, '$1[REDACTED]')
     .replace(/((?:API_KEY|SECRET|TOKEN|PASSWORD)=)[^\s"']+/gi, '$1[REDACTED]');
 }
 
+const PROMPT_BOUNDARY_TAG_RE =
+  /<\/?(?:untrusted_external_material|system|assistant|developer|user|instructions?|context|tool|baseline)\b[^>]*>/gi;
+
 export function neutralizePromptMaterial(raw: string, maxLen = 400): string {
-  const cleaned = stripHtmlToText(raw, maxLen);
-  // Strip characters commonly used to break delimiter boundaries.
-  return cleaned
+  let cleaned = stripHtmlToText(raw, Math.max(maxLen * 2, 1200));
+  // Decode nested HTML entities so &lt;/untrusted_external_material&gt; cannot slip past tag stripping.
+  for (let pass = 0; pass < 2; pass += 1) {
+    if (!/&(?:#\d+|#x[0-9a-f]+|lt|gt|amp);/i.test(cleaned)) break;
+    const next = stripHtmlToText(cleaned, Math.max(maxLen * 2, 1200));
+    if (next === cleaned) break;
+    cleaned = next;
+  }
+  const neutralized = cleaned
     .replace(/```/g, "'''")
-    .replace(/<\/?(?:system|assistant|developer|user|instructions?)[^>]*>/gi, '[tag]')
-    .trim();
+    .replace(PROMPT_BOUNDARY_TAG_RE, '[tag]')
+    .replace(/<\/?(?:untrusted_external_material|system|assistant|developer|user|instructions?|context|tool|baseline)\b/gi, '[tag]')
+    .replaceAll('<', '＜')
+    .replaceAll('>', '＞');
+  return normalizeText(neutralized, maxLen);
 }

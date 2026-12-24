@@ -1,12 +1,20 @@
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
 import { writeFileSync, existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { z } from 'zod';
 import { runSuite } from './helpers/assertions.js';
-import { createTempDataDir, makeSampleRadarItem } from './helpers/temp-env.js';
+import {
+  createTempDataDir,
+  makeSampleCandidate,
+  makeSampleEdition,
+  makeSampleRadarItem,
+} from './helpers/temp-env.js';
 import { RadarStore } from '../src/storage/store.js';
 import { GenerationCoordinator } from '../src/editions/generate-edition.js';
 import { DailyScheduler } from '../src/editions/scheduler.js';
-import type { CandidateRecord, RunStatus, SourceStatus } from '../src/domain/schemas.js';
+import type { RunStatus, SourceStatus } from '../src/domain/schemas.js';
 
 function okSource(id: string, fetchedCount = 1): SourceStatus {
   return {
@@ -35,26 +43,6 @@ function failSource(id: string, error = 'ETIMEDOUT'): SourceStatus {
   };
 }
 
-function makeCandidate(overrides: Partial<CandidateRecord> = {}): CandidateRecord {
-  return {
-    sourceId: overrides.sourceId ?? 'src_official_01',
-    channelId: overrides.channelId ?? 'vscode-blog',
-    channelName: overrides.channelName ?? 'VS Code Blog',
-    originKind: overrides.originKind ?? 'rss',
-    sourceType: overrides.sourceType ?? 'official',
-    language: overrides.language ?? 'en',
-    title: overrides.title ?? 'Coding Agent Context Pruning Release v1.2',
-    url: overrides.url ?? 'https://example.com/context-pruning-v1-2',
-    publisher: overrides.publisher ?? 'Example Dev',
-    author: overrides.author ?? 'Alice',
-    publishedAt: overrides.publishedAt ?? '2026-12-18T06:00:00Z',
-    snippet:
-      overrides.snippet ??
-      'New context pruning rule reduces coding agent prompt tokens by 35% in test debugging workflows, with benchmark caveats on multi-file refactors.',
-    searchQuery: overrides.searchQuery,
-  };
-}
-
 export async function runAcceptanceStateConcurrencyTests(): Promise<void> {
   await runSuite('Acceptance: State Machine & Concurrency', [
     {
@@ -75,7 +63,7 @@ export async function runAcceptanceStateConcurrencyTests(): Promise<void> {
             const coordinator = new GenerationCoordinator({
               store,
               fetchSources: async () => ({
-                candidates: [makeCandidate()], sourceResults: [okSource('test')], searchQueries: [],
+                candidates: [makeSampleCandidate()], sourceResults: [okSource('test')], searchQueries: [],
               }),
             });
             const result = await coordinator.triggerRun({ date: '2026-12-18', trigger: 'manual' });
@@ -152,7 +140,7 @@ export async function runAcceptanceStateConcurrencyTests(): Promise<void> {
           const coordinator = new GenerationCoordinator({
             store,
             fetchSources: async () => ({
-              candidates: ++calls === 1 ? [makeCandidate()] : [],
+              candidates: ++calls === 1 ? [makeSampleCandidate()] : [],
               sourceResults: [okSource('test')], searchQueries: [],
             }),
           });
@@ -177,25 +165,15 @@ export async function runAcceptanceStateConcurrencyTests(): Promise<void> {
           const store = new RadarStore(temp.dir);
           await store.init();
 
-          const edition = {
-            date: '2026-12-17',
-            generatedAt: '2026-12-17T08:00:00.000Z',
-            status: 'complete' as const,
-            mode: 'rules_only' as const,
-            summaryNote: '昨日真实日报',
-            items: [
+          const edition = makeSampleEdition(
+            '2026-12-17',
+            [
               makeSampleRadarItem({ itemId: 'item_a', eventKey: 'evt_a' }),
               makeSampleRadarItem({ itemId: 'item_b', eventKey: 'evt_b' }),
               makeSampleRadarItem({ itemId: 'item_c', eventKey: 'evt_c' }),
             ],
-            sourceFailures: [],
-            stats: {
-              totalCandidates: 3,
-              deduplicatedClusters: 3,
-              selectedCount: 3,
-              searchQueriesUsed: [],
-            },
-          };
+            { summaryNote: '昨日真实日报' },
+          );
           await store.saveEdition(edition);
 
           // Concurrent favorite writes must serialize safely without lost updates.
@@ -234,23 +212,37 @@ export async function runAcceptanceStateConcurrencyTests(): Promise<void> {
           await store.init();
 
           let fetchInvocations = 0;
+          let markStarted!: () => void;
+          const started = new Promise<void>((resolve) => { markStarted = resolve; });
+          let releaseFetch!: () => void;
+          const gate = new Promise<void>((resolve) => { releaseFetch = resolve; });
           const coordinator = new GenerationCoordinator({
             store,
             fetchSources: async () => {
               fetchInvocations += 1;
-              await new Promise((resolve) => setTimeout(resolve, 60));
+              markStarted();
+              await gate;
               return {
-                candidates: [makeCandidate()],
+                candidates: [makeSampleCandidate()],
                 sourceResults: [okSource('vscode-blog', 1)],
                 searchQueries: ['coding agent debugging'],
               };
             },
           });
 
-          const [r1, r2] = await Promise.all([
-            coordinator.triggerRun({ date: '2026-12-18', trigger: 'manual', mode: 'rules_only' }),
-            coordinator.triggerRun({ date: '2026-12-18', trigger: 'manual', mode: 'rules_only' }),
-          ]);
+          const firstCall = coordinator.triggerRun({
+            date: '2026-12-18',
+            trigger: 'manual',
+            mode: 'rules_only',
+          });
+          await started;
+          const r2 = await coordinator.triggerRun({
+            date: '2026-12-18',
+            trigger: 'manual',
+            mode: 'rules_only',
+          });
+          releaseFetch();
+          const r1 = await firstCall;
 
           assert.equal(fetchInvocations, 1);
           const outcomes = [r1.accepted, r2.accepted].sort();
@@ -272,21 +264,13 @@ export async function runAcceptanceStateConcurrencyTests(): Promise<void> {
           const store = new RadarStore(temp.dir);
           await store.init();
 
-          await store.saveEdition({
-            date: '2026-12-17',
-            generatedAt: '2026-12-17T08:00:00.000Z',
-            status: 'complete',
-            mode: 'rules_only',
-            summaryNote: '12-17 真实日报',
-            items: [makeSampleRadarItem({ itemId: 'item_prev', eventKey: 'evt_prev' })],
-            sourceFailures: [],
-            stats: {
-              totalCandidates: 1,
-              deduplicatedClusters: 1,
-              selectedCount: 1,
-              searchQueriesUsed: [],
-            },
-          });
+          await store.saveEdition(
+            makeSampleEdition(
+              '2026-12-17',
+              [makeSampleRadarItem({ itemId: 'item_prev', eventKey: 'evt_prev' })],
+              { summaryNote: '12-17 真实日报' },
+            ),
+          );
           await store.favorites.add('item_prev', '2026-12-17');
 
           const coordinator = new GenerationCoordinator({
@@ -325,21 +309,13 @@ export async function runAcceptanceStateConcurrencyTests(): Promise<void> {
           const store = new RadarStore(temp.dir);
           await store.init();
 
-          await store.saveEdition({
-            date: '2026-12-17',
-            generatedAt: '2026-12-17T08:00:00.000Z',
-            status: 'complete',
-            mode: 'rules_only',
-            summaryNote: '12-17 真实日报',
-            items: [makeSampleRadarItem({ itemId: 'item_prev', eventKey: 'evt_prev' })],
-            sourceFailures: [],
-            stats: {
-              totalCandidates: 1,
-              deduplicatedClusters: 1,
-              selectedCount: 1,
-              searchQueriesUsed: [],
-            },
-          });
+          await store.saveEdition(
+            makeSampleEdition(
+              '2026-12-17',
+              [makeSampleRadarItem({ itemId: 'item_prev', eventKey: 'evt_prev' })],
+              { summaryNote: '12-17 真实日报' },
+            ),
+          );
 
           const coordinator = new GenerationCoordinator({
             store,
@@ -373,21 +349,13 @@ export async function runAcceptanceStateConcurrencyTests(): Promise<void> {
           const store = new RadarStore(temp.dir);
           await store.init();
 
-          await store.saveEdition({
-            date: '2026-12-17',
-            generatedAt: '2026-12-17T08:00:00.000Z',
-            status: 'complete',
-            mode: 'rules_only',
-            summaryNote: '12-17 真实日报',
-            items: [makeSampleRadarItem({ itemId: 'item_prev', eventKey: 'evt_prev' })],
-            sourceFailures: [],
-            stats: {
-              totalCandidates: 1,
-              deduplicatedClusters: 1,
-              selectedCount: 1,
-              searchQueriesUsed: [],
-            },
-          });
+          await store.saveEdition(
+            makeSampleEdition(
+              '2026-12-17',
+              [makeSampleRadarItem({ itemId: 'item_prev', eventKey: 'evt_prev' })],
+              { summaryNote: '12-17 真实日报' },
+            ),
+          );
 
           const coordinator = new GenerationCoordinator({
             store,
@@ -428,7 +396,7 @@ export async function runAcceptanceStateConcurrencyTests(): Promise<void> {
               if (attempt === 1) {
                 return {
                   candidates: [
-                    makeCandidate({
+                    makeSampleCandidate({
                       sourceId: 'src_1',
                       url: 'https://example.com/agent-debug-v1',
                       title: 'Agent Test Debugging Workflow Guide',
@@ -440,12 +408,12 @@ export async function runAcceptanceStateConcurrencyTests(): Promise<void> {
               }
               return {
                 candidates: [
-                  makeCandidate({
+                  makeSampleCandidate({
                     sourceId: 'src_1',
                     url: 'https://example.com/agent-debug-v1',
                     title: 'Agent Test Debugging Workflow Guide',
                   }),
-                  makeCandidate({
+                  makeSampleCandidate({
                     sourceId: 'src_2',
                     channelId: 'infoq-cn',
                     channelName: 'InfoQ 中文',
@@ -503,6 +471,146 @@ export async function runAcceptanceStateConcurrencyTests(): Promise<void> {
           // Verify raw edition JSON stays strictly valid against schema.
           const raw = JSON.parse(readFileSync(join(temp.dir, 'editions', '2026-12-18.json'), 'utf8'));
           assert.equal(raw.date, '2026-12-18');
+        } finally {
+          temp.cleanup();
+        }
+      },
+    },
+    {
+      name: '跨进程文件锁保证多进程并发写不丢更新，且能清理死进程遗留锁',
+      fn: async () => {
+        const temp = createTempDataDir();
+        try {
+          const targetFile = join(temp.dir, 'counter.json');
+          const atomicModuleUrl = pathToFileURL(
+            join(import.meta.dirname, '../src/storage/atomic-json.ts'),
+          ).href;
+          // Seed a stale lock file with a dead PID to verify recovery.
+          writeFileSync(
+            `${targetFile}.lock`,
+            JSON.stringify({ pid: 999999, token: 'dead-token', createdAt: 0 }),
+            'utf8',
+          );
+
+          const workerScript = `
+            import { z } from 'zod';
+            import { readJsonValidatedSync, withFileMutex, writeJsonAtomicSync } from ${JSON.stringify(atomicModuleUrl)};
+            const file = process.env.LOCK_TEST_FILE;
+            const prefix = process.env.LOCK_TEST_PREFIX;
+            const schema = z.object({ items: z.array(z.string()) });
+            for (let i = 0; i < 8; i += 1) {
+              await withFileMutex(file, async () => {
+                const cur = readJsonValidatedSync(file, schema, () => ({ items: [] }));
+                await new Promise((r) => setTimeout(r, 1));
+                writeJsonAtomicSync(file, { items: [...cur.items, prefix + ':' + i] });
+              });
+            }
+          `;
+
+          const runWorker = (prefix: string) =>
+            new Promise<void>((resolveWorker, rejectWorker) => {
+              const child = spawn(
+                process.execPath,
+                [...process.execArgv, '--input-type=module', '-e', workerScript],
+                { env: { ...process.env, LOCK_TEST_FILE: targetFile, LOCK_TEST_PREFIX: prefix } },
+              );
+              let errBuf = '';
+              child.stderr?.on('data', (chunk: Buffer) => { errBuf += chunk.toString('utf8'); });
+              child.on('error', rejectWorker);
+              child.on('close', (code) => {
+                if (code === 0) resolveWorker();
+                else rejectWorker(new Error(`worker ${prefix} failed (${code}): ${errBuf}`));
+              });
+            });
+
+          await Promise.all([runWorker('p1'), runWorker('p2')]);
+
+          const finalData = z
+            .object({ items: z.array(z.string()) })
+            .parse(JSON.parse(readFileSync(targetFile, 'utf8')));
+          assert.equal(finalData.items.length, 16);
+          assert.equal(new Set(finalData.items).size, 16);
+          assert.equal(existsSync(`${targetFile}.lock`), false);
+        } finally {
+          temp.cleanup();
+        }
+      },
+    },
+    {
+      name: '补跑旧日期不倒退已见事件与版本号，knownUrls 不截断 20 条，getLatestRun 不被旧日期污染',
+      fn: async () => {
+        const temp = createTempDataDir();
+        try {
+          const store = new RadarStore(temp.dir);
+          await store.init();
+
+          const recentUrls = Array.from({ length: 25 }, (_, i) => `https://example.com/recent/${i}`);
+          await store.recordSeenEvents([
+            {
+              eventKey: 'evt_ver_test',
+              canonicalTitle: 'Tool Release v2.1.10',
+              canonicalUrl: 'https://example.com/recent/0',
+              versionTag: 'v2.1.10',
+              lastReportedDate: '2026-12-18',
+              lastContentHash: 'hash_new_1234',
+              lastEvidenceCount: 2,
+              knownUrls: recentUrls,
+            },
+          ]);
+
+          const backfilledUrls = Array.from({ length: 5 }, (_, i) => `https://example.com/old/${i}`);
+          await store.recordSeenEvents([
+            {
+              eventKey: 'evt_ver_test',
+              canonicalTitle: 'Tool Release v2.1.10-rc.1',
+              canonicalUrl: 'https://example.com/old/0',
+              versionTag: 'v2.1.10-rc.1',
+              lastReportedDate: '2026-12-15',
+              lastContentHash: 'hash_old_5678',
+              lastEvidenceCount: 1,
+              knownUrls: backfilledUrls,
+            },
+          ]);
+
+          const events = await store.getSeenEventsBefore('2026-12-20');
+          assert.equal(events.length, 1);
+          assert.equal(events[0]?.lastReportedDate, '2026-12-18');
+          assert.equal(events[0]?.versionTag, 'v2.1.10');
+          assert.equal(events[0]?.canonicalTitle, 'Tool Release v2.1.10');
+          assert.equal(events[0]?.knownUrls.length, 30);
+
+          await store.saveRun({
+            runId: 'run_newest',
+            date: '2026-12-18',
+            trigger: 'manual',
+            mode: 'rules_only',
+            status: 'complete',
+            startedAt: '2026-12-18T08:00:00Z',
+            finishedAt: '2026-12-18T08:01:00Z',
+            latestRealEditionDate: '2026-12-18',
+            message: '最新运行',
+            sourceResults: [],
+            failedSources: [],
+            searchQueries: [],
+          });
+          await store.saveRun({
+            runId: 'run_backfill',
+            date: '2026-12-15',
+            trigger: 'cli',
+            mode: 'rules_only',
+            status: 'complete',
+            startedAt: '2026-12-18T09:00:00Z',
+            finishedAt: '2026-12-18T09:01:00Z',
+            latestRealEditionDate: '2026-12-18',
+            message: '补跑旧日期',
+            sourceResults: [],
+            failedSources: [],
+            searchQueries: [],
+          });
+
+          const latest = await store.getLatestRun();
+          assert.equal(latest?.runId, 'run_newest');
+          assert.equal((await store.getLatestRun('2026-12-15'))?.runId, 'run_backfill');
         } finally {
           temp.cleanup();
         }

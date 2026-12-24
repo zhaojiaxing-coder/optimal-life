@@ -3,6 +3,7 @@ import { z } from 'zod';
 
 export const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 export const SAFE_ID_RE = /^[a-zA-Z0-9_-]{3,80}$/;
+export const SafeIdSchema = z.string().regex(SAFE_ID_RE);
 export const EVENT_KEY_RE = /^[a-zA-Z0-9_.:-]{3,140}$/;
 
 export function isValidDateString(value: string): boolean {
@@ -31,16 +32,26 @@ export function isHttpUrl(value: string): boolean {
   }
 }
 
+const ISO_TIMESTAMP_RE =
+  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2})$/;
+
 export const DateStringSchema = z.string().refine(isValidDateString, {
   message: '日期格式必须为有效的 YYYY-MM-DD',
 });
+
+export const IsoTimestampSchema = z
+  .string()
+  .min(10)
+  .max(64)
+  .refine((v) => ISO_TIMESTAMP_RE.test(v) && Number.isFinite(Date.parse(v)), {
+    message: '时间戳必须为有效的 ISO 8601 格式',
+  });
 
 export const HttpUrlSchema = z.string().refine(isHttpUrl, {
   message: '链接必须是合法的 http 或 https URL',
 });
 
 export const SourceKindSchema = z.enum(['rss', 'atom', 'search']);
-export type SourceKind = z.infer<typeof SourceKindSchema>;
 
 export const SourceCategorySchema = z.enum(['official', 'developer', 'research', 'community']);
 export type SourceCategory = z.infer<typeof SourceCategorySchema>;
@@ -77,7 +88,7 @@ export const RadarCategorySchema = z.enum([
 export type RadarCategory = z.infer<typeof RadarCategorySchema>;
 
 export const SourceRefSchema = z.object({
-  sourceId: z.string().regex(SAFE_ID_RE),
+  sourceId: SafeIdSchema,
   channelId: z.string().min(1).max(80),
   channelName: z.string().min(1).max(120),
   role: SourceRoleSchema,
@@ -99,23 +110,20 @@ export const ConceptPrimerSchema = z.object({
   currentPractice: z.string().min(1).max(500),
   knownLimitations: z.string().min(1).max(500),
 });
-export type ConceptPrimer = z.infer<typeof ConceptPrimerSchema>;
 
 export const EvaluationInputSchema = z.object({
   practiceAndScenario: z.string().min(1).max(400),
   primaryUrl: HttpUrlSchema,
   evidenceSummary: z.string().min(1).max(800),
 });
-export type EvaluationInput = z.infer<typeof EvaluationInputSchema>;
 
 export const FactStatementSchema = z.object({
   text: z.string().min(1).max(600),
-  sourceIds: z.array(z.string().regex(SAFE_ID_RE)).min(1),
+  sourceIds: z.array(SafeIdSchema).min(1),
 });
-export type FactStatement = z.infer<typeof FactStatementSchema>;
 
 export const RadarItemSchema = z.object({
-  itemId: z.string().regex(SAFE_ID_RE),
+  itemId: SafeIdSchema,
   eventKey: z.string().regex(EVENT_KEY_RE),
   titleZh: z.string().min(1).max(220),
   category: RadarCategorySchema,
@@ -167,13 +175,13 @@ export const EditionSchema = z.object({
 export type Edition = z.infer<typeof EditionSchema>;
 
 export const RunStatusSchema = z.object({
-  runId: z.string().regex(SAFE_ID_RE),
+  runId: SafeIdSchema,
   date: DateStringSchema,
   trigger: z.enum(['startup', 'scheduled', 'manual', 'cli']),
   mode: z.enum(['ai', 'rules_only', 'offline']),
   status: z.enum(['running', 'complete', 'partial', 'no_updates', 'failed']),
-  startedAt: z.string().min(10).max(64),
-  finishedAt: z.string().min(10).max(64).optional(),
+  startedAt: IsoTimestampSchema,
+  finishedAt: IsoTimestampSchema.optional(),
   latestRealEditionDate: DateStringSchema.optional(),
   message: z.string().min(1).max(600),
   sourceResults: z.array(SourceStatusSchema),
@@ -184,7 +192,7 @@ export const RunStatusSchema = z.object({
 export type RunStatus = z.infer<typeof RunStatusSchema>;
 
 export const FavoriteEntrySchema = z.object({
-  itemId: z.string().regex(SAFE_ID_RE),
+  itemId: SafeIdSchema,
   eventKey: z.string().regex(EVENT_KEY_RE),
   editionDate: DateStringSchema,
   favoritedAt: z.string().min(10).max(64),
@@ -196,7 +204,6 @@ export const FavoritesStoreSchema = z.object({
   version: z.literal(1),
   favorites: z.array(FavoriteEntrySchema),
 });
-export type FavoritesStore = z.infer<typeof FavoritesStoreSchema>;
 
 export const SeenEventSchema = z.object({
   eventKey: z.string().regex(EVENT_KEY_RE),
@@ -214,11 +221,10 @@ export const SeenEventsStoreSchema = z.object({
   version: z.literal(1),
   events: z.array(SeenEventSchema),
 });
-export type SeenEventsStore = z.infer<typeof SeenEventsStoreSchema>;
 
 export const EvaluationRecordSchema = z.object({
-  evalId: z.string().regex(SAFE_ID_RE),
-  itemId: z.string().regex(SAFE_ID_RE),
+  evalId: SafeIdSchema,
+  itemId: SafeIdSchema,
   editionDate: DateStringSchema,
   createdAt: z.string().min(10).max(64),
   status: z.enum(['completed', 'unavailable', 'timeout', 'error']),
@@ -234,10 +240,9 @@ export const EvaluationsStoreSchema = z.object({
   version: z.literal(1),
   records: z.array(EvaluationRecordSchema),
 });
-export type EvaluationsStore = z.infer<typeof EvaluationsStoreSchema>;
 
 export const CandidateRecordSchema = z.object({
-  sourceId: z.string().regex(SAFE_ID_RE),
+  sourceId: SafeIdSchema,
   channelId: z.string().min(1).max(80),
   channelName: z.string().min(1).max(120),
   originKind: SourceKindSchema,
@@ -250,13 +255,11 @@ export const CandidateRecordSchema = z.object({
   publishedAt: z.string().min(4).max(64).optional(),
   updatedAt: z.string().min(4).max(64).optional(),
   snippet: z.string().max(1200),
-  engagementScore: z.number().nonnegative().optional(),
-  searchQuery: z.string().max(200).optional(),
 });
 export type CandidateRecord = z.infer<typeof CandidateRecordSchema>;
 
 export const FavoriteRequestSchema = z.object({
-  itemId: z.string().regex(SAFE_ID_RE),
+  itemId: SafeIdSchema,
   editionDate: DateStringSchema.optional(),
 });
 
@@ -266,7 +269,7 @@ export const GenerateRequestSchema = z.object({
 });
 
 export const EvaluateRequestSchema = z.object({
-  itemId: z.string().regex(SAFE_ID_RE),
+  itemId: SafeIdSchema,
   editionDate: DateStringSchema.optional(),
   baseline: z.string().trim().max(MAX_BASELINE_LENGTH).optional(),
 });

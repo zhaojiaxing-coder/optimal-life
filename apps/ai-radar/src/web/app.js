@@ -1,6 +1,7 @@
-import { el, showToast, apiFetch } from './ui.js';
+import { el, getErrorMessage, showToast, apiFetch } from './ui.js';
 import { renderRadarCard, VERDICT_LABEL } from './card.js';
 
+/** @type {import('./ui.js').RadarClientState} */
 const state = {
   data: null,
   activeTab: 'edition',
@@ -11,27 +12,93 @@ const state = {
   evalByItem: new Map(),
 };
 
+/** @type {import('./ui.js').CardActions} */
 const cardActions = { state, loadState, renderAll };
 
 const GENERATION_POLL_MS = 1800;
+const MAX_POLL_RETRIES = 3;
+/** @type {Array<[import('./ui.js').RadarClientState['activeTab'], string]>} */
+const TABS = [
+  ['edition', 'tab-edition'],
+  ['favorites', 'tab-favorites'],
+];
 let stateRequest = 0;
+let pollFailures = 0;
+/** @type {ReturnType<typeof setTimeout> | undefined} */
 let refreshTimer;
 
+/**
+ * @param {string} id
+ * @returns {HTMLElement | null}
+ */
+function resetPanel(id) {
+  const node = document.getElementById(id);
+  if (node) node.replaceChildren();
+  return node;
+}
+
+/**
+ * @param {boolean} disabled
+ */
+function setRefreshDisabled(disabled) {
+  const refreshBtn = document.getElementById('refresh-btn');
+  if (refreshBtn instanceof HTMLButtonElement) refreshBtn.disabled = disabled;
+}
+
+/**
+ * @param {import('./ui.js').RadarStateData} a
+ * @param {import('./ui.js').RadarStateData} b
+ * @returns {boolean}
+ */
+function sameActiveSnapshot(a, b) {
+  if (!a.activeRun || !b.activeRun) return false;
+  if (a.activeRun.runId !== b.activeRun.runId) return false;
+  if (a.activeRun.message !== b.activeRun.message) return false;
+  if (a.selectedDate !== b.selectedDate) return false;
+  const aFavIds = a.favorites.map((f) => f.itemId).sort().join(',');
+  const bFavIds = b.favorites.map((f) => f.itemId).sort().join(',');
+  return aFavIds === bFavIds;
+}
+
+/**
+ * @param {string | undefined} date
+ * @param {number} request
+ */
+function schedulePoll(date, request) {
+  clearTimeout(refreshTimer);
+  const delay = pollFailures > 0 ? GENERATION_POLL_MS * Math.min(2 ** pollFailures, 4) : GENERATION_POLL_MS;
+  refreshTimer = setTimeout(() => {
+    if (request !== stateRequest) return;
+    loadState(date).catch((err) => {
+      if (request !== stateRequest) return;
+      pollFailures += 1;
+      if (pollFailures < MAX_POLL_RETRIES) {
+        showToast(`刷新进度失败（将重试）：${getErrorMessage(err)}`);
+        schedulePoll(date, request);
+      } else {
+        setRefreshDisabled(false);
+        showToast(`轮询状态连续失败，请点击「更新今日日报」或刷新页面重试：${getErrorMessage(err)}`);
+      }
+    });
+  }, delay);
+}
+
+/**
+ * @param {string} [date]
+ */
 async function loadState(date) {
   const request = ++stateRequest;
   clearTimeout(refreshTimer);
   const query = date ? `?date=${encodeURIComponent(date)}` : '';
-  const data = await apiFetch(`/api/state${query}`);
+  const data = /** @type {import('./ui.js').RadarStateData} */ (
+    /** @type {unknown} */ (await apiFetch(`/api/state${query}`))
+  );
   if (request !== stateRequest) return;
+  pollFailures = 0;
+
   if (data.activeRun) {
-    refreshTimer = setTimeout(() => {
-      loadState(date).catch(err => {
-        document.getElementById('refresh-btn').disabled = false;
-        showToast(err.message);
-      });
-    }, GENERATION_POLL_MS);
-    if (state.data?.activeRun && state.data.selectedDate === data.selectedDate &&
-        state.data.favorites.length === data.favorites.length) return;
+    schedulePoll(date, request);
+    if (state.data && sameActiveSnapshot(state.data, data)) return;
   }
   state.data = data;
 
@@ -58,20 +125,21 @@ function renderAll() {
   const favBadge = document.getElementById('fav-tab-count');
   if (favBadge) favBadge.textContent = String((data.favorites || []).length);
 
-  const tabEdition = document.getElementById('tab-edition');
-  const tabFav = document.getElementById('tab-favorites');
-  if (tabEdition && tabFav) {
-    tabEdition.classList.toggle('is-active', state.activeTab === 'edition');
-    tabEdition.setAttribute('aria-selected', state.activeTab === 'edition' ? 'true' : 'false');
-    tabFav.classList.toggle('is-active', state.activeTab === 'favorites');
-    tabFav.setAttribute('aria-selected', state.activeTab === 'favorites' ? 'true' : 'false');
+  for (const [tabKey, id] of TABS) {
+    const tabEl = document.getElementById(id);
+    if (!tabEl) continue;
+    const isActive = state.activeTab === tabKey;
+    tabEl.classList.toggle('is-active', isActive);
+    tabEl.setAttribute('aria-selected', isActive ? 'true' : 'false');
   }
 }
 
+/**
+ * @param {import('./ui.js').RadarCapabilities} cap
+ */
 function renderCapabilities(cap) {
-  const container = document.getElementById('capability-pills');
-  if (!container || !cap) return;
-  container.replaceChildren();
+  const container = cap ? resetPanel('capability-pills') : null;
+  if (!container) return;
   container.appendChild(
     el('span', 'pill', cap.llmConfigured ? '模型筛选已启用' : '纯规则筛选模式'),
   );
@@ -80,11 +148,13 @@ function renderCapabilities(cap) {
   );
 }
 
+/**
+ * @param {import('./ui.js').RadarStateData} data
+ */
 function renderStatusBanner(data) {
-  document.getElementById('refresh-btn').disabled = state.busyGenerate || Boolean(data.activeRun);
-  const banner = document.getElementById('status-banner');
+  setRefreshDisabled(state.busyGenerate || Boolean(data.activeRun));
+  const banner = resetPanel('status-banner');
   if (!banner) return;
-  banner.replaceChildren();
   banner.className = 'status-banner';
 
   if (state.busyGenerate || data.activeRun) {
@@ -137,10 +207,12 @@ function renderStatusBanner(data) {
   }
 }
 
+/**
+ * @param {import('./ui.js').RadarStateData} data
+ */
 function renderEditionHeader(data) {
-  const box = document.getElementById('edition-header');
+  const box = resetPanel('edition-header');
   if (!box) return;
-  box.replaceChildren();
 
   if (state.activeTab === 'favorites') {
     box.appendChild(el('h2', 'edition-date-title', '我的收藏'));
@@ -182,7 +254,7 @@ function renderEditionHeader(data) {
     el(
       'span',
       'muted-meta',
-      `生成时间 ${new Date(edition.generatedAt).toLocaleString('zh-CN', {hour12: false})} · ${
+      `生成时间 ${new Date(edition.generatedAt).toLocaleString('zh-CN', { hour12: false })} · ${
         edition.mode === 'ai' ? 'AI 辅助筛选' : edition.mode === 'offline' ? '离线核验模式' : '纯规则筛选'
       }`,
     ),
@@ -196,10 +268,12 @@ function renderEditionHeader(data) {
   box.appendChild(stats);
 }
 
+/**
+ * @param {import('./ui.js').RadarStateData} data
+ */
 function renderItemsList(data) {
-  const container = document.getElementById('items-container');
+  const container = resetPanel('items-container');
   if (!container) return;
-  container.replaceChildren();
 
   const favoriteIds = new Set((data.favorites || []).map((f) => f.itemId));
 
@@ -229,11 +303,13 @@ function renderItemsList(data) {
   }
 }
 
+/**
+ * @param {import('./ui.js').RadarStateData} data
+ */
 function renderArchiveSidebar(data) {
-  const list = document.getElementById('archive-list');
   const count = document.getElementById('archive-count');
+  const list = count ? resetPanel('archive-list') : null;
   if (!list || !count) return;
-  list.replaceChildren();
   const dates = data.dates || [];
   count.textContent = `${dates.length} 期`;
 
@@ -252,17 +328,21 @@ function renderArchiveSidebar(data) {
     btn.appendChild(el('span', '', '查看'));
     btn.addEventListener('click', () => {
       state.activeTab = 'edition';
-      void loadState(d);
+      loadState(d).catch((err) => {
+        showToast(`加载往期失败：${getErrorMessage(err)}`);
+      });
     });
     list.appendChild(btn);
   }
 }
 
+/**
+ * @param {import('./ui.js').RadarStateData} data
+ */
 function renderFavoritesSidebar(data) {
-  const list = document.getElementById('favorites-sidebar');
   const count = document.getElementById('favorites-count');
+  const list = count ? resetPanel('favorites-sidebar') : null;
   if (!list || !count) return;
-  list.replaceChildren();
   const favorites = data.favorites || [];
   count.textContent = `${favorites.length} 条`;
 
@@ -290,10 +370,12 @@ function renderFavoritesSidebar(data) {
   }
 }
 
+/**
+ * @param {import('./ui.js').RadarStateData} data
+ */
 function renderDiagnostics(data) {
-  const panel = document.getElementById('diagnostics-panel');
+  const panel = resetPanel('diagnostics-panel');
   if (!panel) return;
-  panel.replaceChildren();
 
   const run = data.latestRun;
   if (!run) {
@@ -321,7 +403,7 @@ function renderDiagnostics(data) {
 
 function bindEvents() {
   const refreshBtn = document.getElementById('refresh-btn');
-  if (refreshBtn) {
+  if (refreshBtn instanceof HTMLButtonElement) {
     refreshBtn.addEventListener('click', async () => {
       state.busyGenerate = true;
       refreshBtn.disabled = true;
@@ -331,36 +413,41 @@ function bindEvents() {
           method: 'POST',
           body: JSON.stringify({}),
         });
-        showToast(result.run.message);
+        const run = /** @type {import('./ui.js').RunStatus | undefined} */ (result.run);
+        if (run?.message) showToast(run.message);
       } catch (err) {
-        if (err.status === 409) {
+        const apiErr = /** @type {import('./ui.js').ApiError} */ (err);
+        if (apiErr.status === 409) {
           showToast('已有更新任务正在运行中');
         } else {
-          showToast(err.message);
+          showToast(getErrorMessage(err));
         }
       } finally {
         state.busyGenerate = false;
-        refreshBtn.disabled = false;
-        await loadState();
+        try {
+          await loadState();
+        } catch (err) {
+          setRefreshDisabled(false);
+          showToast(`刷新状态失败：${getErrorMessage(err)}`);
+        } finally {
+          if (!state.data?.activeRun) {
+            setRefreshDisabled(false);
+          }
+        }
       }
     });
   }
 
-  const tabEdition = document.getElementById('tab-edition');
-  const tabFav = document.getElementById('tab-favorites');
-  if (tabEdition && tabFav) {
-    tabEdition.addEventListener('click', () => {
-      state.activeTab = 'edition';
-      renderAll();
-    });
-    tabFav.addEventListener('click', () => {
-      state.activeTab = 'favorites';
+  for (const [tabKey, id] of TABS) {
+    document.getElementById(id)?.addEventListener('click', () => {
+      state.activeTab = tabKey;
       renderAll();
     });
   }
 }
 
 bindEvents();
-void loadState().catch((err) => {
-  showToast(`加载状态失败：${err.message}`);
+loadState().catch((err) => {
+  setRefreshDisabled(false);
+  showToast(`加载状态失败：${getErrorMessage(err)}`);
 });

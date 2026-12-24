@@ -9,8 +9,8 @@ import {
 } from '../domain/schemas.js';
 import type { ScoredCluster } from './score.js';
 import { MAX_DAILY_ITEMS } from './policy.js';
-import { normalizeText, stableId } from '../domain/sanitize.js';
-import type { JsonLlmClient } from '../ai/openai-client.js';
+import { normalizeText, redactSecrets, stableId } from '../domain/sanitize.js';
+import { AiClientError, type JsonLlmClient } from '../ai/openai-client.js';
 
 const LlmCuratedItemSchema = z.object({
   eventKey: z.string().min(3),
@@ -317,6 +317,7 @@ export async function curateScoredClusters(
 
     const parsed = LlmCurateResponseSchema.safeParse(raw);
     if (!parsed.success) {
+      console.error('[ai-radar] 日报编排模型输出未通过结构校验:', parsed.error.issues[0]?.message ?? '格式无效');
       const items = scoredClusters.slice(0, MAX_DAILY_ITEMS).map(buildRuleBasedItem);
       return {
         items,
@@ -348,6 +349,7 @@ export async function curateScoredClusters(
     }
 
     if (invalidReferences && !items.length) {
+      console.error(`[ai-radar] 日报编排模型返回的 ${invalidReferences} 条内容均缺少可核实引用，已回退规则层`);
       return {
         items: scoredClusters.slice(0, MAX_DAILY_ITEMS).map(buildRuleBasedItem),
         summaryNote: '以下线索来自规则筛选，请对照原文核实。',
@@ -355,16 +357,20 @@ export async function curateScoredClusters(
         aiWarning: '模型引用无法核实，已移除模型生成的结论。',
       };
     }
+    if (invalidReferences > 0) {
+      console.error(`[ai-radar] 日报编排模型有 ${invalidReferences} 条内容引用无法核实，已仅剔除失效条目`);
+    }
     return {
       items,
-      summaryNote: invalidReferences ? `已跳过 ${invalidReferences} 条引用无法核实的内容。`
-        : normalizeText(parsed.data.summaryNote, 480),
+      summaryNote: normalizeText(parsed.data.summaryNote, 480),
       usedAi: true,
+      aiWarning: invalidReferences ? `已跳过 ${invalidReferences} 条引用无法核实的内容。` : undefined,
     };
   } catch (error) {
     const items = scoredClusters.slice(0, MAX_DAILY_ITEMS).map(buildRuleBasedItem);
-    const status = (error as { status?: number }).status;
+    const status = error instanceof AiClientError ? error.status : undefined;
     const reason = status ? `HTTP ${status}` : '请求异常';
+    console.error('[ai-radar] 日报编排模型调用失败，已回退规则层:', redactSecrets(error instanceof Error ? error.message : String(error)));
     return {
       items,
       summaryNote: `外部模型调用失败，已安全回退至规则层结果（${items.length} 条）。`,

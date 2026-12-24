@@ -2,17 +2,17 @@ import { existsSync, readFileSync } from 'node:fs';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { z } from 'zod';
 import {
   DateStringSchema,
   EvaluateRequestSchema,
   FavoriteRequestSchema,
   GenerateRequestSchema,
-  SAFE_ID_RE,
+  SafeIdSchema,
   type Edition,
   type RadarItem,
 } from '../domain/schemas.js';
 import { formatLocalDate, redactSecrets } from '../domain/sanitize.js';
+import { findEditionItem } from '../favorites/favorites.js';
 import { buildEvaluationPrompt } from '../evaluation/prompt-builder.js';
 import { EvaluationInProgressError, type CodexEvaluator } from '../evaluation/codex-evaluator.js';
 import type { GenerationCoordinator } from '../editions/generate-edition.js';
@@ -29,7 +29,9 @@ export interface RadarServerDeps {
 const WEB_MODULES = new Set(['/app.js', '/card.js', '/evaluation.js', '/baseline.js', '/ui.js']);
 const RECENT_EVALUATIONS = 20;
 const MAX_JSON_BODY_BYTES = 64 * 1024;
-const LOOPBACK_HOSTNAMES = new Set(['127.0.0.1', 'localhost', '[::1]', '::1']);
+const CODEX_CHECK_CACHE_TTL_MS = 30_000;
+const LOOPBACK_HOSTNAMES = new Set(['127.0.0.1', 'localhost', '[::1]']);
+const PORT_RE = /^\d+$/;
 
 function resolveDefaultWebDir(): string {
   const here = dirname(fileURLToPath(import.meta.url));
@@ -44,13 +46,25 @@ function resolveDefaultWebDir(): string {
   return adjacent;
 }
 
+function getErrorStatusCode(error: unknown): number | undefined {
+  if (typeof error === 'object' && error !== null && 'statusCode' in error && typeof error.statusCode === 'number') {
+    return error.statusCode;
+  }
+  return undefined;
+}
+
+function createHttpError(message: string, statusCode: number): Error & { statusCode: number } {
+  return Object.assign(new Error(message), { statusCode });
+}
+
 function setSecurityHeaders(res: ServerResponse): void {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('Referrer-Policy', 'no-referrer');
+  res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
   res.setHeader(
     'Content-Security-Policy',
-    "default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'",
+    "default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
   );
 }
 
@@ -71,6 +85,7 @@ function sendText(
   setSecurityHeaders(res);
   res.statusCode = statusCode;
   res.setHeader('Content-Type', `${contentType}; charset=utf-8`);
+  res.setHeader('Cache-Control', 'no-store');
   res.end(content);
 }
 
@@ -101,36 +116,50 @@ export function isAllowedHostHeader(hostHeader: string | undefined, listeningPor
   if (!LOOPBACK_HOSTNAMES.has(hostname)) {
     return false;
   }
-  if (portPart !== undefined && listeningPort > 0 && portPart !== String(listeningPort)) {
+  if (portPart !== undefined && !PORT_RE.test(portPart)) {
     return false;
   }
+  if (listeningPort > 0) {
+    const effectivePort = portPart ?? '80';
+    if (effectivePort !== String(listeningPort)) {
+      return false;
+    }
+  }
   return true;
+}
+
+function parseAllowedOrigin(
+  originHeader: string | undefined,
+  listeningPort: number,
+): string | undefined {
+  if (!originHeader) return undefined;
+  let parsed: URL;
+  try {
+    parsed = new URL(originHeader.trim());
+  } catch {
+    return undefined;
+  }
+  if (parsed.protocol !== 'http:') return undefined;
+  if (parsed.username || parsed.password) return undefined;
+  if (parsed.pathname !== '/' || parsed.search || parsed.hash) return undefined;
+  if (!LOOPBACK_HOSTNAMES.has(parsed.hostname.toLowerCase())) return undefined;
+  if (listeningPort > 0 && (parsed.port || '80') !== String(listeningPort)) {
+    return undefined;
+  }
+  return parsed.origin.toLowerCase();
 }
 
 export function isAllowedOriginHeader(
   originHeader: string | undefined,
   listeningPort: number,
 ): boolean {
-  if (!originHeader) return true;
-  let parsed: URL;
-  try {
-    parsed = new URL(originHeader);
-  } catch {
-    return false;
-  }
-  if (parsed.protocol !== 'http:') return false;
-  const normalizedHost = parsed.hostname.toLowerCase();
-  if (!LOOPBACK_HOSTNAMES.has(normalizedHost)) return false;
-  if (listeningPort > 0 && (parsed.port || '80') !== String(listeningPort)) {
-    return false;
-  }
-  return true;
+  return parseAllowedOrigin(originHeader, listeningPort) !== undefined;
 }
 
 async function readJsonBody(req: IncomingMessage): Promise<unknown> {
   const contentType = String(req.headers['content-type'] ?? '').toLowerCase();
   if (!contentType.includes('application/json')) {
-    throw Object.assign(new Error('请求必须使用 application/json'), { statusCode: 415 });
+    throw createHttpError('请求必须使用 application/json', 415);
   }
 
   const chunks: Buffer[] = [];
@@ -139,7 +168,7 @@ async function readJsonBody(req: IncomingMessage): Promise<unknown> {
     const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
     total += buf.length;
     if (total > MAX_JSON_BODY_BYTES) {
-      throw Object.assign(new Error('请求体过大'), { statusCode: 413 });
+      throw createHttpError('请求体过大', 413);
     }
     chunks.push(buf);
   }
@@ -148,7 +177,7 @@ async function readJsonBody(req: IncomingMessage): Promise<unknown> {
   try {
     return JSON.parse(raw) as unknown;
   } catch {
-    throw Object.assign(new Error('请求 JSON 格式非法'), { statusCode: 400 });
+    throw createHttpError('请求 JSON 格式非法', 400);
   }
 }
 
@@ -173,25 +202,71 @@ async function findItemForEvaluation(
   itemId: string,
   editionDate?: string,
 ): Promise<{ item: RadarItem; editionDate: string } | undefined> {
-  if (editionDate) {
-    const edition = await store.getEdition(editionDate);
-    const match = edition?.items.find((i) => i.itemId === itemId);
-    if (match) return { item: match, editionDate };
-  }
-  const dates = await store.listEditionDates();
-  for (const d of dates) {
-    const ed = await store.getEdition(d);
-    const match = ed?.items.find((i) => i.itemId === itemId);
-    if (match) return { item: match, editionDate: d };
-  }
+  const fromEdition = await findEditionItem(store, itemId, editionDate);
+  if (fromEdition) return fromEdition;
   const favs = await store.favorites.list();
   const fav = favs.find((f) => f.itemId === itemId);
   if (fav) return { item: fav.item, editionDate: fav.editionDate };
   return undefined;
 }
 
+function createStaticAssetLoader(webDir: string): (pathname: string) => { contentType: string; content: string } | undefined {
+  const baselinePath = fileURLToPath(new URL('../evaluation/baseline.js', import.meta.url));
+  const assetSpecs = new Map<string, { filePath: string; contentType: string }>([
+    ['/', { filePath: join(webDir, 'index.html'), contentType: 'text/html' }],
+    ['/index.html', { filePath: join(webDir, 'index.html'), contentType: 'text/html' }],
+    ['/styles.css', { filePath: join(webDir, 'styles.css'), contentType: 'text/css' }],
+  ]);
+  for (const modPath of WEB_MODULES) {
+    assetSpecs.set(modPath, {
+      filePath: modPath === '/baseline.js' ? baselinePath : join(webDir, modPath.slice(1)),
+      contentType: 'application/javascript',
+    });
+  }
+
+  // Preload assets at startup so concurrent `pnpm build` clearing `dist/web/` never causes 500s.
+  const cache = new Map<string, { contentType: string; content: string }>();
+  for (const [pathname, spec] of assetSpecs) {
+    if (existsSync(spec.filePath)) {
+      try {
+        cache.set(pathname, {
+          contentType: spec.contentType,
+          content: readFileSync(spec.filePath, 'utf8'),
+        });
+      } catch {
+        // Defer error until requested.
+      }
+    }
+  }
+
+  return (pathname: string) => {
+    const cached = cache.get(pathname);
+    if (cached) return cached;
+    const spec = assetSpecs.get(pathname);
+    if (!spec) return undefined;
+    const loaded = {
+      contentType: spec.contentType,
+      content: readFileSync(spec.filePath, 'utf8'),
+    };
+    cache.set(pathname, loaded);
+    return loaded;
+  };
+}
+
 export function createRadarHttpServer(deps: RadarServerDeps): Server {
   const webDir = deps.webDir ?? resolveDefaultWebDir();
+  const loadStaticAsset = createStaticAssetLoader(webDir);
+  let codexCache: { value: boolean; expiresAt: number } | undefined;
+
+  const isCodexAvailableCached = (): boolean => {
+    const now = Date.now();
+    if (codexCache && now < codexCache.expiresAt) {
+      return codexCache.value;
+    }
+    const value = deps.evaluator.checkAvailable();
+    codexCache = { value, expiresAt: now + CODEX_CHECK_CACHE_TTL_MS };
+    return value;
+  };
 
   const server = createServer(async (req, res) => {
     const addr = server.address();
@@ -204,8 +279,9 @@ export function createRadarHttpServer(deps: RadarServerDeps): Server {
 
     const method = (req.method ?? 'GET').toUpperCase();
     if (method !== 'GET' && method !== 'HEAD') {
-      if (!isAllowedOriginHeader(req.headers.origin, listeningPort) ||
-          (req.headers.origin && req.headers.origin !== `http://${req.headers.host}`)) {
+      const actualOrigin = parseAllowedOrigin(req.headers.origin, listeningPort);
+      const expectedOrigin = new URL(`http://${req.headers.host!.trim()}`).origin.toLowerCase();
+      if (!actualOrigin || actualOrigin !== expectedOrigin) {
         sendJson(res, 403, { error: '禁止跨源变更请求' });
         return;
       }
@@ -222,24 +298,12 @@ export function createRadarHttpServer(deps: RadarServerDeps): Server {
     const pathname = url.pathname;
 
     try {
-      // Static single-page frontend assets
-      if (method === 'GET' && (pathname === '/' || pathname === '/index.html')) {
-        const html = readFileSync(join(webDir, 'index.html'), 'utf8');
-        sendText(res, 200, 'text/html', html);
-        return;
-      }
-      if (method === 'GET' && pathname === '/styles.css') {
-        const css = readFileSync(join(webDir, 'styles.css'), 'utf8');
-        sendText(res, 200, 'text/css', css);
-        return;
-      }
-      if (method === 'GET' && WEB_MODULES.has(pathname)) {
-        const file = pathname === '/baseline.js'
-          ? fileURLToPath(new URL('../evaluation/baseline.js', import.meta.url))
-          : join(webDir, pathname.slice(1));
-        const js = readFileSync(file, 'utf8');
-        sendText(res, 200, 'application/javascript', js);
-        return;
+      if (method === 'GET') {
+        const asset = loadStaticAsset(pathname);
+        if (asset) {
+          sendText(res, 200, asset.contentType, asset.content);
+          return;
+        }
       }
 
       if (method === 'GET' && pathname === '/api/health') {
@@ -285,8 +349,7 @@ export function createRadarHttpServer(deps: RadarServerDeps): Server {
           evaluationPrompts,
           capabilities: {
             llmConfigured: deps.llmConfigured,
-            llmMode: deps.llmConfigured ? 'ai' : 'rules_only',
-            codexAvailable: deps.evaluator.checkAvailable(),
+            codexAvailable: isCodexAvailableCached(),
           },
         });
         return;
@@ -338,7 +401,7 @@ export function createRadarHttpServer(deps: RadarServerDeps): Server {
           sendJson(res, 400, { error: '无效 itemId' });
           return;
         }
-        const parsed = z.string().regex(SAFE_ID_RE).safeParse(itemIdParam);
+        const parsed = SafeIdSchema.safeParse(itemIdParam);
         if (!parsed.success) {
           sendJson(res, 400, { error: '无效 itemId' });
           return;
@@ -406,7 +469,18 @@ export function createRadarHttpServer(deps: RadarServerDeps): Server {
 
       sendJson(res, 404, { error: '接口不存在' });
     } catch (error) {
-      const status = error instanceof EvaluationInProgressError ? 409 : (error as { statusCode?: number }).statusCode ?? 500;
+      const status =
+        error instanceof EvaluationInProgressError
+          ? 409
+          : getErrorStatusCode(error) ?? 500;
+      if (status >= 500) {
+        console.error(
+          '[ai-radar] 请求处理失败:',
+          redactSecrets(error instanceof Error ? error.stack || error.message : String(error)),
+        );
+        sendJson(res, status, { error: '服务器内部错误' });
+        return;
+      }
       const message = redactSecrets(error instanceof Error ? error.message : String(error));
       sendJson(res, status, { error: message });
     }

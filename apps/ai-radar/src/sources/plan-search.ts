@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { CandidateRecord } from '../domain/schemas.js';
-import { normalizeText } from '../domain/sanitize.js';
-import type { JsonLlmClient } from '../ai/openai-client.js';
+import { neutralizePromptMaterial, normalizeText, redactSecrets } from '../domain/sanitize.js';
+import { AiClientError, type JsonLlmClient } from '../ai/openai-client.js';
 
 const SearchPlanSchema = z.object({
   queries: z.array(z.string().min(2).max(100)).min(1).max(6),
@@ -70,7 +70,7 @@ export function buildDeterministicSearchQueries(rssCandidates: CandidateRecord[]
 export async function planActiveSearchQueries(
   rssCandidates: CandidateRecord[],
   llm?: JsonLlmClient,
-): Promise<{ queries: string[]; plannedByAi: boolean }> {
+): Promise<{ queries: string[]; plannedByAi: boolean; aiFatalError?: string }> {
   const fallbackQueries = buildDeterministicSearchQueries(rssCandidates);
   if (!llm) {
     return { queries: fallbackQueries, plannedByAi: false };
@@ -78,10 +78,10 @@ export async function planActiveSearchQueries(
 
   // Stratified round-robin sampling ensures Chinese, developer, research and official feeds are all represented.
   const publicBrief = sampleDiverseHeadlines(rssCandidates, 24).map((c) => ({
-    publisher: c.publisher,
+    publisher: neutralizePromptMaterial(c.publisher, 80),
     category: c.sourceType,
     language: c.language,
-    title: c.title,
+    title: neutralizePromptMaterial(c.title, 200),
   }));
 
   try {
@@ -98,11 +98,12 @@ export async function planActiveSearchQueries(
       },
       {
         role: 'user',
-        content: JSON.stringify({ rssHeadlines: publicBrief }),
+        content: JSON.stringify({ rssHeadlines: publicBrief }).replaceAll('<', '\\u003c'),
       },
     ]);
     const parsed = SearchPlanSchema.safeParse(raw);
     if (!parsed.success) {
+      console.error('[ai-radar] 搜索规划输出未通过结构校验:', parsed.error.issues[0]?.message ?? '格式无效');
       return { queries: fallbackQueries, plannedByAi: false };
     }
     const cleaned = Array.from(
@@ -112,7 +113,12 @@ export async function planActiveSearchQueries(
       return { queries: fallbackQueries, plannedByAi: false };
     }
     return { queries: cleaned, plannedByAi: true };
-  } catch {
+  } catch (error) {
+    const detail = redactSecrets(error instanceof Error ? error.message : String(error));
+    console.error('[ai-radar] 搜索规划模型调用失败，已回退默认检索词:', detail);
+    if (error instanceof AiClientError && error.fatal) {
+      return { queries: fallbackQueries, plannedByAi: false, aiFatalError: detail };
+    }
     return { queries: fallbackQueries, plannedByAi: false };
   }
 }

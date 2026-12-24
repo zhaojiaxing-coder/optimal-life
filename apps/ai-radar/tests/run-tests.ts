@@ -15,10 +15,12 @@ const suites = {
 async function main() {
   const requested = process.argv.slice(2).filter(arg => arg !== '--');
   const names = requested.length ? requested : Object.keys(suites);
-  await Promise.all(names.map(async (name) => {
-    if (!Object.hasOwn(suites, name)) throw new Error('未知测试模块 ' + name);
-    await suites[name as keyof typeof suites]();
-  }));
+  await Promise.all(
+    names.map((name) => {
+      if (!Object.hasOwn(suites, name)) throw new Error('未知测试模块 ' + name);
+      return suites[name as keyof typeof suites]();
+    }),
+  );
   console.log('AI Radar 测试通过');
 }
 

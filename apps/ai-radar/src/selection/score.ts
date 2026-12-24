@@ -71,6 +71,8 @@ function freshnessScore(cluster: CandidateCluster, now: Date): number {
 
   const latestTs = Math.max(...timestamps);
   const ageDays = (now.getTime() - latestTs) / MILLISECONDS_PER_DAY;
+  // Reject implausibly distant future timestamps from earning recency bonuses.
+  if (ageDays < -0.5) return -penalty.undated;
   if (ageDays <= freshness.recentDays) return freshness.recentBonus;
   if (ageDays <= freshness.lastWeekDays) return freshness.lastWeekBonus;
   if (ageDays > freshness.staleDays) return -freshness.stalePenalty;

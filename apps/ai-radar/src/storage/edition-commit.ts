@@ -27,7 +27,7 @@ async function apply(store: RadarStore, file: string, batch: EditionCommit) {
   unlinkSync(file);
 }
 
-// 每个数据目录仅由一个进程写入。先恢复上一次中断的批次，避免新批次覆盖它。
+// 通过跨进程文件锁串行化同一数据目录的写入；先恢复上一次中断的批次，避免新批次覆盖它。
 export function commitEdition(store: RadarStore, next?: EditionCommit): Promise<void> {
   const file = join(store.dataDir, 'pending-edition.json');
   return withFileMutex(file, async () => {

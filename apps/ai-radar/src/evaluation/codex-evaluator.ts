@@ -1,5 +1,16 @@
-import { spawn } from 'node:child_process';
-import { accessSync, constants, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { spawn, type ChildProcess } from 'node:child_process';
+import {
+  accessSync,
+  closeSync,
+  constants,
+  fstatSync,
+  lstatSync,
+  mkdtempSync,
+  openSync,
+  readFileSync,
+  rmSync,
+  statSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -10,6 +21,7 @@ import { buildCodexReadonlyEnvelope, buildEvaluationPrompt } from './prompt-buil
 export interface CodexEvaluatorOptions {
   codexBin?: string;
   timeoutMs?: number;
+  env?: NodeJS.ProcessEnv;
 }
 
 const CODEX_SAFE_ENV_KEYS = [
@@ -106,10 +118,55 @@ export class EvaluationInProgressError extends Error {
   }
 }
 
+const MAX_OUTPUT_FILE_BYTES = 1 * 1024 * 1024;
+
+function killChildProcessGroup(child: ChildProcess, signal: NodeJS.Signals): void {
+  const pid = child.pid;
+  if (!pid) return;
+  if (process.platform !== 'win32') {
+    try {
+      process.kill(-pid, signal);
+      return;
+    } catch {
+      // Fall back to killing the direct child PID.
+    }
+  }
+  try {
+    child.kill(signal);
+  } catch {
+    // Process already exited.
+  }
+}
+
+function readSafeOutputFile(outputFile: string): string {
+  if (!outputFile) return '';
+  try {
+    const preStat = lstatSync(outputFile);
+    if (!preStat.isFile() || preStat.size > MAX_OUTPUT_FILE_BYTES) {
+      return '';
+    }
+    const flags = constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0);
+    const fd = openSync(outputFile, flags);
+    try {
+      const stat = fstatSync(fd);
+      if (!stat.isFile() || stat.size > MAX_OUTPUT_FILE_BYTES) {
+        return '';
+      }
+      return readFileSync(fd, 'utf8').trim();
+    } finally {
+      closeSync(fd);
+    }
+  } catch {
+    return '';
+  }
+}
+
 export class CodexEvaluator {
   private readonly codexBin: string;
   private readonly timeoutMs: number;
+  private readonly sourceEnv: NodeJS.ProcessEnv;
   private readonly runningItems = new Set<string>();
+  private readonly activeChildren = new Set<ChildProcess>();
 
   constructor(options: CodexEvaluatorOptions = {}) {
     this.codexBin = (options.codexBin ?? process.env.AI_RADAR_CODEX_BIN ?? 'codex').trim() || 'codex';
@@ -117,10 +174,23 @@ export class CodexEvaluator {
       options.timeoutMs ??
       (process.env.AI_RADAR_EVAL_TIMEOUT_MS ? Number(process.env.AI_RADAR_EVAL_TIMEOUT_MS) : 90_000);
     this.timeoutMs = Number.isFinite(rawTimeout) && rawTimeout >= 500 ? Math.min(rawTimeout, 300_000) : 90_000;
+    this.sourceEnv = options.env ?? process.env;
   }
 
   checkAvailable(): boolean {
     return isCodexCliAvailable(this.codexBin);
+  }
+
+  terminateActive(): void {
+    for (const child of this.activeChildren) {
+      killChildProcessGroup(child, 'SIGTERM');
+      const killTimer = setTimeout(() => {
+        if (child.exitCode === null && child.signalCode === null) {
+          killChildProcessGroup(child, 'SIGKILL');
+        }
+      }, 500);
+      killTimer.unref();
+    }
   }
 
   async evaluateItem(item: RadarItem, editionDate: string, baseline?: string): Promise<EvaluationRecord> {
@@ -190,9 +260,11 @@ export class CodexEvaluator {
 
       const child = spawn(this.codexBin, args, {
         shell: false,
+        detached: process.platform !== 'win32',
         stdio: ['pipe', 'pipe', 'pipe'],
-        env: buildCodexSafeEnv(process.env),
+        env: buildCodexSafeEnv(this.sourceEnv),
       });
+      this.activeChildren.add(child);
 
       let stdout = '';
       let stderr = '';
@@ -200,25 +272,26 @@ export class CodexEvaluator {
 
       const timer = setTimeout(() => {
         timedOut = true;
-        child.kill('SIGTERM');
+        killChildProcessGroup(child, 'SIGTERM');
         setTimeout(() => {
           if (child.exitCode === null && child.signalCode === null) {
-            child.kill('SIGKILL');
+            killChildProcessGroup(child, 'SIGKILL');
           }
-          child.stdout.destroy();
-          child.stderr.destroy();
+          child.stdout?.destroy();
+          child.stderr?.destroy();
         }, 1000).unref();
       }, this.timeoutMs);
 
-      child.stdout.on('data', (chunk: Buffer) => {
+      child.stdout?.on('data', (chunk: Buffer) => {
         if (stdout.length < 64_000) stdout += chunk.toString('utf8');
       });
-      child.stderr.on('data', (chunk: Buffer) => {
+      child.stderr?.on('data', (chunk: Buffer) => {
         if (stderr.length < 16_000) stderr += chunk.toString('utf8');
       });
 
       child.on('error', (err: NodeJS.ErrnoException) => {
         clearTimeout(timer);
+        this.activeChildren.delete(child);
         if (err.code === 'ENOENT') {
           finish({
             kind: 'unavailable',
@@ -234,6 +307,7 @@ export class CodexEvaluator {
 
       child.on('close', (code) => {
         clearTimeout(timer);
+        this.activeChildren.delete(child);
         if (timedOut) {
           finish({
             kind: 'timeout',
@@ -250,14 +324,7 @@ export class CodexEvaluator {
           return;
         }
 
-        let fileMessage = '';
-        try {
-          if (outputFile) {
-            fileMessage = readFileSync(outputFile, 'utf8').trim();
-          }
-        } catch {
-          fileMessage = '';
-        }
+        const fileMessage = readSafeOutputFile(outputFile);
         const finalOutput = (fileMessage || stdout).trim();
         if (!finalOutput) {
           finish({
@@ -269,13 +336,13 @@ export class CodexEvaluator {
 
         finish({
           kind: 'ok',
-          output: finalOutput.slice(0, 23_500),
+          output: redactSecrets(finalOutput).slice(0, 23_500),
         });
       });
 
       // A CLI that exits before consuming stdin reports its failure via error/close.
-      child.stdin.on('error', () => child.stdin.destroy());
-      child.stdin.end(stdinPayload, 'utf8');
+      child.stdin?.on('error', () => child.stdin?.destroy());
+      child.stdin?.end(stdinPayload, 'utf8');
     });
   }
 }

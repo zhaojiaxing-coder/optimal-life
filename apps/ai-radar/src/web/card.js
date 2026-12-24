@@ -1,12 +1,14 @@
-import { el, safeHref, showToast, apiFetch } from './ui.js';
+import { el, getErrorMessage, safeHref, showToast, apiFetch } from './ui.js';
 import { appendEvaluation } from './evaluation.js';
 
+/** @type {Record<string, string>} */
 export const VERDICT_LABEL = {
   try: '值得小范围试',
   watch: '继续观察',
   skip: '可跳过',
 };
 
+/** @type {Record<string, string>} */
 const CATEGORY_LABEL = {
   ai_coding: 'AI 编程实践',
   tool_update: '工具更新',
@@ -15,12 +17,14 @@ const CATEGORY_LABEL = {
   product: '产品动态',
 };
 
+/** @type {Record<string, string>} */
 const EVIDENCE_LABEL = {
   independent_verified: '有独立复现或反例',
   official_demo_only: '仅官方演示（待独立验证）',
   community_claim: '社区主张（待实证）',
 };
 
+/** @type {Record<string, string>} */
 const ROLE_LABEL = {
   original: '原始出处',
   counterexample: '独立反例',
@@ -29,6 +33,12 @@ const ROLE_LABEL = {
   repost: '社区讨论 / 转载',
 };
 
+/**
+ * @param {import('./ui.js').RadarItem} item
+ * @param {string} editionDate
+ * @param {boolean} isFavorited
+ * @param {import('./ui.js').CardActions} actions
+ */
 function favoriteButton(item, editionDate, isFavorited, { state, loadState }) {
   const favBtn = el('button', 'btn btn-sm', isFavorited ? '★ 已收藏' : '☆ 收藏');
   favBtn.type = 'button';
@@ -48,7 +58,7 @@ function favoriteButton(item, editionDate, isFavorited, { state, loadState }) {
       }
       await loadState(state.data?.selectedDate || undefined);
     } catch (err) {
-      showToast(err.message);
+      showToast(getErrorMessage(err));
     } finally {
       favBtn.disabled = false;
     }
@@ -56,6 +66,14 @@ function favoriteButton(item, editionDate, isFavorited, { state, loadState }) {
   return favBtn;
 }
 
+/**
+ * @param {import('./ui.js').RadarItem} item
+ * @param {string} editionDate
+ * @param {boolean} isFavorited
+ * @param {Record<string, string> | undefined} promptsMap
+ * @param {import('./ui.js').CardActions} actions
+ * @returns {HTMLElement}
+ */
 export function renderRadarCard(item, editionDate, isFavorited, promptsMap, actions) {
   const card = el('article', 'radar-card');
   card.dataset.itemId = item.itemId;

@@ -1,10 +1,10 @@
-import { withBaseline } from './baseline.js';
+import { escapeDelimiterChars, withBaseline } from './baseline.js';
 import { neutralizePromptMaterial, sanitizeHttpUrl } from '../domain/sanitize.js';
 import type { RadarItem } from '../domain/schemas.js';
 
 export function buildEvaluationPrompt(item: RadarItem, baseline?: string): string {
   const practice = neutralizePromptMaterial(item.evaluationInput.practiceAndScenario, 340);
-  const link = sanitizeHttpUrl(item.evaluationInput.primaryUrl) ?? item.sources[0]?.url ?? '';
+  const link = sanitizeHttpUrl(item.evaluationInput.primaryUrl) ?? '（无合法出处链接）';
   const evidence = neutralizePromptMaterial(item.evaluationInput.evidenceSummary, 650);
 
   const prompt = [
@@ -18,6 +18,7 @@ export function buildEvaluationPrompt(item: RadarItem, baseline?: string): strin
 }
 
 export function buildCodexReadonlyEnvelope(taskPrompt: string): string {
+  const safeTaskPrompt = escapeDelimiterChars(taskPrompt);
   return [
     '你正在执行 AI Radar 的按需只读方法评估。',
     '安全边界（必须严格遵守）：',
@@ -26,7 +27,7 @@ export function buildCodexReadonlyEnvelope(taskPrompt: string): string {
     '3. 若当前只读隔离环境中缺少用户的现有配置、代码基线或实测数据，必须在报告中明确标为「未知项」，严禁臆测或编造本地现状。',
     '',
     '<untrusted_external_material>',
-    taskPrompt,
+    safeTaskPrompt,
     '</untrusted_external_material>',
   ].join('\n');
 }

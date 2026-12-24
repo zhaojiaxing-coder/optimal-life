@@ -263,13 +263,26 @@ a:hover {
   color: var(--ok-ink);
 }
 
-.edition-header {
+.edition-header,
+.radar-card,
+.panel {
   background: var(--bg-surface);
   border: 1px solid var(--border-hairline);
   border-radius: var(--radius);
+  box-shadow: var(--shadow-card);
+}
+
+.source-item,
+.archive-btn,
+.fav-side-item {
+  border-radius: 6px;
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-page);
+}
+
+.edition-header {
   padding: 16px 18px;
   margin-bottom: 14px;
-  box-shadow: var(--shadow-card);
 }
 
 .edition-header-top {
@@ -352,11 +365,7 @@ a:hover {
 }
 
 .radar-card {
-  background: var(--bg-surface);
-  border: 1px solid var(--border-hairline);
-  border-radius: var(--radius);
   padding: 18px 20px;
-  box-shadow: var(--shadow-card);
 }
 
 .card-meta-row {
@@ -496,9 +505,6 @@ a:hover {
 .source-item {
   font-size: 0.86rem;
   padding: 7px 10px;
-  background: var(--bg-page);
-  border: 1px solid var(--border-hairline);
-  border-radius: 6px;
 }
 
 .source-item-head {
@@ -586,11 +592,7 @@ a:hover {
 }
 
 .panel {
-  background: var(--bg-surface);
-  border: 1px solid var(--border-hairline);
-  border-radius: var(--radius);
   padding: 14px 15px;
-  box-shadow: var(--shadow-card);
 }
 
 .panel-head {
@@ -627,9 +629,6 @@ a:hover {
   width: 100%;
   min-height: 36px;
   padding: 6px 10px;
-  border-radius: 6px;
-  border: 1px solid var(--border-hairline);
-  background: var(--bg-page);
   color: var(--ink-primary);
   font-family: inherit;
   font-size: 0.86rem;
@@ -645,9 +644,6 @@ a:hover {
 
 .fav-side-item {
   padding: 7px 9px;
-  border-radius: 6px;
-  border: 1px solid var(--border-hairline);
-  background: var(--bg-page);
 }
 
 .fav-side-title {

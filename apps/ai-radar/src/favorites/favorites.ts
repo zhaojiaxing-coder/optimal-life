@@ -1,10 +1,36 @@
-import { z } from 'zod';
 import {
-  DateStringSchema, FavoritesStoreSchema, SAFE_ID_RE,
+  DateStringSchema, FavoritesStoreSchema, SafeIdSchema,
   type FavoriteEntry, type RadarItem,
 } from '../domain/schemas.js';
-import { readJsonValidatedSync, withFileMutex, writeJsonAtomicSync } from '../storage/atomic-json.js';
+import { withValidatedJson, writeJsonAtomicSync } from '../storage/atomic-json.js';
 import type { RadarStore } from '../storage/store.js';
+
+export async function findEditionItem(
+  editions: Pick<RadarStore, 'listEditionDates' | 'getEdition' | 'getLatestEditionDate'>,
+  itemId: string,
+  editionDate?: string,
+): Promise<{ item: RadarItem; editionDate: string } | undefined> {
+  const targetDate = editionDate
+    ? DateStringSchema.parse(editionDate)
+    : await editions.getLatestEditionDate();
+
+  if (targetDate) {
+    const edition = await editions.getEdition(targetDate);
+    const match = edition?.items.find((item) => item.itemId === itemId);
+    if (match) return { item: match, editionDate: targetDate };
+  }
+
+  const dates = await editions.listEditionDates();
+  for (const d of dates) {
+    if (d === targetDate) continue;
+    const ed = await editions.getEdition(d);
+    const match = ed?.items.find((item) => item.itemId === itemId);
+    if (match) return { item: match, editionDate: d };
+  }
+  return undefined;
+}
+
+const emptyFavorites = () => ({ version: 1 as const, favorites: [] });
 
 // 收藏保存加入时的完整快照。同一期重新生成不会改变已收藏的内容。
 export class Favorites {
@@ -13,77 +39,44 @@ export class Favorites {
     private readonly editions: Pick<RadarStore, 'listEditionDates' | 'getEdition' | 'getLatestEditionDate'>,
   ) {}
 
-  private read() {
-    return readJsonValidatedSync(this.favoritesFile, FavoritesStoreSchema, () => ({
-      version: 1 as const, favorites: [],
-    }));
-  }
-
   async list(): Promise<FavoriteEntry[]> {
-    return withFileMutex(this.favoritesFile, () => {
-      const store = this.read();
-      return [...store.favorites].sort((a, b) => b.favoritedAt.localeCompare(a.favoritedAt));
-    });
+    return withValidatedJson(this.favoritesFile, FavoritesStoreSchema, emptyFavorites, (store) =>
+      [...store.favorites].sort((a, b) => b.favoritedAt.localeCompare(a.favoritedAt)),
+    );
   }
 
   async add(itemId: string, editionDate?: string): Promise<FavoriteEntry> {
-    const safeItemId = z.string().regex(SAFE_ID_RE).parse(itemId);
-    const targetDate = editionDate
-      ? DateStringSchema.parse(editionDate)
-      : await this.editions.getLatestEditionDate();
+    const safeItemId = SafeIdSchema.parse(itemId);
+    const found = await findEditionItem(this.editions, safeItemId, editionDate);
 
-    let foundItem: RadarItem | undefined;
-    let resolvedDate = targetDate;
-
-    if (targetDate) {
-      const edition = await this.editions.getEdition(targetDate);
-      foundItem = edition?.items.find((item) => item.itemId === safeItemId);
-    }
-
-    if (!foundItem) {
-      const dates = await this.editions.listEditionDates();
-      for (const d of dates) {
-        const ed = await this.editions.getEdition(d);
-        const match = ed?.items.find((item) => item.itemId === safeItemId);
-        if (match) {
-          foundItem = match;
-          resolvedDate = d;
-          break;
-        }
-      }
-    }
-
-    if (!foundItem || !resolvedDate) {
+    if (!found) {
       throw new Error(`未找到可收藏条目: ${safeItemId}`);
     }
 
     const entry: FavoriteEntry = {
-      itemId: foundItem.itemId,
-      eventKey: foundItem.eventKey,
-      editionDate: resolvedDate,
+      itemId: found.item.itemId,
+      eventKey: found.item.eventKey,
+      editionDate: found.editionDate,
       favoritedAt: new Date().toISOString(),
-      item: foundItem,
+      item: found.item,
     };
 
-    return withFileMutex(this.favoritesFile, () => {
-      const store = this.read();
+    return withValidatedJson(this.favoritesFile, FavoritesStoreSchema, emptyFavorites, (store) => {
       const existing = store.favorites.find((f) => f.itemId === entry.itemId);
       if (existing) {
         return existing;
       }
-      const next = {
+      writeJsonAtomicSync(this.favoritesFile, {
         version: 1 as const,
         favorites: [entry, ...store.favorites],
-      };
-      writeJsonAtomicSync(this.favoritesFile, next);
+      });
       return entry;
     });
   }
 
   async remove(itemId: string): Promise<boolean> {
-    const safeItemId = z.string().regex(SAFE_ID_RE).parse(itemId);
-    return withFileMutex(this.favoritesFile, () => {
-      const store = this.read();
+    const safeItemId = SafeIdSchema.parse(itemId);
+    return withValidatedJson(this.favoritesFile, FavoritesStoreSchema, emptyFavorites, (store) => {
       const filtered = store.favorites.filter((f) => f.itemId !== safeItemId);
       if (filtered.length === store.favorites.length) {
         return false;

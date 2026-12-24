@@ -1,5 +1,10 @@
 import type { SubscriptionSource } from './subscriptions.js';
 import type { CandidateRecord, SourceStatus } from '../domain/schemas.js';
+import {
+  isRedirectFailure,
+  readResponseTextWithLimit,
+  ResponseTooLargeError,
+} from '../domain/http-body.js';
 import { redactSecrets } from '../domain/sanitize.js';
 import { parseFeedXml } from './feed-parser.js';
 
@@ -18,6 +23,19 @@ const FEED_TIMEOUT_MS = 12_000;
 const MAX_PARALLEL_FEEDS = 6;
 const MAX_FEED_BYTES = 2 * 1024 * 1024;
 
+function describeFetchError(error: unknown, aborted: boolean, timeoutMs: number): string {
+  if (aborted) return `请求超时（${timeoutMs / 1000} 秒，已重试）`;
+  if (isRedirectFailure(error)) return '订阅源返回重定向，已拒绝跟随';
+  if (error instanceof TypeError) {
+    const cause = error.cause;
+    if (cause instanceof Error && cause.message) {
+      return `网络连接失败（${cause.message}）`;
+    }
+    return error.message ? `网络请求失败（${error.message}）` : '网络连接失败';
+  }
+  return error instanceof Error ? error.message : String(error);
+}
+
 async function fetchSingleSubscription(
   source: SubscriptionSource,
   timeoutMs: number,
@@ -32,6 +50,7 @@ async function fetchSingleSubscription(
   try {
     const res = await fetchImpl(source.url, {
       method: 'GET',
+      redirect: 'error',
       signal: ac.signal,
       headers: {
         'User-Agent': 'AI-Radar/0.1 (local-personal-tech-radar)',
@@ -40,21 +59,20 @@ async function fetchSingleSubscription(
     });
     if (!res.ok) {
       transient = [408, 502, 503, 504].includes(res.status) && !res.headers.has('retry-after');
-      await res.body?.cancel();
+      await res.body?.cancel().catch(() => undefined);
       throw new Error(`HTTP ${res.status}`);
     }
-    const chunks: Uint8Array[] = [];
-    let bytes = 0;
-    for await (const chunk of res.body ?? []) {
-      bytes += chunk.byteLength;
-      if (bytes > MAX_FEED_BYTES) {
+    let text: string;
+    try {
+      text = await readResponseTextWithLimit(res, MAX_FEED_BYTES);
+    } catch (err) {
+      if (err instanceof ResponseTooLargeError) {
         transient = false;
         throw new Error('订阅内容超过 2 MB');
       }
-      chunks.push(chunk);
+      throw err;
     }
     transient = false;
-    const text = Buffer.concat(chunks).toString('utf8');
     const candidates = parseFeedXml(text, source);
     return {
       candidates,
@@ -70,15 +88,16 @@ async function fetchSingleSubscription(
       },
     };
   } catch (error) {
+    if (isRedirectFailure(error)) {
+      transient = false;
+    }
     if (retry && transient) {
       clearTimeout(timer);
       const result = await fetchSingleSubscription(source, timeoutMs, fetchImpl, false);
       result.status.durationMs = Date.now() - started;
       return result;
     }
-    const rawMsg = ac.signal.aborted ? `请求超时（${timeoutMs / 1000} 秒，已重试）`
-      : error instanceof TypeError && error.message === 'fetch failed' ? '网络连接失败，已重试'
-      : error instanceof Error ? error.message : String(error);
+    const rawMsg = describeFetchError(error, ac.signal.aborted, timeoutMs);
     return {
       candidates: [],
       status: {

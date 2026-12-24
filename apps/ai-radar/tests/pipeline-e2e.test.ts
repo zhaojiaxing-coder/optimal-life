@@ -1,8 +1,16 @@
 import assert from 'node:assert/strict';
+import { existsSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { join } from 'node:path';
 import { runSuite } from './helpers/assertions.js';
-import { createMockExecutable, createTempDataDir } from './helpers/temp-env.js';
+import {
+  createMockCodex,
+  createTempDataDir,
+  makeSampleEdition,
+  makeSampleRadarItem,
+  postJson,
+  withHttpServer,
+} from './helpers/temp-env.js';
 import { createOpenAiJsonClient } from '../src/ai/openai-client.js';
 import { buildEvaluationPrompt } from '../src/evaluation/prompt-builder.js';
 import { CodexEvaluator } from '../src/evaluation/codex-evaluator.js';
@@ -96,7 +104,7 @@ export async function runPipelineE2eTests(): Promise<void> {
               const payload = JSON.parse(Buffer.concat(chunks).toString('utf8')) as {
                 messages: Array<{ content: string }>;
               };
-              const userContent = payload.messages[1]?.content ?? '';
+              const userContent = payload.messages[1]!.content;
               if (userContent.includes('rssHeadlines')) {
                 res.setHeader('Content-Type', 'application/json');
                 res.end(
@@ -168,266 +176,242 @@ export async function runPipelineE2eTests(): Promise<void> {
           res.end('not found');
         });
 
-        await new Promise<void>((r) => mockUpstream.listen(0, '127.0.0.1', r));
-        const upstreamPort =
-          (mockUpstream.address() as { port: number } | null)?.port ?? 0;
-        const upstreamBase = `http://127.0.0.1:${upstreamPort}`;
-
-        let appServer: ReturnType<typeof createRadarHttpServer> | undefined;
         try {
-          const store = new RadarStore(temp.dir);
-          await store.init();
+          await withHttpServer(mockUpstream, async ({ base: upstreamBase }) => {
+            const store = new RadarStore(temp.dir);
+            await store.init();
 
-          // Seed a prior edition to test archive switching across dates.
-          await store.saveEdition({
-            date: '2026-12-17',
-            generatedAt: '2026-12-17T08:00:00.000Z',
-            status: 'complete',
-            mode: 'offline',
-            summaryNote: '昨日真实期次',
-            items: [
-              {
-                itemId: 'item_yest_01',
-                eventKey: 'evt_yest_01',
-                titleZh: '昨日基线工程实践',
-                category: 'ai_coding',
-                verdict: 'watch',
-                verdictReason: '观察中',
-                workflowChange: '测试流程',
-                applicableConditions: 'TS 仓库',
-                evidenceLevel: 'community_claim',
-                facts: [{ text: '昨日事实', sourceIds: ['src_yest_1'] }],
-                authorClaims: ['主张'],
-                editorInference: '推断',
-                limitationsAndFailures: ['局限'],
-                sources: [
-                  {
-                    sourceId: 'src_yest_1',
-                    channelId: 'martinfowler',
-                    channelName: 'Martin Fowler',
-                    role: 'original',
-                    title: 'Yesterday Article',
-                    publisher: 'martinfowler.com',
-                    author: 'Martin',
-                    url: 'https://martinfowler.com/yesterday',
-                    publishedAt: '2026-12-17T05:00:00Z',
-                    sourceType: 'developer',
-                    language: 'en',
-                    snippet: 'Yesterday snippet',
-                  },
+            // Seed a prior edition to test archive switching across dates.
+            await store.saveEdition(
+              makeSampleEdition(
+                '2026-12-17',
+                [
+                  makeSampleRadarItem({
+                    itemId: 'item_yest_01',
+                    eventKey: 'evt_yest_01',
+                    titleZh: '昨日基线工程实践',
+                    verdict: 'watch',
+                    verdictReason: '观察中',
+                    workflowChange: '测试流程',
+                    applicableConditions: 'TS 仓库',
+                    evidenceLevel: 'community_claim',
+                    facts: [{ text: '昨日事实', sourceIds: ['src_yest_1'] }],
+                    authorClaims: ['主张'],
+                    editorInference: '推断',
+                    limitationsAndFailures: ['局限'],
+                    sources: [
+                      {
+                        sourceId: 'src_yest_1',
+                        channelId: 'martinfowler',
+                        channelName: 'Martin Fowler',
+                        role: 'original',
+                        title: 'Yesterday Article',
+                        publisher: 'martinfowler.com',
+                        author: 'Martin',
+                        url: 'https://martinfowler.com/yesterday',
+                        publishedAt: '2026-12-17T05:00:00Z',
+                        sourceType: 'developer',
+                        language: 'en',
+                        snippet: 'Yesterday snippet',
+                      },
+                    ],
+                    evaluationInput: {
+                      practiceAndScenario: '昨日实践',
+                      primaryUrl: 'https://martinfowler.com/yesterday',
+                      evidenceSummary: '昨日证据',
+                    },
+                  }),
                 ],
-                evaluationEligible: true,
-                evaluationInput: {
-                  practiceAndScenario: '昨日实践',
-                  primaryUrl: 'https://martinfowler.com/yesterday',
-                  evidenceSummary: '昨日证据',
-                },
+                { mode: 'offline', summaryNote: '昨日真实期次' },
+              ),
+            );
+
+            const llm = createOpenAiJsonClient({
+              apiKey: 'sk-mock-e2e',
+              baseUrl: `${upstreamBase}/v1`,
+              model: 'mock-model',
+              effort: 'low',
+              timeoutMs: 5000,
+            });
+
+            const coordinator = new GenerationCoordinator({
+              store,
+              llm,
+              fetchSources: async ({ date, llm: activeLlm }) => {
+                const rss = await fetchAllSubscriptions([
+                  {
+                    id: 'official-feed',
+                    name: 'Official AI Tool',
+                    kind: 'rss',
+                    category: 'official',
+                    language: 'en',
+                    url: `${upstreamBase}/rss-official.xml`,
+                    publisher: 'Official',
+                  },
+                  {
+                    id: 'cn-feed',
+                    name: 'InfoQ 中文',
+                    kind: 'rss',
+                    category: 'developer',
+                    language: 'zh',
+                    url: `${upstreamBase}/rss-cn.xml`,
+                    publisher: 'InfoQ 中文',
+                  },
+                ]);
+                const plan = await planActiveSearchQueries(rss.candidates, activeLlm);
+                const search = await runActiveSearch(plan.queries, {
+                  hnApiBase: `${upstreamBase}/hn`,
+                  githubApiBase: `${upstreamBase}/github`,
+                  referenceDate: date,
+                });
+                return {
+                  candidates: [...rss.candidates, ...search.candidates],
+                  sourceResults: [...rss.sourceResults, ...search.sourceResults],
+                  searchQueries: plan.queries,
+                };
               },
-            ],
-            sourceFailures: [],
-            stats: {
-              totalCandidates: 1,
-              deduplicatedClusters: 1,
-              selectedCount: 1,
-              searchQueriesUsed: [],
-            },
-          });
+            });
 
-          const llm = createOpenAiJsonClient({
-            apiKey: 'sk-mock-e2e',
-            baseUrl: `${upstreamBase}/v1`,
-            model: 'mock-model',
-            effort: 'low',
-            timeoutMs: 5000,
-          });
+            const mockCodex = createMockCodex(
+              temp.dir,
+              'mock-codex.sh',
+              `printf "只读评估完成：建议在单个测试修复任务上固定基线试行。" > "$OUT_FILE"`,
+            );
+            const evaluator = new CodexEvaluator({ codexBin: mockCodex, timeoutMs: 5000 });
 
-          const coordinator = new GenerationCoordinator({
-            store,
-            llm,
-            fetchSources: async ({ date, llm: activeLlm }) => {
-              const rss = await fetchAllSubscriptions([
-                {
-                  id: 'official-feed',
-                  name: 'Official AI Tool',
-                  kind: 'rss',
-                  category: 'official',
-                  language: 'en',
-                  url: `${upstreamBase}/rss-official.xml`,
-                  publisher: 'Official',
-                },
-                {
-                  id: 'cn-feed',
-                  name: 'InfoQ 中文',
-                  kind: 'rss',
-                  category: 'developer',
-                  language: 'zh',
-                  url: `${upstreamBase}/rss-cn.xml`,
-                  publisher: 'InfoQ 中文',
-                },
-              ]);
-              const plan = await planActiveSearchQueries(rss.candidates, activeLlm);
-              const search = await runActiveSearch(plan.queries, {
-                hnApiBase: `${upstreamBase}/hn`,
-                githubApiBase: `${upstreamBase}/github`,
-                referenceDate: date,
-              });
-              return {
-                candidates: [...rss.candidates, ...search.candidates],
-                sourceResults: [...rss.sourceResults, ...search.sourceResults],
-                searchQueries: plan.queries,
+            const appServer = createRadarHttpServer({
+              store,
+              coordinator,
+              evaluator,
+              llmConfigured: true,
+            });
+
+            await withHttpServer(appServer, async ({ base: appBase }) => {
+              // 1. Trigger generation for 2026-12-18 via HTTP API
+              const genRes = await postJson(appBase, '/api/generate', { date: '2026-12-18' });
+              assert.equal(genRes.status, 200);
+              const genData = (await genRes.json()) as {
+                run: { status: string };
+                edition: Edition | null;
               };
-            },
+              assert.equal(genData.run.status, 'complete');
+              assert.ok(genData.edition);
+              assert.ok(genData.edition.items.length >= 2);
+
+              // Verify HTML & static assets serve cleanly without leaking secrets.
+              const html = await (await fetch(`${appBase}/`)).text();
+              assert.ok(html.includes('AI Radar'));
+              assert.equal(html.includes('sk-mock-e2e'), false);
+              assert.equal((await fetch(`${appBase}/styles.css`)).status, 200);
+              for (const asset of ['app.js', 'card.js', 'evaluation.js', 'baseline.js', 'ui.js']) {
+                assert.equal((await fetch(appBase + '/' + asset)).status, 200, asset);
+              }
+
+              // 2. Inspect /api/state and verify unified prompt parity + counterexample provenance
+              const stateData = (await (
+                await fetch(`${appBase}/api/state?date=2026-12-18`)
+              ).json()) as {
+                dates: string[];
+                edition: Edition;
+                evaluationPrompts: Record<string, string>;
+              };
+              assert.deepEqual(stateData.dates, ['2026-12-18', '2026-12-17']);
+              const codexItem = stateData.edition.items.find((i: RadarItem) =>
+                i.titleZh.includes('Codex Sandbox Skills'),
+              );
+              assert.ok(codexItem);
+              assert.equal(
+                codexItem.sources.some((s) => s.role === 'counterexample'),
+                true,
+              );
+              assert.equal(
+                stateData.evaluationPrompts[codexItem.itemId],
+                buildEvaluationPrompt(codexItem),
+              );
+
+              // 3. Favorite item, switch to 2026-12-17, verify favorite persists, then unfavorite
+              const favAdd = await postJson(appBase, '/api/favorites', {
+                itemId: codexItem.itemId,
+                editionDate: '2026-12-18',
+              });
+              assert.equal(favAdd.status, 200);
+
+              const prevState = (await (
+                await fetch(`${appBase}/api/state?date=2026-12-17`)
+              ).json()) as {
+                edition: Edition;
+                favorites: FavoriteEntry[];
+              };
+              assert.equal(prevState.edition.date, '2026-12-17');
+              assert.equal(prevState.favorites.length, 1);
+              assert.equal(prevState.favorites[0]?.editionDate, '2026-12-18');
+
+              const favDel = await fetch(`${appBase}/api/favorites/${codexItem.itemId}`, {
+                method: 'DELETE',
+                headers: { Origin: appBase },
+              });
+              assert.equal(favDel.status, 200);
+              const editionPath = join(temp.dir, 'editions', '2026-12-18.json');
+              assert.equal(existsSync(editionPath), true);
+              const savedEdition = JSON.parse(readFileSync(editionPath, 'utf8')) as Edition;
+              assert.equal(savedEdition.date, '2026-12-18');
+              assert.equal(
+                savedEdition.items.some((i) => i.itemId === codexItem.itemId),
+                true,
+              );
+
+              // 4. On-demand read-only evaluation via API
+              const evalRes = await postJson(appBase, '/api/evaluate', {
+                itemId: codexItem.itemId,
+                editionDate: '2026-12-18',
+              });
+              assert.equal(evalRes.status, 200);
+              const evalPayload = (await evalRes.json()) as {
+                evaluation: { status: string; output: string; prompt: string };
+              };
+              assert.equal(evalPayload.evaluation.status, 'completed');
+              assert.ok(evalPayload.evaluation.output.includes('只读评估完成'));
+              assert.equal(
+                evalPayload.evaluation.prompt,
+                stateData.evaluationPrompts[codexItem.itemId],
+              );
+              const evaluateWith = (baseline: string) =>
+                postJson(appBase, '/api/evaluate', {
+                  itemId: codexItem.itemId,
+                  editionDate: '2026-12-18',
+                  baseline,
+                });
+              assert.equal((await evaluateWith('测'.repeat(501))).status, 400);
+              // 让两个请求都完成条目查询再竞争评估，同一条目只允许一个 Agent 运行。
+              const getEdition = store.getEdition.bind(store);
+              let release!: () => void;
+              const bothReading = new Promise<void>((resolve) => { release = resolve; });
+              const unblock = setTimeout(release, 5000);
+              let reads = 0;
+              store.getEdition = async (date) => {
+                const edition = await getEdition(date);
+                if (++reads === 2) release();
+                await bothReading;
+                return edition;
+              };
+              try {
+                const replies = await Promise.all([evaluateWith('A'), evaluateWith('B')]);
+                assert.deepEqual(replies.map((r) => r.status).sort(), [200, 409]);
+              } finally {
+                clearTimeout(unblock);
+                store.getEdition = getEdition;
+              }
+              const comparison = await evaluateWith('  先跑回归测试，再提交人工评审  ');
+              assert.equal(comparison.status, 200);
+              const result = (await comparison.json()) as typeof evalPayload;
+              assert.equal(
+                result.evaluation.prompt,
+                stateData.evaluationPrompts[codexItem.itemId] + '\n\n我的现有做法是先跑回归测试，再提交人工评审',
+              );
+              assert.ok(!JSON.stringify(await store.getEdition('2026-12-18')).includes('先跑回归测试'));
+            });
           });
-
-          const mockCodex = createMockExecutable(
-            temp.dir,
-            'mock-codex.sh',
-            `
-OUT_FILE=""
-PREV=""
-for A in "$@"; do
-  if [ "$PREV" = "-o" ]; then OUT_FILE="$A"; fi
-  PREV="$A"
-done
-printf "只读评估完成：建议在单个测试修复任务上固定基线试行。" > "$OUT_FILE"
-`,
-          );
-          const evaluator = new CodexEvaluator({ codexBin: mockCodex, timeoutMs: 5000 });
-
-          appServer = createRadarHttpServer({
-            store,
-            coordinator,
-            evaluator,
-            llmConfigured: true,
-          });
-
-          await new Promise<void>((r) => appServer!.listen(0, '127.0.0.1', r));
-          const appPort =
-            (appServer.address() as { port: number } | null)?.port ?? 0;
-          const appBase = `http://127.0.0.1:${appPort}`;
-
-          // 1. Trigger generation for 2026-12-18 via HTTP API
-          const genRes = await fetch(`${appBase}/api/generate`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ date: '2026-12-18' }),
-          });
-          assert.equal(genRes.status, 200);
-          const genData = (await genRes.json()) as {
-            run: { status: string };
-            edition: Edition | null;
-          };
-          assert.equal(genData.run.status, 'complete');
-          assert.ok(genData.edition);
-          assert.ok(genData.edition.items.length >= 2);
-
-          // Verify HTML & static assets serve cleanly without leaking secrets.
-          const html = await (await fetch(`${appBase}/`)).text();
-          assert.ok(html.includes('AI Radar'));
-          assert.equal(html.includes('sk-mock-e2e'), false);
-          assert.equal((await fetch(`${appBase}/styles.css`)).status, 200);
-          for (const asset of ['app.js', 'card.js', 'evaluation.js', 'baseline.js', 'ui.js']) {
-            assert.equal((await fetch(appBase + '/' + asset)).status, 200, asset);
-          }
-
-          // 2. Inspect /api/state and verify unified prompt parity + counterexample provenance
-          const stateData = (await (
-            await fetch(`${appBase}/api/state?date=2026-12-18`)
-          ).json()) as {
-            dates: string[];
-            edition: Edition;
-            evaluationPrompts: Record<string, string>;
-          };
-          assert.deepEqual(stateData.dates, ['2026-12-18', '2026-12-17']);
-          const codexItem = stateData.edition.items.find((i: RadarItem) =>
-            i.titleZh.includes('Codex Sandbox Skills'),
-          );
-          assert.ok(codexItem);
-          assert.equal(
-            codexItem.sources.some((s) => s.role === 'counterexample'),
-            true,
-          );
-          assert.equal(
-            stateData.evaluationPrompts[codexItem.itemId],
-            buildEvaluationPrompt(codexItem),
-          );
-
-          // 3. Favorite item, switch to 2026-12-17, verify favorite persists, then unfavorite
-          const favAdd = await fetch(`${appBase}/api/favorites`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ itemId: codexItem.itemId, editionDate: '2026-12-18' }),
-          });
-          assert.equal(favAdd.status, 200);
-
-          const prevState = (await (
-            await fetch(`${appBase}/api/state?date=2026-12-17`)
-          ).json()) as {
-            edition: Edition;
-            favorites: FavoriteEntry[];
-          };
-          assert.equal(prevState.edition.date, '2026-12-17');
-          assert.equal(prevState.favorites.length, 1);
-          assert.equal(prevState.favorites[0]?.editionDate, '2026-12-18');
-
-          const favDel = await fetch(`${appBase}/api/favorites/${codexItem.itemId}`, {
-            method: 'DELETE',
-          });
-          assert.equal(favDel.status, 200);
-          assert.ok(join(temp.dir, 'editions', '2026-12-18.json'));
-
-          // 4. On-demand read-only evaluation via API
-          const evalRes = await fetch(`${appBase}/api/evaluate`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ itemId: codexItem.itemId, editionDate: '2026-12-18' }),
-          });
-          assert.equal(evalRes.status, 200);
-          const evalPayload = (await evalRes.json()) as {
-            evaluation: { status: string; output: string; prompt: string };
-          };
-          assert.equal(evalPayload.evaluation.status, 'completed');
-          assert.ok(evalPayload.evaluation.output.includes('只读评估完成'));
-          assert.equal(
-            evalPayload.evaluation.prompt,
-            stateData.evaluationPrompts[codexItem.itemId],
-          );
-          const evaluateWith = (baseline: string) => fetch(`${appBase}/api/evaluate`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ itemId: codexItem.itemId, editionDate: '2026-12-18', baseline }),
-          });
-          assert.equal((await evaluateWith('测'.repeat(501))).status, 400);
-          // 让两个请求都完成条目查询再竞争评估，同一条目只允许一个 Agent 运行。
-          const getEdition = store.getEdition.bind(store);
-          let release!: () => void;
-          const bothReading = new Promise<void>((resolve) => { release = resolve; });
-          const unblock = setTimeout(release, 5000);
-          let reads = 0;
-          store.getEdition = async (date) => {
-            const edition = await getEdition(date);
-            if (++reads === 2) release();
-            await bothReading;
-            return edition;
-          };
-          try {
-            const replies = await Promise.all([evaluateWith('A'), evaluateWith('B')]);
-            assert.deepEqual(replies.map(r => r.status).sort(), [200, 409]);
-          } finally {
-            clearTimeout(unblock);
-            store.getEdition = getEdition;
-          }
-          const comparison = await evaluateWith('  先跑回归测试，再提交人工评审  ');
-          assert.equal(comparison.status, 200);
-          const result = await comparison.json() as typeof evalPayload;
-          assert.equal(result.evaluation.prompt,
-            stateData.evaluationPrompts[codexItem.itemId] + '\n\n我的现有做法是先跑回归测试，再提交人工评审');
-          assert.ok(!JSON.stringify(await store.getEdition('2026-12-18')).includes('先跑回归测试'));
         } finally {
-          if (appServer) {
-            await new Promise<void>((r) => appServer!.close(() => r()));
-          }
-          await new Promise<void>((r) => mockUpstream.close(() => r()));
           temp.cleanup();
         }
       },

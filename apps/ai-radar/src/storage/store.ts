@@ -3,29 +3,49 @@ import { mkdirSync, readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { z } from 'zod';
 import { commitEdition } from './edition-commit.js';
+import { compareVersionTags } from '../selection/deduplicate.js';
 import {
   DateStringSchema,
   EditionSchema,
+  EvaluationRecordSchema,
   EvaluationsStoreSchema,
   RunStatusSchema,
-  SAFE_ID_RE,
+  SafeIdSchema,
   SeenEventsStoreSchema,
   type Edition,
   type EvaluationRecord,
   type RunStatus,
   type SeenEvent,
 } from '../domain/schemas.js';
-import { readJsonValidatedSync, withFileMutex, writeJsonAtomicSync } from './atomic-json.js';
+import { withFileMutex, withValidatedJson, writeJsonAtomicSync } from './atomic-json.js';
 
 const MAX_SEEN_EVENTS = 400;
-const MAX_EVENT_LINKS = 20;
+const MAX_EVENT_LINKS = 200;
 const MAX_RUNS = 40;
 const MAX_EVALUATIONS = 100;
+
+function compareRunsNewestFirst(a: RunStatus, b: RunStatus): number {
+  const dateDiff = b.date.localeCompare(a.date);
+  if (dateDiff !== 0) return dateDiff;
+  const tsA = Date.parse(a.finishedAt ?? a.startedAt);
+  const tsB = Date.parse(b.finishedAt ?? b.startedAt);
+  return (Number.isFinite(tsB) ? tsB : 0) - (Number.isFinite(tsA) ? tsA : 0);
+}
+
+function pickHigherVersionTag(a?: string, b?: string): string | undefined {
+  if (!a) return b;
+  if (!b) return a;
+  return compareVersionTags(a, b) >= 0 ? a : b;
+}
 
 const RunsStoreSchema = z.object({
   version: z.literal(1),
   runs: z.array(RunStatusSchema),
 });
+
+const emptySeenEvents = () => ({ version: 1 as const, events: [] });
+const emptyRuns = () => ({ version: 1 as const, runs: [] });
+const emptyEvaluations = () => ({ version: 1 as const, records: [] });
 
 export class RadarStore {
   readonly dataDir: string;
@@ -77,14 +97,7 @@ export class RadarStore {
 
   async getEdition(date: string): Promise<Edition | undefined> {
     const file = this.editionFilePath(date);
-    return withFileMutex(file, () => {
-      try {
-        return readJsonValidatedSync(file, EditionSchema.nullable(), () => null) ?? undefined;
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
-        throw error;
-      }
-    });
+    return withValidatedJson(file, EditionSchema.nullable(), () => null, (ed) => ed ?? undefined);
   }
 
   async saveEdition(edition: Edition): Promise<Edition> {
@@ -98,22 +111,14 @@ export class RadarStore {
 
   async getSeenEventsBefore(date: string): Promise<SeenEvent[]> {
     const cutoff = DateStringSchema.parse(date);
-    return withFileMutex(this.seenEventsFile, () => {
-      const store = readJsonValidatedSync(this.seenEventsFile, SeenEventsStoreSchema, () => ({
-        version: 1 as const,
-        events: [],
-      }));
-      return store.events.filter((ev) => ev.lastReportedDate < cutoff);
-    });
+    return withValidatedJson(this.seenEventsFile, SeenEventsStoreSchema, emptySeenEvents, (store) =>
+      store.events.filter((ev) => ev.lastReportedDate < cutoff),
+    );
   }
 
   async recordSeenEvents(eventsToUpsert: SeenEvent[]): Promise<void> {
     if (eventsToUpsert.length === 0) return;
-    return withFileMutex(this.seenEventsFile, () => {
-      const store = readJsonValidatedSync(this.seenEventsFile, SeenEventsStoreSchema, () => ({
-        version: 1 as const,
-        events: [],
-      }));
+    return withValidatedJson(this.seenEventsFile, SeenEventsStoreSchema, emptySeenEvents, (store) => {
       const map = new Map<string, SeenEvent>();
       for (const ev of store.events) {
         map.set(ev.eventKey, ev);
@@ -121,11 +126,25 @@ export class RadarStore {
       for (const incoming of eventsToUpsert) {
         const prev = map.get(incoming.eventKey);
         if (!prev) {
-          map.set(incoming.eventKey, incoming);
-        } else {
-          const mergedUrls = Array.from(new Set([...incoming.knownUrls, ...prev.knownUrls])).slice(0, MAX_EVENT_LINKS);
           map.set(incoming.eventKey, {
             ...incoming,
+            knownUrls: Array.from(new Set(incoming.knownUrls)).slice(0, MAX_EVENT_LINKS),
+          });
+        } else {
+          const incomingIsNewerOrSame = incoming.lastReportedDate >= prev.lastReportedDate;
+          const base = incomingIsNewerOrSame ? incoming : prev;
+          const other = incomingIsNewerOrSame ? prev : incoming;
+          const mergedUrls = Array.from(new Set([...base.knownUrls, ...other.knownUrls])).slice(
+            0,
+            MAX_EVENT_LINKS,
+          );
+          map.set(incoming.eventKey, {
+            ...base,
+            versionTag: pickHigherVersionTag(prev.versionTag, incoming.versionTag),
+            lastEvidenceCount:
+              incoming.lastReportedDate === prev.lastReportedDate
+                ? Math.max(prev.lastEvidenceCount, incoming.lastEvidenceCount)
+                : base.lastEvidenceCount,
             knownUrls: mergedUrls,
           });
         }
@@ -143,13 +162,9 @@ export class RadarStore {
 
   async saveRun(run: RunStatus): Promise<RunStatus> {
     const validated = RunStatusSchema.parse(run);
-    return withFileMutex(this.runsFile, () => {
-      const store = readJsonValidatedSync(this.runsFile, RunsStoreSchema, () => ({
-        version: 1 as const,
-        runs: [],
-      }));
+    return withValidatedJson(this.runsFile, RunsStoreSchema, emptyRuns, (store) => {
       const filtered = store.runs.filter((r) => r.runId !== validated.runId);
-      const next = [validated, ...filtered].slice(0, MAX_RUNS);
+      const next = [validated, ...filtered].sort(compareRunsNewestFirst).slice(0, MAX_RUNS);
       writeJsonAtomicSync(this.runsFile, {
         version: 1 as const,
         runs: next,
@@ -164,22 +179,14 @@ export class RadarStore {
   }
 
   async listRuns(): Promise<RunStatus[]> {
-    return withFileMutex(this.runsFile, () => {
-      const store = readJsonValidatedSync(this.runsFile, RunsStoreSchema, () => ({
-        version: 1 as const,
-        runs: [],
-      }));
-      return store.runs;
-    });
+    return withValidatedJson(this.runsFile, RunsStoreSchema, emptyRuns, (store) =>
+      [...store.runs].sort(compareRunsNewestFirst),
+    );
   }
 
   async saveEvaluation(record: EvaluationRecord): Promise<EvaluationRecord> {
-    const validated = EvaluationsStoreSchema.shape.records.element.parse(record);
-    return withFileMutex(this.evaluationsFile, () => {
-      const store = readJsonValidatedSync(this.evaluationsFile, EvaluationsStoreSchema, () => ({
-        version: 1 as const,
-        records: [],
-      }));
+    const validated = EvaluationRecordSchema.parse(record);
+    return withValidatedJson(this.evaluationsFile, EvaluationsStoreSchema, emptyEvaluations, (store) => {
       const next = [validated, ...store.records.filter((r) => r.evalId !== validated.evalId)].slice(
         0,
         MAX_EVALUATIONS,
@@ -194,14 +201,10 @@ export class RadarStore {
 
   async listEvaluations(itemId?: string): Promise<EvaluationRecord[]> {
     if (itemId !== undefined) {
-      z.string().regex(SAFE_ID_RE).parse(itemId);
+      SafeIdSchema.parse(itemId);
     }
-    return withFileMutex(this.evaluationsFile, () => {
-      const store = readJsonValidatedSync(this.evaluationsFile, EvaluationsStoreSchema, () => ({
-        version: 1 as const,
-        records: [],
-      }));
-      return itemId ? store.records.filter((r) => r.itemId === itemId) : store.records;
-    });
+    return withValidatedJson(this.evaluationsFile, EvaluationsStoreSchema, emptyEvaluations, (store) =>
+      itemId ? store.records.filter((r) => r.itemId === itemId) : store.records,
+    );
   }
 }

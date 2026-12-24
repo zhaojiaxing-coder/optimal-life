@@ -1,37 +1,27 @@
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
-import { symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { runSuite } from './helpers/assertions.js';
-import { createTempDataDir } from './helpers/temp-env.js';
+import {
+  createTempDataDir,
+  makeSampleCandidate,
+  withHttpServer,
+} from './helpers/temp-env.js';
 import { resolveAiLlmConfig } from '../src/config/env.js';
 import { parseFeedXml } from '../src/sources/feed-parser.js';
 import { fetchAllSubscriptions } from '../src/sources/rss-fetcher.js';
 import { runActiveSearch } from '../src/sources/active-search.js';
 import { planActiveSearchQueries } from '../src/sources/plan-search.js';
 import { DEFAULT_SUBSCRIPTIONS } from '../src/sources/subscriptions.js';
-import { clusterAndDeduplicateCandidates } from '../src/selection/deduplicate.js';
+import {
+  clusterAndDeduplicateCandidates,
+  compareVersionTags,
+} from '../src/selection/deduplicate.js';
 import { scoreAndFilterClusters } from '../src/selection/score.js';
 import { curateScoredClusters } from '../src/selection/curate.js';
-import { createOpenAiJsonClient } from '../src/ai/openai-client.js';
+import { AiClientError, createOpenAiJsonClient } from '../src/ai/openai-client.js';
 import type { CandidateRecord, SeenEvent } from '../src/domain/schemas.js';
-
-function makeCand(overrides: Partial<CandidateRecord>): CandidateRecord {
-  return {
-    sourceId: overrides.sourceId ?? 'src_1',
-    channelId: overrides.channelId ?? 'zed-blog',
-    channelName: overrides.channelName ?? 'Zed Blog',
-    originKind: overrides.originKind ?? 'rss',
-    sourceType: overrides.sourceType ?? 'official',
-    language: overrides.language ?? 'en',
-    title: overrides.title ?? 'Zed Agent Skills v1.4.1 Released',
-    url: overrides.url ?? 'https://zed.dev/blog/agent-skills',
-    publisher: overrides.publisher ?? 'Zed',
-    author: overrides.author ?? 'Zed Team',
-    publishedAt: overrides.publishedAt ?? '2026-12-18T05:00:00Z',
-    snippet: overrides.snippet ?? 'Adds on-demand skills loading for coding workflows.',
-  };
-}
 
 export async function runDedupeProvenanceTests(): Promise<void> {
   await runSuite('Dedupe, Provenance & AI Env Validation', [
@@ -141,7 +131,7 @@ export async function runDedupeProvenanceTests(): Promise<void> {
     {
       name: '旧版本仍在订阅中时只报新版本，回滚与新增旧记录不算新进展',
       fn: () => {
-        const release = (patch: number) => makeCand({
+        const release = (patch: number) => makeSampleCandidate({
           sourceId: 'rel_' + patch, title: 'v2.1.' + patch,
           url: 'https://github.com/alpha/omega/releases/tag/v2.1.' + patch,
         });
@@ -163,7 +153,7 @@ export async function runDedupeProvenanceTests(): Promise<void> {
     {
       name: '旧版本的 MCP 说明不应混入今天的审查工具更新',
       fn: async () => {
-        const notes = ['v2.1.10', 'v2.1.9'].map((title, i) => makeCand({
+        const notes = ['v2.1.10', 'v2.1.9'].map((title, i) => makeSampleCandidate({
           sourceId: 'rel_' + i, title, url: 'https://github.com/demo/tool/releases/tag/' + title,
           snippet: i ? 'MCP support' : 'AI code review for stacked branches',
           publishedAt: i ? '2026-12-17T12:00:00Z' : '2026-12-18T12:00:00Z',
@@ -205,20 +195,20 @@ export async function runDedupeProvenanceTests(): Promise<void> {
       name: '同事件（官方 + 转载 + 独立反例 + 连续小版本）合并为单条并保留双边出处',
       fn: () => {
         const cands: CandidateRecord[] = [
-          makeCand({
+          makeSampleCandidate({
             sourceId: 'src_official',
             title: 'Zed Agent Skills v1.4.1 Released',
             url: 'https://zed.dev/blog/agent-skills-1-4',
             sourceType: 'official',
           }),
-          makeCand({
+          makeSampleCandidate({
             sourceId: 'src_patch',
             title: 'Zed Agent Skills v1.4.2 Patch Notes',
             url: 'https://zed.dev/blog/agent-skills-1-4-2',
             sourceType: 'official',
             snippet: 'Bugfix for skill frontmatter parsing.',
           }),
-          makeCand({
+          makeSampleCandidate({
             sourceId: 'src_ce',
             channelId: 'hn-algolia',
             channelName: 'HN',
@@ -244,14 +234,14 @@ export async function runDedupeProvenanceTests(): Promise<void> {
         // Consecutive pure-version GitHub releases from same repo collapse into 1 cluster.
         const releaseClusters = clusterAndDeduplicateCandidates(
           [
-            makeCand({
+            makeSampleCandidate({
               sourceId: 'rel_1',
               channelId: 'codex-releases',
               title: 'v2.1.43',
               url: 'https://github.com/alpha/omega/releases/tag/v2.1.43',
               snippet: 'Agent coding test fix.',
             }),
-            makeCand({
+            makeSampleCandidate({
               sourceId: 'rel_2',
               channelId: 'codex-releases',
               title: 'v2.1.44',
@@ -267,7 +257,7 @@ export async function runDedupeProvenanceTests(): Promise<void> {
     {
       name: '官方公告加 5 篇转载仍为仅官方演示，次日仅新增转载时不重新刊出',
       fn: () => {
-        const original = makeCand({
+        const original = makeSampleCandidate({
           sourceId: 'src_maker',
           channelId: 'maker',
           publisher: 'maker',
@@ -277,7 +267,7 @@ export async function runDedupeProvenanceTests(): Promise<void> {
           snippet: 'Agent can index context on demand during review.',
         });
         const reposts = Array.from({ length: 5 }, (_, i) =>
-          makeCand({
+          makeSampleCandidate({
             sourceId: `src_repost_${i}`,
             channelId: `paper${i}`,
             publisher: `paper${i}`,
@@ -316,7 +306,7 @@ export async function runDedupeProvenanceTests(): Promise<void> {
     {
       name: '无实质变化的旧闻跨天被抑制；出现新反例或新版本时仅标注增量保留',
       fn: () => {
-        const oldCand = makeCand({
+        const oldCand = makeSampleCandidate({
           sourceId: 'src_old',
           title: 'MCP Context Server Guide',
           url: 'https://example.com/mcp-guide',
@@ -345,7 +335,7 @@ export async function runDedupeProvenanceTests(): Promise<void> {
         const day2WithCounter = clusterAndDeduplicateCandidates(
           [
             oldCand,
-            makeCand({
+            makeSampleCandidate({
               sourceId: 'src_new_ce',
               channelId: 'hn-algolia',
               originKind: 'search',
@@ -376,7 +366,7 @@ export async function runDedupeProvenanceTests(): Promise<void> {
         // Build cluster first so mock LLM returns exact eventKey + a fabricated sourceId.
         const clusters = clusterAndDeduplicateCandidates(
           [
-            makeCand({
+            makeSampleCandidate({
               sourceId: 'src_real_1',
               title: 'MCP Coding Agent Context Benchmark',
               url: 'https://example.com/mcp-bench',
@@ -440,10 +430,7 @@ export async function runDedupeProvenanceTests(): Promise<void> {
           });
         });
 
-        await new Promise<void>((r) => mockServer.listen(0, '127.0.0.1', r));
-        try {
-          const addr = mockServer.address();
-          const port = typeof addr === 'object' && addr ? addr.port : 0;
+        await withHttpServer(mockServer, async ({ port }) => {
           const client = createOpenAiJsonClient({
             apiKey: 'sk-test-secret-only-header',
             baseUrl: `http://127.0.0.1:${port}/v1`,
@@ -507,9 +494,7 @@ export async function runDedupeProvenanceTests(): Promise<void> {
           const errFallback = await curateScoredClusters(scored, errClient);
           assert.equal(errFallback.usedAi, false);
           assert.equal(JSON.stringify(errFallback).includes('ERR_RESPONSE_01'), false);
-        } finally {
-          await new Promise<void>((r) => mockServer.close(() => r()));
-        }
+        });
       },
     },
     {
@@ -517,7 +502,7 @@ export async function runDedupeProvenanceTests(): Promise<void> {
       fn: async () => {
         const synthetic = DEFAULT_SUBSCRIPTIONS.flatMap((feed) =>
           Array.from({ length: feed.maxItems ?? 5 }, (_, idx) =>
-            makeCand({
+            makeSampleCandidate({
               sourceId: `src_${feed.id}_${idx}`,
               channelId: feed.id,
               channelName: feed.name,
@@ -587,17 +572,30 @@ export async function runDedupeProvenanceTests(): Promise<void> {
       },
     },
     {
-      name: 'ai.env 拒绝符号链接，支持 OPTIMAL_LIFE_AI_* 与 DEEPSEEK_* 并校验协议',
+      name: 'ai.env 拒绝符号链接与过宽权限，支持 OPTIMAL_LIFE_AI_* 与 DEEPSEEK_* 并校验协议与凭据',
       fn: () => {
         const temp = createTempDataDir();
         try {
           const realFile = join(temp.dir, 'real.env');
           const linkFile = join(temp.dir, 'ai.env');
-          writeFileSync(realFile, 'DEEPSEEK_API_KEY=sk-symlink-123\n', 'utf8');
+          writeFileSync(realFile, 'DEEPSEEK_API_KEY=sk-symlink-123\n', { encoding: 'utf8', mode: 0o600 });
+          chmodSync(realFile, 0o600);
           symlinkSync(realFile, linkFile);
 
           // Symlink must be ignored.
           assert.equal(resolveAiLlmConfig({ aiEnvPath: linkFile, env: {} }), undefined);
+
+          // World-readable file (0644) must be rejected with chmod 600 hint.
+          const looseEnv = join(temp.dir, 'loose.env');
+          writeFileSync(looseEnv, 'DEEPSEEK_API_KEY=sk-loose-123\n', 'utf8');
+          chmodSync(looseEnv, 0o644);
+          assert.throws(() => resolveAiLlmConfig({ aiEnvPath: looseEnv, env: {} }), /chmod 600/);
+
+          // Oversized file (>64KB) must be rejected.
+          const hugeEnv = join(temp.dir, 'huge.env');
+          writeFileSync(hugeEnv, `DEEPSEEK_API_KEY=${'a'.repeat(70_000)}\n`, 'utf8');
+          chmodSync(hugeEnv, 0o600);
+          assert.throws(() => resolveAiLlmConfig({ aiEnvPath: hugeEnv, env: {} }), /64 KB/);
 
           const regularEnv = join(temp.dir, 'good.env');
           writeFileSync(
@@ -605,10 +603,30 @@ export async function runDedupeProvenanceTests(): Promise<void> {
             'DEEPSEEK_API_KEY="sk-good-123"\nDEEPSEEK_BASE_URL=https://api.deepseek.com/v1\nDEEPSEEK_MODEL=deepseek-chat\n',
             'utf8',
           );
+          chmodSync(regularEnv, 0o600);
           const cfg = resolveAiLlmConfig({ aiEnvPath: regularEnv, env: {} });
           assert.ok(cfg);
           assert.equal(cfg.apiKey, 'sk-good-123');
           assert.equal(cfg.model, 'deepseek-chat');
+
+          // IPv6 loopback HTTP allowed.
+          const ipv6Cfg = resolveAiLlmConfig({
+            env: {
+              OPTIMAL_LIFE_AI_API_KEY: 'sk-ipv6',
+              OPTIMAL_LIFE_AI_BASE_URL: 'http://[::1]:8080/v1',
+            },
+          });
+          assert.equal(ipv6Cfg?.baseUrl, 'http://[::1]:8080/v1');
+
+          // Embedded credentials rejected.
+          assert.throws(() =>
+            resolveAiLlmConfig({
+              env: {
+                OPTIMAL_LIFE_AI_API_KEY: 'sk-123',
+                OPTIMAL_LIFE_AI_BASE_URL: 'https://user:pass@api.example.com/v1',
+              },
+            }),
+          );
 
           // Non-HTTPS remote URL must throw.
           assert.throws(() =>
@@ -622,6 +640,279 @@ export async function runDedupeProvenanceTests(): Promise<void> {
         } finally {
           temp.cleanup();
         }
+      },
+    },
+    {
+      name: '预发布版本不吞正式版，短标题不误合并，未来时间不拿加分，部分无效引用保留 summaryNote',
+      fn: async () => {
+        assert.ok(compareVersionTags('v2.1.10-rc.1', 'v2.1.10') < 0);
+        const rc = makeSampleCandidate({
+          sourceId: 'rel_rc',
+          title: 'v2.1.10-rc.1',
+          url: 'https://github.com/alpha/omega/releases/tag/v2.1.10-rc.1',
+        });
+        const ga = makeSampleCandidate({
+          sourceId: 'rel_ga',
+          title: 'v2.1.10',
+          url: 'https://github.com/alpha/omega/releases/tag/v2.1.10',
+        });
+        const day1 = clusterAndDeduplicateCandidates([rc], [])[0]!;
+        assert.equal(day1.versionTags[0], 'v2.1.10-rc.1');
+        const seenRc: SeenEvent[] = [
+          {
+            eventKey: day1.eventKey,
+            canonicalTitle: day1.canonicalTitle,
+            canonicalUrl: day1.canonicalUrl,
+            versionTag: 'v2.1.10-rc.1',
+            lastReportedDate: '2026-12-17',
+            lastContentHash: day1.contentHash,
+            lastEvidenceCount: 1,
+            knownUrls: [rc.url],
+          },
+        ];
+        const day2 = clusterAndDeduplicateCandidates([ga, rc], seenRc)[0]!;
+        assert.equal(day2.suppressDuplicate, false);
+        assert.equal(day2.versionTags.at(-1), 'v2.1.10');
+        assert.match(day2.incrementalNote ?? '', /v2\.1\.10/);
+
+        // Short 1-2 token titles must not collapse via tokenJaccard === 1.
+        const shortClusters = clusterAndDeduplicateCandidates(
+          [
+            makeSampleCandidate({
+              sourceId: 's1',
+              channelId: 'feed-a',
+              title: 'Cursor Update',
+              url: 'https://a.example/cursor',
+            }),
+            makeSampleCandidate({
+              sourceId: 's2',
+              channelId: 'feed-b',
+              title: 'Cursor Update',
+              url: 'https://b.example/cursor',
+            }),
+          ],
+          [],
+        );
+        assert.equal(shortClusters.length, 2);
+
+        // Implausible future timestamp must not earn recency bonus.
+        const futureCand = makeSampleCandidate({
+          sourceId: 'fut_1',
+          channelId: 'community-1',
+          sourceType: 'community',
+          originKind: 'search',
+          title: 'AI tooling',
+          snippet: 'New approach',
+          publishedAt: '2099-01-01T00:00:00Z',
+          url: 'https://future.example/post',
+        });
+        const futureScored = scoreAndFilterClusters(
+          clusterAndDeduplicateCandidates([futureCand], []),
+          new Date('2026-12-18T12:00:00Z'),
+        );
+        assert.equal(futureScored.length, 0);
+
+        // curateScoredClusters preserves summaryNote when skipping only the invalid-ref item.
+        const validA = makeSampleCandidate({
+          sourceId: 'src_valid_a',
+          channelId: 'zed-blog',
+          title: 'Zed Coding Agent Review Workflow Guide',
+          url: 'https://zed.dev/blog/review-a',
+          snippet: 'Code review workflow improvements with tests.',
+        });
+        const validB = makeSampleCandidate({
+          sourceId: 'src_valid_b',
+          channelId: 'vscode-blog',
+          title: 'VS Code MCP Context Debugging Benchmark',
+          url: 'https://code.visualstudio.com/blog/mcp-b',
+          snippet: 'Context debugging benchmark for coding agents.',
+        });
+        const scoredTwo = scoreAndFilterClusters(
+          clusterAndDeduplicateCandidates([validA, validB], []),
+          new Date('2026-12-18T12:00:00Z'),
+        );
+        assert.equal(scoredTwo.length, 2);
+        const origConsoleError = console.error;
+        console.error = () => undefined;
+        try {
+          const mixed = await curateScoredClusters(scoredTwo, {
+            id: 'mock-mixed',
+            completeJson: async () => ({
+              summaryNote: '保留今日核心总结',
+              items: [
+                {
+                  eventKey: scoredTwo[0]!.cluster.eventKey,
+                  keep: true,
+                  titleZh: '有效条目',
+                  category: 'ai_coding',
+                  verdict: 'watch',
+                  verdictReason: '有真实引用',
+                  workflowChange: '改进审查',
+                  applicableConditions: 'TS 仓库',
+                  evidenceLevel: 'official_demo_only',
+                  facts: [{ text: '真实事实', sourceIds: [scoredTwo[0]!.cluster.sourceRefs[0]!.sourceId] }],
+                  authorClaims: [],
+                  editorInference: '可观察',
+                  limitationsAndFailures: ['待实测'],
+                  evaluationEligible: true,
+                  practiceAndScenario: '试用',
+                  evidenceSummary: '官方说明',
+                },
+                {
+                  eventKey: scoredTwo[1]!.cluster.eventKey,
+                  keep: true,
+                  titleZh: '无效引用条目',
+                  category: 'ai_coding',
+                  verdict: 'watch',
+                  verdictReason: '引用伪造',
+                  workflowChange: '未知',
+                  applicableConditions: '未知',
+                  evidenceLevel: 'official_demo_only',
+                  facts: [{ text: '虚构', sourceIds: ['fake_id_999'] }],
+                  authorClaims: [],
+                  editorInference: '暂无推断',
+                  limitationsAndFailures: [],
+                  evaluationEligible: false,
+                  practiceAndScenario: '暂无场景',
+                  evidenceSummary: '暂无证据',
+                },
+              ],
+            }),
+          });
+          assert.equal(mixed.usedAi, true);
+          assert.equal(mixed.items.length, 1);
+          assert.equal(mixed.summaryNote, '保留今日核心总结');
+          assert.match(mixed.aiWarning ?? '', /1 条引用/);
+        } finally {
+          console.error = origConsoleError;
+        }
+      },
+    },
+    {
+      name: 'RSS / 主动搜索 / LLM 客户端均禁止重定向、限制响应体大小，402 不重试且 429 限长退避重试',
+      fn: async () => {
+        // 1. RSS redirect: 'error' & >2MB limit
+        let rssRedirectSeen: RequestRedirect | undefined;
+        let rssCancelCalled = false;
+        const rssRes = await fetchAllSubscriptions(
+          [
+            {
+              id: 'redir',
+              name: 'Redirect Feed',
+              kind: 'rss',
+              category: 'developer',
+              language: 'en',
+              url: 'https://example.test/redir.xml',
+              publisher: 'Test',
+            },
+            {
+              id: 'huge',
+              name: 'Huge Feed',
+              kind: 'rss',
+              category: 'developer',
+              language: 'en',
+              url: 'https://example.test/huge.xml',
+              publisher: 'Test',
+            },
+          ],
+          {
+            fetchImpl: async (url, init) => {
+              rssRedirectSeen = init?.redirect;
+              if (String(url).includes('redir')) {
+                throw new TypeError('fetch failed', { cause: new Error('unexpected redirect') });
+              }
+              const stream = new ReadableStream<Uint8Array>({
+                start(controller) {
+                  controller.enqueue(new Uint8Array(2 * 1024 * 1024 + 10));
+                },
+                cancel() {
+                  rssCancelCalled = true;
+                },
+              });
+              return new Response(stream, { status: 200 });
+            },
+          },
+        );
+        assert.equal(rssRedirectSeen, 'error');
+        assert.equal(rssRes.sourceResults[0]?.ok, false);
+        assert.match(rssRes.sourceResults[0]?.error ?? '', /重定向/);
+        assert.equal(rssRes.sourceResults[1]?.ok, false);
+        assert.equal(rssCancelCalled, true);
+
+        // 2. Active search redirect: 'error' & >2MB limit
+        let searchRedirectSeen: RequestRedirect | undefined;
+        let searchCancelCalled = false;
+        const searchRes = await runActiveSearch(['agent'], {
+          fetchImpl: async (url, init) => {
+            searchRedirectSeen = init?.redirect;
+            if (String(url).includes('github.com')) {
+              const stream = new ReadableStream<Uint8Array>({
+                start(controller) {
+                  controller.enqueue(new Uint8Array(2 * 1024 * 1024 + 10));
+                },
+                cancel() {
+                  searchCancelCalled = true;
+                },
+              });
+              return new Response(stream, { status: 200 });
+            }
+            throw new TypeError('fetch failed', { cause: new Error('unexpected redirect') });
+          },
+        });
+        assert.equal(searchRedirectSeen, 'error');
+        assert.equal(searchRes.sourceResults.find((s) => s.id === 'hn-algolia')?.ok, false);
+        assert.equal(searchRes.sourceResults.find((s) => s.id === 'github-search')?.ok, false);
+        assert.equal(searchCancelCalled, true);
+
+        // 3. OpenAI client: 402 fatal (no retry), 429 retries with Retry-After, redirect: 'error', >1MB limit
+        let attempts402 = 0;
+        const c402 = createOpenAiJsonClient(
+          { apiKey: 'sk-test', baseUrl: 'https://mock.example/v1', model: 'm', timeoutMs: 2000 },
+          async (_u, init) => {
+            assert.equal(init?.redirect, 'error');
+            attempts402 += 1;
+            return new Response('payment required', { status: 402 });
+          },
+        );
+        await assert.rejects(c402.completeJson([{ role: 'user', content: 'hi' }]), (err: unknown) => {
+          return err instanceof AiClientError && err.fatal && err.status === 402;
+        });
+        assert.equal(attempts402, 1);
+
+        let attempts429 = 0;
+        const c429 = createOpenAiJsonClient(
+          { apiKey: 'sk-test', baseUrl: 'https://mock.example/v1', model: 'm', timeoutMs: 2000 },
+          async () => {
+            attempts429 += 1;
+            if (attempts429 === 1) {
+              return new Response('rate limit', { status: 429, headers: { 'Retry-After': '0' } });
+            }
+            return Response.json({ choices: [{ message: { content: '{"ok":true}' } }] });
+          },
+        );
+        const okJson = await c429.completeJson([{ role: 'user', content: 'hi' }]);
+        assert.deepEqual(okJson, { ok: true });
+        assert.equal(attempts429, 2);
+
+        let llmCancelCalled = false;
+        const cHuge = createOpenAiJsonClient(
+          { apiKey: 'sk-test', baseUrl: 'https://mock.example/v1', model: 'm', timeoutMs: 2000 },
+          async () => {
+            const stream = new ReadableStream<Uint8Array>({
+              start(controller) {
+                controller.enqueue(new Uint8Array(1 * 1024 * 1024 + 10));
+              },
+              cancel() {
+                llmCancelCalled = true;
+              },
+            });
+            return new Response(stream, { status: 200 });
+          },
+        );
+        await assert.rejects(cHuge.completeJson([{ role: 'user', content: 'hi' }]), (err: unknown) => {
+          return err instanceof AiClientError && err.fatal;
+        });
+        assert.equal(llmCancelCalled, true);
       },
     },
   ]);
