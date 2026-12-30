@@ -4,7 +4,7 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { gunzipSync } from 'node:zlib';
-import { createLearningServer, MIME_TYPES } from '../../bin/serve';
+import { createLearningServer, MIME_TYPES, resolveFile } from '../../bin/serve';
 import { COURSES, getCourseBySlug, getCourseStatsSummary } from '../../src/courses';
 import { applyCourseEnrichment, findOrphanEnrichmentKeys } from '../../src/courses/enrich';
 import { goCourse, GO_PROGRESS_STORAGE_KEY } from '../../src/courses/go';
@@ -24,6 +24,16 @@ import {
 import { typescriptCourse, TYPESCRIPT_PROGRESS_STORAGE_KEY } from '../../src/courses/typescript';
 import { playerUrl } from '../../src/courses/videos';
 import { buildPreviewDoc, buildRunnerDoc } from '../../src/lib/playground';
+import {
+  createShikiClassTransformer,
+  SHIKI_COLOR_CLASS_MAP,
+  SHIKI_DEFAULT_BG,
+  SHIKI_DEFAULT_FG,
+  transformPreProperties,
+  transformSpanProperties,
+  unwrapBareTextSpans,
+  type HastElement,
+} from '../../src/lib/shiki-classes';
 import {
   clearProgress,
   computeStats,
@@ -1032,5 +1042,113 @@ async function testServe() {
 }
 
 await testServe();
+
+// 7. Shiki color-class transformer & missing distDir caching checks
+{
+  const preProps: Record<string, unknown> = {
+    class: 'astro-code github-dark-default',
+    style: `background-color:${SHIKI_DEFAULT_BG};color:${SHIKI_DEFAULT_FG.toUpperCase()}; overflow-x: auto;`,
+  };
+  transformPreProperties(preProps);
+  assert.equal(preProps.style, undefined, '默认 <pre> 样式应被完全移除');
+
+  const preWithCustom: Record<string, unknown> = {
+    style: `background-color:${SHIKI_DEFAULT_BG};color:${SHIKI_DEFAULT_FG};overflow-x:auto;padding-top:4px`,
+  };
+  transformPreProperties(preWithCustom);
+  assert.equal(preWithCustom.style, 'padding-top:4px', '<pre> 非默认样式应被保留');
+
+  const knownUpper: Record<string, unknown> = { style: 'color:#FF7B72' };
+  transformSpanProperties(knownUpper);
+  assert.equal(knownUpper.class, SHIKI_COLOR_CLASS_MAP['#ff7b72']);
+  assert.equal(knownUpper.style, undefined, '已知颜色应转为 class 并移除 inline style');
+
+  const knownWithItalic: Record<string, unknown> = {
+    class: 'tok',
+    style: 'color:#ffa198; font-style:italic',
+  };
+  transformSpanProperties(knownWithItalic);
+  assert.equal(knownWithItalic.class, `tok ${SHIKI_COLOR_CLASS_MAP['#ffa198']}`);
+  assert.equal(knownWithItalic.style, 'font-style:italic', '非颜色样式（如 italic）应保留');
+
+  const defaultFgOnly: Record<string, unknown> = { style: `color:${SHIKI_DEFAULT_FG.toUpperCase()}` };
+  transformSpanProperties(defaultFgOnly);
+  assert.equal(defaultFgOnly.class, undefined, '默认前景色无需额外 class');
+  assert.equal(defaultFgOnly.style, undefined, '默认前景色应移除 inline style');
+
+  const defaultFgItalic: Record<string, unknown> = {
+    style: `color:${SHIKI_DEFAULT_FG};font-style:italic`,
+  };
+  transformSpanProperties(defaultFgItalic);
+  assert.equal(defaultFgItalic.style, 'font-style:italic');
+  assert.equal(defaultFgItalic.class, undefined);
+
+  const unknownColor: Record<string, unknown> = { style: 'color:#123456;font-weight:bold' };
+  transformSpanProperties(unknownColor);
+  assert.equal(unknownColor.class, undefined, '未知颜色不应映射为错误 class');
+  assert.equal(unknownColor.style, 'color:#123456;font-weight:bold', '未知颜色应优雅保留 inline style');
+
+  const transformer = createShikiClassTransformer();
+  const bareSpan: HastElement = {
+    type: 'element',
+    tagName: 'span',
+    properties: { style: `color:${SHIKI_DEFAULT_FG}` },
+    children: [{ type: 'text', value: 'hello' }],
+  };
+  const coloredSpan: HastElement = {
+    type: 'element',
+    tagName: 'span',
+    properties: { style: 'color:#79C0FF' },
+    children: [{ type: 'text', value: 'print' }],
+  };
+  const diffSpan: HastElement = {
+    type: 'element',
+    tagName: 'span',
+    properties: { style: 'user-select: none;' },
+    children: [{ type: 'text', value: '+' }],
+  };
+  transformer.span(bareSpan);
+  transformer.span(coloredSpan);
+  transformer.span(diffSpan);
+  const lineNode: HastElement = {
+    type: 'element',
+    tagName: 'span',
+    properties: { class: 'line' },
+    children: [coloredSpan, bareSpan, diffSpan],
+  };
+  unwrapBareTextSpans(lineNode);
+  assert.equal(lineNode.children.length, 3);
+  assert.deepEqual(lineNode.children[1], { type: 'text', value: 'hello' }, '裸默认前景色 span 应展开为纯文本');
+  assert.equal((lineNode.children[0] as HastElement).properties.class, SHIKI_COLOR_CLASS_MAP['#79c0ff']);
+  assert.equal((lineNode.children[2] as HastElement).properties.style, 'user-select:none');
+
+  // resolveFile with explicit null cachedRealRoot and lazy creation in createLearningServer
+  const tmpMissing = mkdtempSync(path.join(os.tmpdir(), 'ol-learning-missing-'));
+  const missingDist = path.join(tmpMissing, 'dist-later');
+  assert.deepEqual(resolveFile('/', missingDist, null), { kind: 'not_found' });
+  const lazyServer = createLearningServer({ distDir: missingDist, port: 0 });
+  await new Promise<void>((resolve) => lazyServer.listen(0, '127.0.0.1', resolve));
+  const lazyAddr = lazyServer.address();
+  assert.ok(lazyAddr && typeof lazyAddr === 'object');
+  try {
+    const before = await httpRequest(lazyAddr.port, {
+      path: '/',
+      headers: { Host: `127.0.0.1:${lazyAddr.port}` },
+    });
+    assert.equal(before.status, 404, 'distDir 尚不存在时应返回 404');
+
+    mkdirSync(missingDist, { recursive: true });
+    writeFileSync(path.join(missingDist, 'index.html'), '<h1>ready</h1>');
+    const after = await httpRequest(lazyAddr.port, {
+      path: '/',
+      headers: { Host: `127.0.0.1:${lazyAddr.port}` },
+    });
+    assert.equal(after.status, 200, 'distDir 创建后应能正常提供服务');
+    assert.equal(after.body.toString('utf8'), '<h1>ready</h1>');
+  } finally {
+    await new Promise<void>((resolve) => lazyServer.close(() => resolve()));
+    rmSync(tmpMissing, { recursive: true, force: true });
+  }
+}
 
 console.log('learning unit tests PASS');

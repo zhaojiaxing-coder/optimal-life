@@ -19,7 +19,7 @@ const COMPRESSIBLE_EXTS = new Set([
   '.map',
 ]);
 
-// 'unsafe-inline' is required by the theme prepaint inline script and Shiki inline style spans.
+// 'unsafe-inline' is required by the theme prepaint inline script and dynamic inline styles.
 export const DEFAULT_CSP = [
   "default-src 'self'",
   "script-src 'self' 'unsafe-inline'",
@@ -139,7 +139,19 @@ function resolveRealFile(candidate: string, realRoot: string): { filePath: strin
   return null;
 }
 
-export function resolveFile(rawUrl: string, distDir: string = defaultDistDir): ResolveFileResult {
+function tryRealpath(dirPath: string): string | null {
+  try {
+    return realpathSync(dirPath);
+  } catch {
+    return null;
+  }
+}
+
+export function resolveFile(
+  rawUrl: string,
+  distDir: string = defaultDistDir,
+  cachedRealRoot?: string | null,
+): ResolveFileResult {
   if (rawUrl.includes('\0') || rawUrl.startsWith('//')) {
     return { kind: 'bad_request' };
   }
@@ -162,10 +174,8 @@ export function resolveFile(rawUrl: string, distDir: string = defaultDistDir): R
     return { kind: 'bad_request' };
   }
 
-  let realRoot: string;
-  try {
-    realRoot = realpathSync(distDir);
-  } catch {
+  const realRoot = cachedRealRoot === undefined ? tryRealpath(distDir) : cachedRealRoot;
+  if (realRoot === null) {
     return { kind: 'not_found' };
   }
 
@@ -201,6 +211,13 @@ export function resolveFile(rawUrl: string, distDir: string = defaultDistDir): R
 export function createLearningServer(options?: { distDir?: string; port?: number }): Server {
   const distDir = options?.distDir ?? defaultDistDir;
   const fallbackPort = options?.port ?? 4326;
+  let cachedRealRoot: string | null = tryRealpath(distDir);
+
+  function getRealRoot(): string | null {
+    if (cachedRealRoot !== null) return cachedRealRoot;
+    cachedRealRoot = tryRealpath(distDir);
+    return cachedRealRoot;
+  }
 
   const server = createServer((req, res) => {
     for (const [name, value] of Object.entries(SECURITY_HEADERS)) {
@@ -226,7 +243,8 @@ export function createLearningServer(options?: { distDir?: string; port?: number
       return;
     }
 
-    let resolved = resolveFile(req.url ?? '/', distDir);
+    const realRoot = getRealRoot();
+    let resolved = resolveFile(req.url ?? '/', distDir, realRoot);
     let status = 200;
 
     if (resolved.kind === 'bad_request') {
@@ -237,7 +255,7 @@ export function createLearningServer(options?: { distDir?: string; port?: number
 
     if (resolved.kind === 'not_found') {
       status = 404;
-      resolved = resolveFile('/404.html', distDir);
+      resolved = resolveFile('/404.html', distDir, realRoot);
     }
 
     if (resolved.kind !== 'file') {

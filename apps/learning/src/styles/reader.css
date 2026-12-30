@@ -211,6 +211,23 @@
   outline-color: #93e8d7;
 }
 
+.astro-code {
+  background-color: #0d1117;
+  color: #e6edf3;
+  overflow-x: auto;
+}
+
+.astro-code .sh-0 { color: #ff7b72; }
+.astro-code .sh-1 { color: #79c0ff; }
+.astro-code .sh-2 { color: #a5d6ff; }
+.astro-code .sh-3 { color: #d2a8ff; }
+.astro-code .sh-4 { color: #ffa657; }
+.astro-code .sh-5 { color: #7ee787; }
+.astro-code .sh-6 { color: #8b949e; }
+.astro-code .sh-7 { color: #ffa198; }
+.astro-code .sh-8 { color: #f0f6fc; }
+.astro-code .sh-9 { color: #161b22; }
+
 .lp-sample .astro-code,
 .lp-diff-pane .astro-code,
 .lp-check-code,

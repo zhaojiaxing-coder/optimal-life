@@ -1,5 +1,5 @@
 ---
-import { Code } from 'astro:components';
+import HighlightedCode from './HighlightedCode.astro';
 import type { CodeExample } from '../courses/types';
 import InlineText from './InlineText.astro';
 
@@ -55,7 +55,7 @@ const runnerId = example.runnableJs ? `lp-run-${baseId}` : undefined;
       <button type="button" class="lp-copy-code" data-lp-copy-code hidden>{example.language === 'text' ? '复制示例' : '复制代码'}</button>
     </div>
   </figcaption>
-  <Code code={example.code} lang={example.language} theme="github-dark-default" class="lp-code-block" />
+  <HighlightedCode code={example.code} lang={example.language} class="lp-code-block" />
   <div class="lp-result">
     {input && <div><span>输入</span><pre>{input}</pre></div>}
     {'output' in example ? (

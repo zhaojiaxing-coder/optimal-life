@@ -1,0 +1,240 @@
+---
+import ChevronIcon from './ChevronIcon.astro';
+import InlineText from './InlineText.astro';
+import QuestionPrompt from './QuestionPrompt.astro';
+import {
+  CONTEXT_LABELS,
+  PROFICIENCY_LABELS,
+  type CourseQuestion,
+  type LearningCourse,
+} from '../courses/types';
+
+interface Props {
+  course: LearningCourse;
+}
+
+const { course } = Astro.props;
+const totalQuestions = course.questions.length;
+
+const questionById = new Map<string, CourseQuestion>();
+for (const q of course.questions) {
+  questionById.set(q.id, q);
+}
+
+const proficiencyCounts = new Map<string, number>();
+for (const label of PROFICIENCY_LABELS) {
+  proficiencyCounts.set(
+    label,
+    course.questions.filter((q) => q.proficiency === label).length,
+  );
+}
+
+const contextCounts = new Map<string, number>();
+for (const label of CONTEXT_LABELS) {
+  contextCounts.set(
+    label,
+    course.questions.filter((q) => q.contexts.includes(label)).length,
+  );
+}
+
+function proficiencyClass(label: string): string {
+  if (label === '必会') return 'lp-badge lp-badge--prof lp-badge--must';
+  if (label === '熟悉') return 'lp-badge lp-badge--prof lp-badge--familiar';
+  return 'lp-badge lp-badge--prof lp-badge--aware';
+}
+---
+
+<section class="lp-section" id="questions" aria-labelledby="questions-heading">
+  <div class="lp-section-head">
+    <h2 class="lp-section-title" id="questions-heading">
+      {course.questionBankHeading}（{totalQuestions} 题）
+    </h2>
+    <p class="lp-section-meta">{course.questionBankMeta}</p>
+  </div>
+
+  <div class="lp-framework" aria-label="口答组织框架">
+    <span class="lp-framework-label">口答框架</span>
+    {course.overview.answerFramework.map((step, idx) => (
+      <>
+        <span class="lp-framework-step">{step}</span>
+        {idx < course.overview.answerFramework.length - 1 && (
+          <span aria-hidden="true">→</span>
+        )}
+      </>
+    ))}
+    <a class="lp-framework-legend-link" href="#label-legend">查看标签含义</a>
+  </div>
+
+  <aside class="lp-recall-note" aria-label="自测使用方法">
+    <strong>先答再看</strong>
+    <span>先用自己的话回答题目，必要时在 IDE 跑一个最小例子，再展开参考要点。能解释“为什么”才算掌握。</span>
+  </aside>
+
+  <p class="lp-q-source-note">
+    题目说明：本题库为结合官方文档与公开题单整理改编和补充的自测题，非企业真题或频率统计；各来源参考范围与本地题号见
+    <a href="#reference-index">官方文档与公开题单参考</a>。
+  </p>
+
+  <div class="lp-q-controls">
+    <div class="lp-chip-row" role="group" aria-label="按掌握程度筛选题目">
+      <span class="lp-chip-group-label">掌握程度：</span>
+      <button
+        class="lp-chip"
+        type="button"
+        data-lp-proficiency=""
+        aria-pressed="true"
+      >
+        全部 ({totalQuestions})
+      </button>
+      {PROFICIENCY_LABELS.map((label) => (
+        <button
+          class="lp-chip"
+          type="button"
+          data-lp-proficiency={label}
+          aria-pressed="false"
+        >
+          {label} ({proficiencyCounts.get(label) ?? 0})
+        </button>
+      ))}
+    </div>
+
+    <div class="lp-chip-row" role="group" aria-label="按出现语境筛选题目">
+      <span class="lp-chip-group-label">出现语境：</span>
+      <button
+        class="lp-chip"
+        type="button"
+        data-lp-context=""
+        aria-pressed="true"
+      >
+        全部语境
+      </button>
+      {CONTEXT_LABELS.map((label) => (
+        <button
+          class="lp-chip"
+          type="button"
+          data-lp-context={label}
+          aria-pressed="false"
+        >
+          {label} ({contextCounts.get(label) ?? 0})
+        </button>
+      ))}
+    </div>
+
+    <div class="lp-q-actions-row">
+      <div class="lp-chip-row" role="group" aria-label="按掌握状态筛选">
+        <span class="lp-chip-group-label">状态：</span>
+        <button
+          class="lp-chip"
+          type="button"
+          data-lp-state="all"
+          aria-pressed="true"
+        >
+          全部状态
+        </button>
+        <button
+          class="lp-chip"
+          type="button"
+          data-lp-state="todo"
+          aria-pressed="false"
+        >
+          待复习
+        </button>
+        <button
+          class="lp-chip"
+          type="button"
+          data-lp-state="mastered"
+          aria-pressed="false"
+        >
+          已掌握
+        </button>
+      </div>
+
+      <button
+        class="lp-btn"
+        type="button"
+        data-lp-expand-all
+        data-expanded="false"
+      >
+        展开全部答案
+      </button>
+    </div>
+
+    <p class="lp-q-count" aria-live="polite" data-lp-q-count>
+      当前显示 {totalQuestions} / {totalQuestions} 题
+    </p>
+  </div>
+
+  {course.questionSections.map((section) => (
+    <div class="lp-q-group" id={section.id} data-lp-q-group={section.id}>
+      <div class="lp-q-group-head">
+        <h3 class="lp-q-group-title">{section.code} · {section.title}</h3>
+        <p class="lp-q-group-desc">
+          <InlineText text={section.description} />
+        </p>
+      </div>
+
+      <div class="lp-q-list">
+        {section.questionIds.map((qid) => {
+          const q = questionById.get(qid);
+          if (!q) return null;
+          return (
+            <article
+              class="lp-q-card"
+              id={`question-${q.id}`}
+              data-lp-q-card={q.id}
+              data-lp-q-proficiency={q.proficiency}
+              data-lp-q-contexts={q.contexts.join(',')}
+              data-lp-q-group-id={section.id}
+            >
+              <a class="lp-return" data-lp-return-lesson hidden></a>
+              <div class="lp-q-card-head">
+                <div class="lp-q-badges">
+                  <span class="lp-q-id">{q.id}</span>
+                  <span class={proficiencyClass(q.proficiency)}>{q.proficiency}</span>
+                  {q.contexts.map((ctx) => (
+                    <span class="lp-badge lp-badge--ctx">{ctx}</span>
+                  ))}
+                  {q.category && <span class="lp-badge">{q.category}</span>}
+                </div>
+                <button
+                  class="lp-master-toggle"
+                  type="button"
+                  data-lp-question={q.id}
+                  aria-pressed="false"
+                  aria-label={`标为已掌握（${q.id}）`}
+                >
+                  <span data-lp-master-label>标为已掌握</span>
+                </button>
+              </div>
+
+              <QuestionPrompt prompt={q.prompt} />
+
+              <details class="lp-q-details" data-lp-q-details={q.id}>
+                <summary class="lp-q-summary">
+                  <span>{q.followUp ? '我先答过了，展开参考要点与追问' : '我先答过了，展开参考要点'}</span>
+                  <ChevronIcon class="lp-q-chevron" />
+                </summary>
+                <div class="lp-q-body">
+                  <p class="lp-q-answer">
+                    <span class="lp-q-answer-label">参考要点：</span>
+                    <InlineText text={q.answer} />
+                  </p>
+                  {q.followUp && (
+                    <p class="lp-q-followup">
+                      <span class="lp-q-followup-label">追问：</span>
+                      <InlineText text={q.followUp} />
+                    </p>
+                  )}
+                </div>
+              </details>
+            </article>
+          );
+        })}
+      </div>
+    </div>
+  ))}
+
+  <p class="lp-empty" data-lp-q-empty hidden>
+    当前筛选条件下没有题目，可切换掌握程度、语境或状态查看全部题目。
+  </p>
+</section>

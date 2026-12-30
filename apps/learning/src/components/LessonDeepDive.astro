@@ -1,5 +1,5 @@
 ---
-import { Code } from 'astro:components';
+import HighlightedCode from './HighlightedCode.astro';
 import CodeSample from './CodeSample.astro';
 import InlineText from './InlineText.astro';
 import type {
@@ -132,7 +132,7 @@ const SubHeading = sectionTag === 'h3' ? 'h4' : 'h6';
           <div class="lp-diff-grid">
             <div class="lp-diff-pane lp-diff-pane--wrong">
               <div class="lp-diff-label">容易写错</div>
-              <Code code={err.wrongCode} lang={lang} theme="github-dark-default" class="lp-code-block" />
+              <HighlightedCode code={err.wrongCode} lang={lang} class="lp-code-block" />
               <div class="lp-diff-error">
                 <span>报错 / 错算</span>
                 <pre>{err.errorOrResult}</pre>
@@ -140,7 +140,7 @@ const SubHeading = sectionTag === 'h3' ? 'h4' : 'h6';
             </div>
             <div class="lp-diff-pane lp-diff-pane--fix">
               <div class="lp-diff-label">推荐写法</div>
-              <Code code={err.fixCode} lang={lang} theme="github-dark-default" class="lp-code-block" />
+              <HighlightedCode code={err.fixCode} lang={lang} class="lp-code-block" />
               <p class="lp-diff-note"><InlineText text={err.fixNote} /></p>
             </div>
           </div>
@@ -171,7 +171,7 @@ const SubHeading = sectionTag === 'h3' ? 'h4' : 'h6';
             <InlineText text={check.prompt} />
           </p>
           {check.code && (
-            <Code code={check.code} lang={check.language ?? defaultLang} theme="github-dark-default" class="lp-code-block lp-check-code" />
+            <HighlightedCode code={check.code} lang={check.language ?? defaultLang} class="lp-code-block lp-check-code" />
           )}
           {check.kind === 'choice' && check.options && (
             <div class="lp-check-options" data-lp-check-options hidden>
@@ -225,7 +225,7 @@ const SubHeading = sectionTag === 'h3' ? 'h4' : 'h6';
         </div>
         <p><InlineText text={item.prompt} /></p>
         {item.starterCode && (
-          <Code code={item.starterCode} lang={item.language ?? defaultLang} theme="github-dark-default" class="lp-code-block lp-practice-code" />
+          <HighlightedCode code={item.starterCode} lang={item.language ?? defaultLang} class="lp-code-block lp-practice-code" />
         )}
         {item.hint && (
           <details class="lp-practice-fold">
@@ -236,7 +236,7 @@ const SubHeading = sectionTag === 'h3' ? 'h4' : 'h6';
         <details class="lp-practice-fold">
           <summary>核对参考实现与验收点</summary>
           {item.solutionCode && (
-            <Code code={item.solutionCode} lang={item.language ?? defaultLang} theme="github-dark-default" class="lp-code-block lp-practice-code" />
+            <HighlightedCode code={item.solutionCode} lang={item.language ?? defaultLang} class="lp-code-block lp-practice-code" />
           )}
           <p><InlineText text={item.answer} /></p>
           {item.verifyCriteria && item.verifyCriteria.length > 0 && (
