@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { writeFileSync, existsSync, readdirSync, readFileSync } from 'node:fs';
+import { chmodSync, existsSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { z } from 'zod';
@@ -611,6 +611,261 @@ export async function runAcceptanceStateConcurrencyTests(): Promise<void> {
           const latest = await store.getLatestRun();
           assert.equal(latest?.runId, 'run_newest');
           assert.equal((await store.getLatestRun('2026-12-15'))?.runId, 'run_backfill');
+        } finally {
+          temp.cleanup();
+        }
+      },
+    },
+    {
+      name: '纯读操作不创建任何 .lock 文件，在只读目录中也可正常读取（含缺省与已存在文件）',
+      fn: async () => {
+        const temp = createTempDataDir();
+        const emptyTemp = createTempDataDir();
+        try {
+          const store = new RadarStore(temp.dir);
+          await store.init();
+          await store.saveEdition(
+            makeSampleEdition(
+              '2026-12-17',
+              [makeSampleRadarItem({ itemId: 'item_ro', eventKey: 'evt_ro' })],
+              { summaryNote: '只读验证日报' },
+            ),
+          );
+          await store.recordSeenEvents([
+            {
+              eventKey: 'evt_ro',
+              canonicalTitle: 'Read-Only Event',
+              canonicalUrl: 'https://example.com/ro',
+              lastReportedDate: '2026-12-17',
+              lastContentHash: 'hash_ro_1234',
+              lastEvidenceCount: 1,
+              knownUrls: ['https://example.com/ro'],
+            },
+          ]);
+          await store.saveRun({
+            runId: 'run_ro',
+            date: '2026-12-17',
+            trigger: 'manual',
+            mode: 'rules_only',
+            status: 'complete',
+            startedAt: '2026-12-17T08:00:00Z',
+            finishedAt: '2026-12-17T08:01:00Z',
+            latestRealEditionDate: '2026-12-17',
+            message: '只读测试运行',
+            sourceResults: [],
+            failedSources: [],
+            searchQueries: [],
+          });
+          await store.saveEvaluation({
+            evalId: 'eval_ro',
+            itemId: 'item_ro',
+            editionDate: '2026-12-17',
+            createdAt: '2026-12-17T08:02:00Z',
+            status: 'completed',
+            agent: 'codex-readonly',
+            prompt: '评估只读场景',
+            output: '值得小范围验证',
+            durationMs: 120,
+          });
+          await store.favorites.add('item_ro', '2026-12-17');
+
+          const assertNoLockFiles = (dir: string) => {
+            if (!existsSync(dir)) return;
+            const entries = readdirSync(dir);
+            assert.equal(
+              entries.some((f) => f.endsWith('.lock')),
+              false,
+              `unexpected lock file in ${dir}: ${entries.join(', ')}`,
+            );
+          };
+
+          assertNoLockFiles(temp.dir);
+          assertNoLockFiles(store.editionsDir);
+
+          // Lock down directories to read-only so any lock-file write attempt fails with EACCES.
+          chmodSync(store.editionsDir, 0o555);
+          chmodSync(temp.dir, 0o555);
+          chmodSync(emptyTemp.dir, 0o555);
+
+          // Cold read + warm cached read on populated read-only store.
+          for (let pass = 0; pass < 2; pass += 1) {
+            const ed = await store.getEdition('2026-12-17');
+            assert.equal(ed?.summaryNote, '只读验证日报');
+            assert.equal(await store.getEdition('2026-12-01'), undefined);
+            assert.equal((await store.getSeenEventsBefore('2026-12-18')).length, 1);
+            assert.equal((await store.listRuns())[0]?.runId, 'run_ro');
+            assert.equal((await store.listEvaluations()).length, 1);
+            assert.equal((await store.listEvaluations('item_ro'))[0]?.evalId, 'eval_ro');
+            assert.equal((await store.favorites.list())[0]?.itemId, 'item_ro');
+          }
+          assertNoLockFiles(temp.dir);
+          assertNoLockFiles(store.editionsDir);
+
+          // All 5 pure reads on an empty read-only directory return safe defaults with zero locks.
+          const emptyStore = new RadarStore(emptyTemp.dir);
+          assert.equal(await emptyStore.getEdition('2026-12-17'), undefined);
+          assert.deepEqual(await emptyStore.getSeenEventsBefore('2026-12-18'), []);
+          assert.deepEqual(await emptyStore.listRuns(), []);
+          assert.deepEqual(await emptyStore.listEvaluations(), []);
+          assert.deepEqual(await emptyStore.favorites.list(), []);
+          assertNoLockFiles(emptyTemp.dir);
+        } finally {
+          for (const dir of [join(temp.dir, 'editions'), temp.dir, emptyTemp.dir]) {
+            try {
+              chmodSync(dir, 0o755);
+            } catch {
+              // ignore missing directories
+            }
+          }
+          temp.cleanup();
+          emptyTemp.cleanup();
+        }
+      },
+    },
+    {
+      name: '无锁读缓存即时反映同毫秒连续写入、隔离返回值就地修改并保持损坏报错语义',
+      fn: async () => {
+        const temp = createTempDataDir();
+        try {
+          const store = new RadarStore(temp.dir);
+          await store.init();
+
+          // Back-to-back same-size writes within the same millisecond tick must never serve stale reads.
+          for (let i = 0; i < 20; i += 1) {
+            const note = `版本${String(i).padStart(2, '0')}`;
+            await store.saveEdition(
+              makeSampleEdition(
+                '2026-12-17',
+                [makeSampleRadarItem({ itemId: 'item_rw', eventKey: 'evt_rw' })],
+                { summaryNote: note },
+              ),
+            );
+            const ed = await store.getEdition('2026-12-17');
+            assert.equal(ed?.summaryNote, note);
+          }
+
+          await store.recordSeenEvents([
+            {
+              eventKey: 'evt_mut',
+              canonicalTitle: 'Original Title',
+              canonicalUrl: 'https://example.com/mut',
+              lastReportedDate: '2026-12-17',
+              lastContentHash: 'hash_mut_1234',
+              lastEvidenceCount: 1,
+              knownUrls: ['https://example.com/mut'],
+            },
+          ]);
+          await store.saveRun({
+            runId: 'run_mut',
+            date: '2026-12-17',
+            trigger: 'manual',
+            mode: 'rules_only',
+            status: 'complete',
+            startedAt: '2026-12-17T08:00:00Z',
+            finishedAt: '2026-12-17T08:01:00Z',
+            latestRealEditionDate: '2026-12-17',
+            message: '原始消息',
+            sourceResults: [],
+            failedSources: [],
+            searchQueries: [],
+          });
+          await store.saveEvaluation({
+            evalId: 'eval_mut',
+            itemId: 'item_rw',
+            editionDate: '2026-12-17',
+            createdAt: '2026-12-17T08:02:00Z',
+            status: 'completed',
+            agent: 'codex-readonly',
+            prompt: '原始提示',
+            output: '原始总结',
+            durationMs: 80,
+          });
+          await store.favorites.add('item_rw', '2026-12-17');
+
+          // Mutating returned objects (cold and warm reads) must never corrupt cached entries.
+          for (let pass = 0; pass < 2; pass += 1) {
+            const ed = await store.getEdition('2026-12-17');
+            assert.ok(ed);
+            ed.summaryNote = 'MUTATED';
+            ed.items[0]!.titleZh = 'MUTATED';
+            ed.items.push(makeSampleRadarItem({ itemId: 'item_injected', eventKey: 'evt_injected' }));
+
+            const events = await store.getSeenEventsBefore('2026-12-18');
+            assert.equal(events.length, 1);
+            events[0]!.canonicalTitle = 'MUTATED';
+            events[0]!.knownUrls.push('https://example.com/injected');
+
+            const runs = await store.listRuns();
+            assert.equal(runs.length, 1);
+            runs[0]!.message = 'MUTATED';
+
+            const evals = await store.listEvaluations();
+            assert.equal(evals.length, 1);
+            evals[0]!.output = 'MUTATED';
+
+            const favs = await store.favorites.list();
+            assert.equal(favs.length, 1);
+            favs[0]!.item.titleZh = 'MUTATED';
+          }
+
+          const cleanEd = await store.getEdition('2026-12-17');
+          assert.equal(cleanEd?.summaryNote, '版本19');
+          assert.equal(cleanEd?.items.length, 1);
+          assert.notEqual(cleanEd?.items[0]?.titleZh, 'MUTATED');
+
+          const cleanEvents = await store.getSeenEventsBefore('2026-12-18');
+          assert.equal(cleanEvents[0]?.canonicalTitle, 'Original Title');
+          assert.deepEqual(cleanEvents[0]?.knownUrls, ['https://example.com/mut']);
+
+          assert.equal((await store.listRuns())[0]?.message, '原始消息');
+          const cleanEval = (await store.listEvaluations())[0];
+          assert.equal(cleanEval?.output, '原始总结');
+          assert.notEqual((await store.favorites.list())[0]?.item.titleZh, 'MUTATED');
+
+          // Immediately reflect favorite removal and new run/evaluation writes.
+          assert.equal(await store.favorites.remove('item_rw'), true);
+          assert.deepEqual(await store.favorites.list(), []);
+
+          await store.saveRun({
+            runId: 'run_mut_2',
+            date: '2026-12-18',
+            trigger: 'manual',
+            mode: 'rules_only',
+            status: 'complete',
+            startedAt: '2026-12-18T08:00:00Z',
+            finishedAt: '2026-12-18T08:01:00Z',
+            latestRealEditionDate: '2026-12-18',
+            message: '新运行',
+            sourceResults: [],
+            failedSources: [],
+            searchQueries: [],
+          });
+          assert.equal((await store.listRuns())[0]?.runId, 'run_mut_2');
+
+          await store.saveEvaluation({
+            evalId: 'eval_mut_2',
+            itemId: 'item_rw',
+            editionDate: '2026-12-18',
+            createdAt: '2026-12-18T08:02:00Z',
+            status: 'completed',
+            agent: 'codex-readonly',
+            prompt: '更新提示',
+            output: '新总结',
+            durationMs: 95,
+          });
+          assert.equal((await store.listEvaluations())[0]?.evalId, 'eval_mut_2');
+
+          // Corrupt JSON / schema validation errors are preserved and never cached.
+          const edPath = join(store.editionsDir, '2026-12-17.json');
+          writeFileSync(edPath, '{broken json', 'utf8');
+          await assert.rejects(store.getEdition('2026-12-17'), /数据文件 JSON 损坏/);
+
+          writeFileSync(edPath, JSON.stringify({ date: 'bad' }), 'utf8');
+          await assert.rejects(store.getEdition('2026-12-17'), /数据文件结构校验失败/);
+
+          // External deletion invalidates cache and returns ENOENT fallback cleanly.
+          unlinkSync(edPath);
+          assert.equal(await store.getEdition('2026-12-17'), undefined);
         } finally {
           temp.cleanup();
         }

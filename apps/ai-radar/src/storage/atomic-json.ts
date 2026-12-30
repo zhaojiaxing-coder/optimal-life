@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import {
   closeSync,
+  fstatSync,
   fsyncSync,
   lstatSync,
   mkdirSync,
@@ -8,6 +9,7 @@ import {
   readFileSync,
   renameSync,
   rmSync,
+  statSync,
   unlinkSync,
   writeFileSync,
 } from 'node:fs';
@@ -16,6 +18,14 @@ import { setTimeout as delay } from 'node:timers/promises';
 import type { ZodType } from 'zod';
 
 const fileLocks = new Map<string, Promise<unknown>>();
+const MAX_JSON_READ_CACHE_ENTRIES = 128;
+const jsonReadCache = new Map<string, {
+  schema: ZodType<unknown>;
+  mtimeMs: number;
+  size: number;
+  ino: number;
+  value: unknown;
+}>();
 const STALE_LOCK_MS = 30_000;
 const LOCK_TIMEOUT_MS = 15_000;
 const CORRUPT_LOCK_GRACE_MS = 5_000;
@@ -152,6 +162,43 @@ export function withFileMutex<T>(filePath: string, task: () => Promise<T> | T): 
   return next;
 }
 
+function invalidateJsonReadCache(target: string): void {
+  jsonReadCache.delete(target);
+}
+
+function setJsonReadCache(
+  target: string,
+  entry: {
+    schema: ZodType<unknown>;
+    mtimeMs: number;
+    size: number;
+    ino: number;
+    value: unknown;
+  },
+): void {
+  jsonReadCache.delete(target);
+  jsonReadCache.set(target, entry);
+  while (jsonReadCache.size > MAX_JSON_READ_CACHE_ENTRIES) {
+    const oldest = jsonReadCache.keys().next().value;
+    if (oldest === undefined) break;
+    jsonReadCache.delete(oldest);
+  }
+}
+
+function parseJsonValidated<T>(target: string, rawText: string, schema: ZodType<T>): T {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(rawText);
+  } catch (error) {
+    throw new Error(`数据文件 JSON 损坏（${target}）：${error instanceof Error ? error.message : String(error)}`);
+  }
+  const validated = schema.safeParse(parsed);
+  if (!validated.success) {
+    throw new Error(`数据文件结构校验失败（${target}）：${validated.error.issues[0]?.message ?? '格式不合法'}`);
+  }
+  return validated.data;
+}
+
 export function writeJsonAtomicSync(filePath: string, value: unknown): void {
   const target = resolve(filePath);
   const dir = dirname(target);
@@ -167,6 +214,8 @@ export function writeJsonAtomicSync(filePath: string, value: unknown): void {
       closeSync(fd);
     }
     renameSync(tmpPath, target);
+    // Invalidate immediately so same-tick read-after-write never serves a stale cached value.
+    invalidateJsonReadCache(target);
     let dirFd: number | undefined;
     try {
       dirFd = openSync(dir, 'r');
@@ -201,17 +250,78 @@ export function readJsonValidatedSync<T>(
     }
     throw error;
   }
-  let parsed: unknown;
+  return parseJsonValidated(target, rawText, schema);
+}
+
+// Writes use POSIX atomic rename, so pure readers skip lock files and validate cache by stat fingerprint.
+export function readJsonValidatedCachedSync<T>(
+  filePath: string,
+  schema: ZodType<T>,
+  fallback: () => T,
+): T {
+  const target = resolve(filePath);
+  let stat;
   try {
-    parsed = JSON.parse(rawText);
+    stat = statSync(target);
   } catch (error) {
-    throw new Error(`数据文件 JSON 损坏（${target}）：${error instanceof Error ? error.message : String(error)}`);
+    invalidateJsonReadCache(target);
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+      return fallback();
+    }
+    throw error;
   }
-  const validated = schema.safeParse(parsed);
-  if (!validated.success) {
-    throw new Error(`数据文件结构校验失败（${target}）：${validated.error.issues[0]?.message ?? '格式不合法'}`);
+
+  const cached = jsonReadCache.get(target);
+  if (
+    cached &&
+    cached.schema === schema &&
+    cached.mtimeMs === stat.mtimeMs &&
+    cached.size === stat.size &&
+    cached.ino === stat.ino
+  ) {
+    setJsonReadCache(target, cached);
+    return structuredClone(cached.value) as T;
   }
-  return validated.data;
+
+  // Open once and fstat the fd so the cached fingerprint matches the exact bytes parsed.
+  let fd: number;
+  let readStat;
+  let rawText: string;
+  try {
+    fd = openSync(target, 'r');
+  } catch (error) {
+    invalidateJsonReadCache(target);
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+      return fallback();
+    }
+    throw error;
+  }
+  try {
+    readStat = fstatSync(fd);
+    rawText = readFileSync(fd, 'utf8');
+  } catch (error) {
+    invalidateJsonReadCache(target);
+    throw error;
+  } finally {
+    closeSync(fd);
+  }
+
+  let validated: T;
+  try {
+    validated = parseJsonValidated(target, rawText, schema);
+  } catch (error) {
+    invalidateJsonReadCache(target);
+    throw error;
+  }
+
+  setJsonReadCache(target, {
+    schema,
+    mtimeMs: readStat.mtimeMs,
+    size: readStat.size,
+    ino: readStat.ino,
+    value: validated,
+  });
+  return structuredClone(validated);
 }
 
 export function withValidatedJson<T, R>(

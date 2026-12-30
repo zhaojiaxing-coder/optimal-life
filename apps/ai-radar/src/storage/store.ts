@@ -17,7 +17,12 @@ import {
   type RunStatus,
   type SeenEvent,
 } from '../domain/schemas.js';
-import { withFileMutex, withValidatedJson, writeJsonAtomicSync } from './atomic-json.js';
+import {
+  readJsonValidatedCachedSync,
+  withFileMutex,
+  withValidatedJson,
+  writeJsonAtomicSync,
+} from './atomic-json.js';
 
 const MAX_SEEN_EVENTS = 400;
 const MAX_EVENT_LINKS = 200;
@@ -37,6 +42,9 @@ function pickHigherVersionTag(a?: string, b?: string): string | undefined {
   if (!b) return a;
   return compareVersionTags(a, b) >= 0 ? a : b;
 }
+
+// Hoist nullable schema so cached reads match the same schema instance across calls.
+const NullableEditionSchema = EditionSchema.nullable();
 
 const RunsStoreSchema = z.object({
   version: z.literal(1),
@@ -97,7 +105,8 @@ export class RadarStore {
 
   async getEdition(date: string): Promise<Edition | undefined> {
     const file = this.editionFilePath(date);
-    return withValidatedJson(file, EditionSchema.nullable(), () => null, (ed) => ed ?? undefined);
+    const ed = readJsonValidatedCachedSync(file, NullableEditionSchema, () => null);
+    return ed ?? undefined;
   }
 
   async saveEdition(edition: Edition): Promise<Edition> {
@@ -111,9 +120,8 @@ export class RadarStore {
 
   async getSeenEventsBefore(date: string): Promise<SeenEvent[]> {
     const cutoff = DateStringSchema.parse(date);
-    return withValidatedJson(this.seenEventsFile, SeenEventsStoreSchema, emptySeenEvents, (store) =>
-      store.events.filter((ev) => ev.lastReportedDate < cutoff),
-    );
+    const store = readJsonValidatedCachedSync(this.seenEventsFile, SeenEventsStoreSchema, emptySeenEvents);
+    return store.events.filter((ev) => ev.lastReportedDate < cutoff);
   }
 
   async recordSeenEvents(eventsToUpsert: SeenEvent[]): Promise<void> {
@@ -179,9 +187,8 @@ export class RadarStore {
   }
 
   async listRuns(): Promise<RunStatus[]> {
-    return withValidatedJson(this.runsFile, RunsStoreSchema, emptyRuns, (store) =>
-      [...store.runs].sort(compareRunsNewestFirst),
-    );
+    const store = readJsonValidatedCachedSync(this.runsFile, RunsStoreSchema, emptyRuns);
+    return [...store.runs].sort(compareRunsNewestFirst);
   }
 
   async saveEvaluation(record: EvaluationRecord): Promise<EvaluationRecord> {
@@ -203,8 +210,7 @@ export class RadarStore {
     if (itemId !== undefined) {
       SafeIdSchema.parse(itemId);
     }
-    return withValidatedJson(this.evaluationsFile, EvaluationsStoreSchema, emptyEvaluations, (store) =>
-      itemId ? store.records.filter((r) => r.itemId === itemId) : store.records,
-    );
+    const store = readJsonValidatedCachedSync(this.evaluationsFile, EvaluationsStoreSchema, emptyEvaluations);
+    return itemId ? store.records.filter((r) => r.itemId === itemId) : store.records;
   }
 }

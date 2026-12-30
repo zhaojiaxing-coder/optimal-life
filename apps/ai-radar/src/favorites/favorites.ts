@@ -2,7 +2,11 @@ import {
   DateStringSchema, FavoritesStoreSchema, SafeIdSchema,
   type FavoriteEntry, type RadarItem,
 } from '../domain/schemas.js';
-import { withValidatedJson, writeJsonAtomicSync } from '../storage/atomic-json.js';
+import {
+  readJsonValidatedCachedSync,
+  withValidatedJson,
+  writeJsonAtomicSync,
+} from '../storage/atomic-json.js';
 import type { RadarStore } from '../storage/store.js';
 
 export async function findEditionItem(
@@ -40,9 +44,8 @@ export class Favorites {
   ) {}
 
   async list(): Promise<FavoriteEntry[]> {
-    return withValidatedJson(this.favoritesFile, FavoritesStoreSchema, emptyFavorites, (store) =>
-      [...store.favorites].sort((a, b) => b.favoritedAt.localeCompare(a.favoritedAt)),
-    );
+    const store = readJsonValidatedCachedSync(this.favoritesFile, FavoritesStoreSchema, emptyFavorites);
+    return [...store.favorites].sort((a, b) => b.favoritedAt.localeCompare(a.favoritedAt));
   }
 
   async add(itemId: string, editionDate?: string): Promise<FavoriteEntry> {
