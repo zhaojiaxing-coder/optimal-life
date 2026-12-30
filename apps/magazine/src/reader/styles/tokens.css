@@ -122,6 +122,13 @@ html:root[data-surface='personal-article'] {
   }
 }
 
+@media (max-width: 560px) {
+  /* Very narrow screens wrap the expanded navigation onto an extra row. */
+  html:root[data-surface='personal-article'] {
+    --pa-scroll-offset: 148px;
+  }
+}
+
 html[data-surface='personal-article'][data-measure='32'] {
   --pa-measure: calc(32 * var(--reading-font-size));
 }

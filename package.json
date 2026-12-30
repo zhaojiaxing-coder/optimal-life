@@ -16,7 +16,7 @@
     "rank": "tsx apps/magazine/cli/sources/prioritize.ts",
     "validate:content": "tsx apps/magazine/cli/validate-content.ts",
     "test:schema": "tsx apps/magazine/cli/test-content-schema.ts",
-    "test:unit": "tsx apps/magazine/tests/unit/private-edition.ts && tsx apps/magazine/tests/unit/private-revision.ts && tsx apps/magazine/tests/unit/private-library.ts",
+    "test:unit": "tsx apps/magazine/tests/unit/private-edition.ts && tsx apps/magazine/tests/unit/private-revision.ts && tsx apps/magazine/tests/unit/private-library.ts && tsx apps/magazine/tests/unit/private-tips.ts",
     "build:learning": "astro build --config apps/learning/astro.config.ts",
     "dev:learning": "astro dev --config apps/learning/astro.config.ts --host 127.0.0.1 --port 4326",
     "start:learning": "node apps/learning/bin/serve.ts",

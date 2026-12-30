@@ -1,0 +1,499 @@
+---
+import '@/styles/personal-article.css';
+import '../tips-page.css';
+import BaseLayout from '@/layouts/BaseLayout.astro';
+import PersonalTopBar from '@/components/PersonalTopBar.astro';
+import {
+  buildTipSearchText,
+  parseTipLevel,
+  TIP_LEVEL_LABELS,
+  TIP_LEVELS,
+  TIP_REGION_LABELS,
+  type TipLevel,
+} from '@/lib/tips-schema';
+import { loadTipsCatalog } from '@server/library/tips';
+
+const selectedCat = (Astro.url.searchParams.get('cat') ?? '').trim();
+const selectedLevel = parseTipLevel(Astro.url.searchParams.get('level'));
+const rawQuery = (Astro.url.searchParams.get('q') ?? '').trim().slice(0, 80);
+const normalizedQuery = rawQuery.toLowerCase();
+
+const catalog = loadTipsCatalog();
+const activeCat = catalog.categories.some((c) => c.slug === selectedCat) ? selectedCat : '';
+
+const levelCounts: Record<TipLevel, number> = {
+  red_line: 0,
+  consensus: 0,
+  conditional: 0,
+};
+for (const cat of catalog.categories) {
+  for (const tip of cat.tips) {
+    levelCounts[tip.level]++;
+  }
+}
+
+const decoratedCategories = catalog.categories.map((cat) => {
+  const items = cat.tips.map((tip) => {
+    const searchText = buildTipSearchText(cat.category, tip);
+    const matchesCat = !activeCat || cat.slug === activeCat;
+    const matchesLevel = !selectedLevel || tip.level === selectedLevel;
+    const matchesQuery = !normalizedQuery || searchText.includes(normalizedQuery);
+    return {
+      tip,
+      searchText,
+      visible: matchesCat && matchesLevel && matchesQuery,
+    };
+  });
+  return {
+    ...cat,
+    items,
+    visibleCount: items.filter((item) => item.visible).length,
+  };
+});
+
+const visibleTotal = decoratedCategories.reduce((sum, c) => sum + c.visibleCount, 0);
+
+function buildFilterHref(next: { cat?: string; level?: string; q?: string }) {
+  const params = new URLSearchParams();
+  if (next.cat) params.set('cat', next.cat);
+  if (next.level) params.set('level', next.level);
+  if (next.q) params.set('q', next.q);
+  const qs = params.toString();
+  return qs ? `/tips/?${qs}` : '/tips/';
+}
+
+const activeFilters: string[] = [];
+if (activeCat) {
+  const name = catalog.categories.find((c) => c.slug === activeCat)?.category;
+  if (name) activeFilters.push(name);
+}
+if (selectedLevel) activeFilters.push(TIP_LEVEL_LABELS[selectedLevel]);
+if (rawQuery) activeFilters.push(`「${rawQuery}」`);
+
+const summaryText = activeFilters.length
+  ? `筛选 ${activeFilters.join(' · ')} · 显示 ${visibleTotal} / ${catalog.totalCount} 条`
+  : `共 ${catalog.totalCount} 条 · ${catalog.categories.length} 类${
+      catalog.latestVerifiedAt ? ` · 最近核实 ${catalog.latestVerifiedAt}` : ''
+    }`;
+---
+
+<BaseLayout
+  title="生活手册 · 高品质生活"
+  description="高频、高回报、对照国内外权威来源的生活准则速查手册，打开照做。"
+  currentPath="/tips/"
+  personal
+  compactArticle
+>
+  <PersonalTopBar slot="header" currentPath="/tips/" />
+
+  <div
+    class="pa-layout pa-layout--tips"
+    data-total-tips={catalog.totalCount}
+    data-total-categories={catalog.categories.length}
+    data-latest-verified={catalog.latestVerifiedAt ?? ''}
+  >
+    <div class="tips-main">
+      <header class="tips-header">
+        <div>
+          <h1 class="tips-title">生活手册</h1>
+          <p class="tips-lead">高频、高回报、对照国内外权威来源，打开照做。</p>
+        </div>
+        <p class="tips-summary" id="tips-summary" aria-live="polite">{summaryText}</p>
+      </header>
+
+      {!catalog.available ? (
+        <section class="tips-empty" role="status">
+          <h2>手册目录尚未建立</h2>
+          <p>
+            请在仓外私人数据目录 <code>editorial/tips/</code> 放入经过校验的分类 JSON 文件，刷新即可查看。
+          </p>
+        </section>
+      ) : catalog.totalCount === 0 ? (
+        <section class="tips-empty" role="status">
+          <h2>暂无有效条目</h2>
+          <p>请检查 <code>editorial/tips/</code> 中的 JSON 格式与权威来源链接。</p>
+        </section>
+      ) : (
+        <>
+          <section class="tips-controls" aria-label="筛选生活手册">
+            <form class="tips-search-form" id="tips-search-form" method="get" action="/tips/" role="search">
+              {activeCat && <input type="hidden" name="cat" value={activeCat} />}
+              {selectedLevel && <input type="hidden" name="level" value={selectedLevel} />}
+              <label class="sr-only" for="tips-search-input">搜索生活手册</label>
+              <input
+                id="tips-search-input"
+                name="q"
+                type="search"
+                value={rawQuery}
+                maxlength="80"
+                placeholder="搜关键词：防晒 / 吡硫鎓锌 / 营养表 / 续费 / 坐姿 / 感冒药"
+                autocomplete="off"
+              />
+              <button type="submit" class="tips-btn">筛选</button>
+              <button
+                type="button"
+                id="tips-clear-btn"
+                class="tips-btn tips-btn--ghost"
+                hidden={!rawQuery && !activeCat && !selectedLevel}
+              >
+                重置
+              </button>
+            </form>
+
+            <div class="tips-filter-rows">
+              <nav class="tips-chip-row" aria-label="按领域筛选">
+                <a
+                  class="tips-chip"
+                  href={buildFilterHref({ level: selectedLevel, q: rawQuery })}
+                  data-tip-cat-chip=""
+                  aria-current={!activeCat ? 'true' : undefined}
+                >
+                  全部 ({catalog.totalCount})
+                </a>
+                {catalog.categories.map((cat) => (
+                  <a
+                    class="tips-chip"
+                    href={buildFilterHref({ cat: cat.slug, level: selectedLevel, q: rawQuery })}
+                    data-tip-cat-chip={cat.slug}
+                    data-tip-cat-name={cat.category}
+                    aria-current={activeCat === cat.slug ? 'true' : undefined}
+                  >
+                    {cat.category} ({cat.tips.length})
+                  </a>
+                ))}
+              </nav>
+
+              <nav class="tips-chip-row tips-chip-row--levels" aria-label="按确定性筛选">
+                <a
+                  class="tips-chip tips-chip--subtle"
+                  href={buildFilterHref({ cat: activeCat, q: rawQuery })}
+                  data-tip-level-chip=""
+                  aria-current={!selectedLevel ? 'true' : undefined}
+                >
+                  全部级别
+                </a>
+                {TIP_LEVELS.filter((level) => levelCounts[level] > 0 || selectedLevel === level).map((level) => (
+                  <a
+                    class="tips-chip tips-chip--subtle"
+                    href={buildFilterHref({ cat: activeCat, level, q: rawQuery })}
+                    data-tip-level-chip={level}
+                    aria-current={selectedLevel === level ? 'true' : undefined}
+                  >
+                    {TIP_LEVEL_LABELS[level]} ({levelCounts[level]})
+                  </a>
+                ))}
+              </nav>
+            </div>
+          </section>
+
+          <p class="tips-notice" id="tips-empty-filter" hidden={visibleTotal > 0} role="status">
+            没有匹配当前筛选条件的准则，试试清空关键词或切换「全部」。
+          </p>
+
+          <div class="tips-groups">
+            {decoratedCategories.map((cat) => (
+              <section
+                id={`cat-${cat.slug}`}
+                class="tips-group"
+                data-tip-group={cat.slug}
+                data-tip-group-name={cat.category}
+                hidden={cat.visibleCount === 0}
+                aria-labelledby={`cat-heading-${cat.slug}`}
+              >
+                <div class="tips-group-head">
+                  <div>
+                    <h2 id={`cat-heading-${cat.slug}`}>{cat.category}</h2>
+                    <p class="tips-group-desc">{cat.description}</p>
+                  </div>
+                  <span class="tips-group-count" data-group-count>
+                    {cat.visibleCount} 条
+                  </span>
+                </div>
+
+                <ul class="tips-list">
+                  {cat.items.map(({ tip, searchText, visible }) => (
+                    <li
+                      id={`tip-${tip.id}`}
+                      class:list={['tip-card', `tip-card--${tip.level}`]}
+                      data-tip-card={tip.id}
+                      data-tip-cat={cat.slug}
+                      data-tip-level={tip.level}
+                      data-search-text={searchText}
+                      hidden={!visible}
+                    >
+                      <div class="tip-card-top">
+                        <div class="tip-meta">
+                          <span class:list={['tip-badge', `tip-badge--${tip.level}`]}>
+                            {TIP_LEVEL_LABELS[tip.level]}
+                          </span>
+                          <span class="tip-scope">{tip.scope}</span>
+                        </div>
+                        <a
+                          class="tip-anchor"
+                          href={`#tip-${tip.id}`}
+                          aria-label={`定位到：${tip.title}`}
+                        >
+                          #
+                        </a>
+                      </div>
+
+                      <h3 class="tip-title">{tip.title}</h3>
+
+                      <dl class="tip-body">
+                        <div class="tip-row tip-row--action">
+                          <dt>照做</dt>
+                          <dd>{tip.action}</dd>
+                        </div>
+                        {tip.avoid && (
+                          <div class="tip-row tip-row--avoid">
+                            <dt>{tip.level === 'red_line' ? '严禁' : '别踩坑'}</dt>
+                            <dd>{tip.avoid}</dd>
+                          </div>
+                        )}
+                        <div class="tip-row tip-row--why">
+                          <dt>原理</dt>
+                          <dd>{tip.why}</dd>
+                        </div>
+                      </dl>
+
+                      {tip.divergence && (
+                        <p class="tip-divergence">
+                          <strong>国内外差异：</strong>
+                          {tip.divergence}
+                        </p>
+                      )}
+
+                      <div class="tip-sources">
+                        <span class="tip-sources-label">权威来源</span>
+                        <ul>
+                          {tip.sources.map((src) => (
+                            <li>
+                              <span class:list={['tip-region', `tip-region--${src.region}`]}>
+                                {TIP_REGION_LABELS[src.region]}
+                              </span>
+                              <a href={src.url} target="_blank" rel="noopener noreferrer">
+                                {src.authority} · {src.title}
+                              </a>
+                              <span class="tip-source-meta">
+                                {src.effectiveNote ? `${src.effectiveNote} · ` : ''}
+                                核实 {src.verifiedAt}
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                        {tip.sourceGap && (
+                          <p class="tip-source-gap">缺口说明：{tip.sourceGap}</p>
+                        )}
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ))}
+          </div>
+
+          {catalog.skippedCount > 0 && (
+            <p class="tips-footer-note">
+              注：另有 {catalog.skippedCount} 个文件或重复条目未通过校验，已自动跳过。
+            </p>
+          )}
+        </>
+      )}
+    </div>
+  </div>
+
+  <script is:inline>
+    (() => {
+      const root = document.querySelector('.pa-layout--tips');
+      if (!root) return;
+      const totalTips = Number(root.getAttribute('data-total-tips') || '0');
+      const totalCats = Number(root.getAttribute('data-total-categories') || '0');
+      const latestVerified = root.getAttribute('data-latest-verified') || '';
+      const summaryEl = document.getElementById('tips-summary');
+      const emptyEl = document.getElementById('tips-empty-filter');
+      const form = document.getElementById('tips-search-form');
+      const input = document.getElementById('tips-search-input');
+      const clearBtn = document.getElementById('tips-clear-btn');
+      const catChips = Array.from(document.querySelectorAll('[data-tip-cat-chip]'));
+      const levelChips = Array.from(document.querySelectorAll('[data-tip-level-chip]'));
+      const groups = Array.from(document.querySelectorAll('[data-tip-group]'));
+      const cards = Array.from(document.querySelectorAll('[data-tip-card]'));
+
+      const levelLabels = {
+        red_line: '红线',
+        consensus: '共识',
+        conditional: '有条件适用',
+      };
+
+      let state = {
+        cat: new URLSearchParams(window.location.search).get('cat') || '',
+        level: new URLSearchParams(window.location.search).get('level') || '',
+        q: input instanceof HTMLInputElement ? input.value.trim() : '',
+      };
+
+      if (!groups.some((g) => g.getAttribute('data-tip-group') === state.cat)) {
+        state.cat = '';
+      }
+      if (!Object.prototype.hasOwnProperty.call(levelLabels, state.level)) {
+        state.level = '';
+      }
+
+      function buildHref(next) {
+        const params = new URLSearchParams();
+        if (next.cat) params.set('cat', next.cat);
+        if (next.level) params.set('level', next.level);
+        if (next.q) params.set('q', next.q);
+        const qs = params.toString();
+        return qs ? `/tips/?${qs}` : '/tips/';
+      }
+
+      function syncHiddenInput(name, value) {
+        if (!(form instanceof HTMLFormElement)) return;
+        let hidden = form.querySelector(`input[type="hidden"][name="${name}"]`);
+        if (value) {
+          if (!(hidden instanceof HTMLInputElement)) {
+            hidden = document.createElement('input');
+            hidden.type = 'hidden';
+            hidden.name = name;
+            form.insertBefore(hidden, form.firstChild);
+          }
+          hidden.value = value;
+        } else if (hidden) {
+          hidden.remove();
+        }
+      }
+
+      function syncUrl(hash) {
+        const params = new URLSearchParams();
+        if (state.cat) params.set('cat', state.cat);
+        if (state.level) params.set('level', state.level);
+        if (state.q) params.set('q', state.q);
+        const qs = params.toString();
+        const currentUrl = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+        const nextUrl = qs ? `${window.location.pathname}?${qs}${hash}` : `${window.location.pathname}${hash}`;
+        if (nextUrl !== currentUrl) {
+          window.history.replaceState(null, '', nextUrl);
+        }
+      }
+
+      function render(options) {
+        const needle = state.q.toLowerCase();
+        const visibleByGroup = new Map();
+        let visibleTotal = 0;
+
+        for (const chip of catChips) {
+          const val = chip.getAttribute('data-tip-cat-chip') || '';
+          if (val === state.cat) chip.setAttribute('aria-current', 'true');
+          else chip.removeAttribute('aria-current');
+          chip.setAttribute('href', buildHref({ cat: val, level: state.level, q: state.q }));
+        }
+        for (const chip of levelChips) {
+          const val = chip.getAttribute('data-tip-level-chip') || '';
+          if (val === state.level) chip.setAttribute('aria-current', 'true');
+          else chip.removeAttribute('aria-current');
+          chip.setAttribute('href', buildHref({ cat: state.cat, level: val, q: state.q }));
+        }
+        syncHiddenInput('cat', state.cat);
+        syncHiddenInput('level', state.level);
+
+        for (const card of cards) {
+          const cat = card.getAttribute('data-tip-cat') || '';
+          const level = card.getAttribute('data-tip-level') || '';
+          const text = card.getAttribute('data-search-text') || '';
+          const show =
+            (!state.cat || cat === state.cat) &&
+            (!state.level || level === state.level) &&
+            (!needle || text.includes(needle));
+          card.hidden = !show;
+          if (show) {
+            visibleTotal++;
+            visibleByGroup.set(cat, (visibleByGroup.get(cat) || 0) + 1);
+          }
+        }
+
+        for (const group of groups) {
+          const gSlug = group.getAttribute('data-tip-group') || '';
+          const visibleInGroup = visibleByGroup.get(gSlug) || 0;
+          group.hidden = visibleInGroup === 0;
+          const countEl = group.querySelector('[data-group-count]');
+          if (countEl) countEl.textContent = `${visibleInGroup} 条`;
+        }
+
+        if (clearBtn instanceof HTMLButtonElement) {
+          clearBtn.hidden = !state.cat && !state.level && !state.q;
+        }
+        if (emptyEl) {
+          emptyEl.hidden = visibleTotal > 0;
+        }
+        if (summaryEl) {
+          const active = [];
+          if (state.cat) {
+            const g = groups.find((el) => el.getAttribute('data-tip-group') === state.cat);
+            const name = g ? g.getAttribute('data-tip-group-name') : '';
+            if (name) active.push(name);
+          }
+          if (state.level) active.push(levelLabels[state.level]);
+          if (state.q) active.push(`「${state.q}」`);
+          summaryEl.textContent = active.length
+            ? `筛选 ${active.join(' · ')} · 显示 ${visibleTotal} / ${totalTips} 条`
+            : `共 ${totalTips} 条 · ${totalCats} 类${latestVerified ? ` · 最近核实 ${latestVerified}` : ''}`;
+        }
+
+        let nextHash = options && options.clearHash ? '' : window.location.hash;
+        if (nextHash && nextHash.startsWith('#tip-')) {
+          try {
+            const targetId = decodeURIComponent(nextHash.slice(1));
+            const targetEl = document.getElementById(targetId);
+            if (targetEl && targetEl.hasAttribute('data-tip-card') && targetEl.hidden) {
+              nextHash = '';
+            }
+          } catch {
+            nextHash = '';
+          }
+        }
+
+        syncUrl(nextHash);
+      }
+
+      for (const chip of catChips) {
+        chip.addEventListener('click', (ev) => {
+          ev.preventDefault();
+          state.cat = chip.getAttribute('data-tip-cat-chip') || '';
+          render();
+        });
+      }
+      for (const chip of levelChips) {
+        chip.addEventListener('click', (ev) => {
+          ev.preventDefault();
+          state.level = chip.getAttribute('data-tip-level-chip') || '';
+          render();
+        });
+      }
+      if (input instanceof HTMLInputElement) {
+        input.addEventListener('input', () => {
+          state.q = input.value.trim();
+          render();
+        });
+      }
+      if (form instanceof HTMLFormElement && input instanceof HTMLInputElement) {
+        form.addEventListener('submit', (ev) => {
+          ev.preventDefault();
+          state.q = input.value.trim();
+          render();
+        });
+      }
+      if (clearBtn instanceof HTMLButtonElement && input instanceof HTMLInputElement) {
+        clearBtn.addEventListener('click', () => {
+          state.cat = '';
+          state.level = '';
+          state.q = '';
+          input.value = '';
+          render({ clearHash: true });
+          input.focus();
+        });
+      }
+
+      render();
+    })();
+  </script>
+</BaseLayout>

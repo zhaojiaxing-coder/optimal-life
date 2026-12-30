@@ -150,7 +150,7 @@ export function reader(
   const themeSync = view.live ? `<script>${THEME_PREPAINT_SCRIPT}</script>` : '';
   const p = SURFACE_COLORS.personal;
   const headerNav = view.live
-    ? `<nav class="shelf-nav" aria-label="站点导航"><a href="/">今日</a><a href="/library/">文章库</a><a href="/issues/">往期</a><a href="/search/">检索</a><a href="/study/">书房</a><a href="/shelf" aria-current="page">选题书架</a><a href="#list">按方向找文章</a></nav>`
+    ? `<nav class="shelf-nav" aria-label="站点导航"><a href="/">今日</a><a href="/library/">文章库</a><a href="/tips/">生活手册</a><a href="/issues/">往期</a><a href="/search/">检索</a><a href="/study/">书房</a><a href="/shelf" aria-current="page">选题书架</a><a href="#list">按方向找文章</a></nav>`
     : `<p><a href="${safe(privateOrigin)}/shelf" rel="noreferrer">打开可反馈的私人书架</a> · 如未启动，请在项目内运行 <code>pnpm run private</code>。当前是离线快照。</p>`;
   return `<!doctype html><html lang="zh-Hans" data-theme="auto"><head><meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">

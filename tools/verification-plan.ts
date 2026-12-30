@@ -40,6 +40,7 @@ const UNIT_TASKS: Task[] = [
   { id: 'test:unit:edition', steps: [run('tsx', 'apps/magazine/tests/unit/private-edition.ts')] },
   { id: 'test:unit:revision', steps: [run('tsx', 'apps/magazine/tests/unit/private-revision.ts')] },
   { id: 'test:unit:library', steps: [run('tsx', 'apps/magazine/tests/unit/private-library.ts')] },
+  { id: 'test:unit:tips', steps: [run('tsx', 'apps/magazine/tests/unit/private-tips.ts')] },
   { id: 'build:learning', steps: [run('astro', 'build', '--config', 'apps/learning/astro.config.ts')] },
   { id: 'test:learning:unit', steps: [run('tsx', 'apps/learning/tests/unit/learning.ts')] },
   { id: 'astro:sync:learning', steps: [run('astro', 'sync', '--config', 'apps/learning/astro.config.ts')] },
