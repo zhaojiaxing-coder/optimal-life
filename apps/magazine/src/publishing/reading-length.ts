@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { load } from 'cheerio';
 import type { WorkFrontmatter } from '@/lib/schemas';
 import { renderSanitizedHtml } from '@server/storage/import';
@@ -86,11 +87,10 @@ function extractVisibleBlocks(html: string) {
   return blocks;
 }
 
-/**
- * Extract effective visible prose length from sanitized HTML, excluding headings,
- * hidden/non-prose markup, punctuation, whitespace/entities, and duplicate lines/blocks.
- */
-export function effectiveVisibleCharsFromHtml(html: string) {
+const EFFECTIVE_CHARS_CACHE_LIMIT = 512;
+const effectiveCharsCache = new Map<string, number>();
+
+function countEffectiveVisibleCharsFromHtml(html: string) {
   const blocks = extractVisibleBlocks(html);
   const seenParagraphs = new Set<string>();
   const seenLines = new Set<string>();
@@ -120,6 +120,29 @@ export function effectiveVisibleCharsFromHtml(html: string) {
     seenParagraphs.add(paragraphKey);
     total += paragraph.length;
   }
+  return total;
+}
+
+/**
+ * Extract effective visible prose length from sanitized HTML, excluding headings,
+ * hidden/non-prose markup, punctuation, whitespace/entities, and duplicate lines/blocks.
+ * Results are cached in a bounded LRU map keyed by SHA-256 of the HTML string.
+ */
+export function effectiveVisibleCharsFromHtml(html: string) {
+  const key = createHash('sha256').update(html).digest('hex');
+  const cached = effectiveCharsCache.get(key);
+  if (cached !== undefined) {
+    // Refresh insertion order for LRU eviction.
+    effectiveCharsCache.delete(key);
+    effectiveCharsCache.set(key, cached);
+    return cached;
+  }
+  const total = countEffectiveVisibleCharsFromHtml(html);
+  if (effectiveCharsCache.size >= EFFECTIVE_CHARS_CACHE_LIMIT) {
+    const oldest = effectiveCharsCache.keys().next().value;
+    if (oldest !== undefined) effectiveCharsCache.delete(oldest);
+  }
+  effectiveCharsCache.set(key, total);
   return total;
 }
 

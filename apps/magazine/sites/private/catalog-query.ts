@@ -7,7 +7,7 @@ import { workFrontmatterSchema } from '@/lib/schemas';
 import { assessWork } from '@server/publishing/reading-length';
 import { localDay } from '@server/library/work-queries';
 import { type DB, home, resolveOutsideFile } from '@server/storage/database';
-import { issue, work, releasedIds } from '@server/library/work-queries';
+import { issue, releasedIds } from '@server/library/work-queries';
 import sample from '@demo/content/issues/issue-01.json' with { type: 'json' };
 import { listOverriddenEditions } from '@server/publishing/edition';
 
@@ -98,7 +98,13 @@ function archiveOnlySlugs(db: DB, day: string, root: string) {
 
 export function listLibraryWorks(db: DB, day = localDay(), root = home()): LibraryWork[] {
   const hidden = archiveOnlySlugs(db, day, root);
-  const rows = db.prepare(`SELECT slug,id,version FROM versions JOIN (${releasedIds}) USING(slug,id)`).all(day);
+  const rows = db
+    .prepare(
+      `SELECT v.slug, v.id, v.data, v.html
+       FROM versions v
+       JOIN (${releasedIds}) r ON r.slug = v.slug AND r.id = v.id`,
+    )
+    .all(day);
   const items: LibraryWork[] = [];
 
   for (const row of rows) {
@@ -106,16 +112,20 @@ export function listLibraryWorks(db: DB, day = localDay(), root = home()): Libra
     const id = Number(row.id);
     if (!slug || !Number.isFinite(id) || hidden.has(slug)) continue;
 
-    const entry = work(db, slug, String(row.version));
-    if (!entry) continue;
+    let rawData: unknown;
+    try {
+      rawData = JSON.parse(String(row.data));
+    } catch {
+      continue;
+    }
 
-    const parsed = workFrontmatterSchema.safeParse(entry.data);
+    const parsed = workFrontmatterSchema.safeParse(rawData);
     if (!parsed.success) continue;
 
     const data = parsed.data;
     if (data.status !== 'ready' || data.publishedAt > day) continue;
 
-    const depth = assessWork(data, entry.html);
+    const depth = assessWork(data, String(row.html ?? ''));
     if (depth.reason) continue;
     items.push({
       id,
@@ -138,24 +148,95 @@ export function listLibraryWorks(db: DB, day = localDay(), root = home()): Libra
   return items;
 }
 
+interface FileSignature {
+  ino: bigint;
+  size: bigint;
+  mtimeNs: bigint;
+  ctimeNs: bigint;
+}
+
+interface TrackedFile {
+  file: string;
+  sig: FileSignature | null;
+}
+
+interface ShelfIndexCacheEntry {
+  indexSig: FileSignature;
+  trackedFiles: TrackedFile[];
+  dir: string;
+  articles: Article[];
+  latest: string[];
+  total: number;
+}
+
+const SHELF_CACHE_LIMIT = 32;
+const shelfIndexCache = new Map<string, ShelfIndexCacheEntry>();
+
+function regularFileSignature(file: string): FileSignature | null {
+  try {
+    const stat = lstatSync(file, { bigint: true });
+    if (!stat.isFile()) return null;
+    return { ino: stat.ino, size: stat.size, mtimeNs: stat.mtimeNs, ctimeNs: stat.ctimeNs };
+  } catch {
+    return null;
+  }
+}
+
+function sameSignature(a: FileSignature | null, b: FileSignature | null): boolean {
+  if (a === null || b === null) return a === b;
+  return a.ino === b.ino && a.size === b.size && a.mtimeNs === b.mtimeNs && a.ctimeNs === b.ctimeNs;
+}
+
+function cloneShelfIndex(entry: ShelfIndexCacheEntry) {
+  return {
+    dir: entry.dir,
+    articles: entry.articles.map((article) => ({ ...article })),
+    latest: [...entry.latest],
+    total: entry.total,
+  };
+}
+
+function isShelfCacheValid(entry: ShelfIndexCacheEntry, indexSig: FileSignature): boolean {
+  if (!sameSignature(entry.indexSig, indexSig)) return false;
+  for (const tracked of entry.trackedFiles) {
+    if (!sameSignature(tracked.sig, regularFileSignature(tracked.file))) {
+      return false;
+    }
+  }
+  return true;
+}
+
 // A missing snapshot must not orphan links to the remaining articles.
 export function readShelfIndex(root: string) {
   const indexFile = resolveSourcesIndexFile(root);
   if (!indexFile) throw new Error('来源目录不可用');
+  const indexSig = regularFileSignature(indexFile);
+  if (!indexSig) throw new Error('来源索引不可用');
+
+  const cached = shelfIndexCache.get(indexFile);
+  if (cached && isShelfCacheValid(cached, indexSig)) {
+    shelfIndexCache.delete(indexFile);
+    shelfIndexCache.set(indexFile, cached);
+    return cloneShelfIndex(cached);
+  }
+
   const dir = path.dirname(indexFile);
   const index = JSON.parse(readFileSync(indexFile, 'utf8'));
   if (!Array.isArray(index?.articles)) throw new Error('来源索引不可用');
   const articles: Article[] = [];
   const digests = new Set<string>();
   const urls = new Set<string>();
+  const trackedFiles: TrackedFile[] = [];
   for (const candidate of index.articles) {
     const parsed = sourceItemSchema.safeParse(candidate);
     if (!parsed.success) continue;
     const meta = parsed.data;
     if (digests.has(meta.digest) || urls.has(meta.url)) continue;
+    const file = path.join(dir, hash(meta.url) + '.json');
+    const fileSig = regularFileSignature(file);
+    trackedFiles.push({ file, sig: fileSig });
+    if (!fileSig) continue;
     try {
-      const file = path.join(dir, hash(meta.url) + '.json');
-      if (!lstatSync(file).isFile()) continue;
       const stored = JSON.parse(readFileSync(file, 'utf8'));
       const articleParsed = storedArticleSchema.safeParse(stored?.article);
       if (!articleParsed.success) continue;
@@ -175,7 +256,20 @@ export function readShelfIndex(root: string) {
   }
   const latest = Array.isArray(index.recent)
     ? index.recent.flatMap((batch: { urls?: string[] }) => batch?.urls ?? []) : [];
-  return { dir, articles, latest, total: index.articles.length };
+  const entry: ShelfIndexCacheEntry = {
+    indexSig,
+    trackedFiles,
+    dir,
+    articles,
+    latest,
+    total: index.articles.length,
+  };
+  if (shelfIndexCache.size >= SHELF_CACHE_LIMIT) {
+    const oldest = shelfIndexCache.keys().next().value;
+    if (oldest !== undefined) shelfIndexCache.delete(oldest);
+  }
+  shelfIndexCache.set(indexFile, entry);
+  return cloneShelfIndex(entry);
 }
 
 export function loadSourceDirectory(options?: { root?: string }): LibrarySourceDirectory {

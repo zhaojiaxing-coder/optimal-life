@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
-import { rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { listLibraryWorks, loadSourceDirectory } from '@private/catalog-query';
+import { listLibraryWorks, loadSourceDirectory, readShelfIndex } from '@private/catalog-query';
 import { formatDisplayHtml } from '@/lib/display-html';
+import { effectiveVisibleCharsFromHtml } from '@server/publishing/reading-length';
+import { hash } from '@server/sources/service';
 import { localDay } from '@server/library/work-queries';
 import { createTempLibrary } from '../helpers/fixtures';
 import { seedLibrarySourcesFixture, seedLibraryWorksFixture } from '../helpers/private-fixtures';
@@ -54,6 +56,64 @@ try {
     ['金融', '股票', '基金', 'AI'],
   );
   assert.equal(JSON.stringify(srcDir).includes('UNEXPECTED_RAW_BODY_MUST_NOT_APPEAR'), false);
+
+  // readShelfIndex cache: mutation-safe, picks up snapshot edits and symlink swaps immediately.
+  const shelfFirst = readShelfIndex(root);
+  const firstDigest = shelfFirst.articles[0]!.digest;
+  const firstTitle = shelfFirst.articles[0]!.title;
+  const firstCount = shelfFirst.articles.length;
+  shelfFirst.articles[0]!.title = 'MUTATED_BY_CALLER';
+  shelfFirst.articles.length = 0;
+  shelfFirst.latest.push('https://example.com/mutated');
+  const shelfSecond = readShelfIndex(root);
+  assert.equal(shelfSecond.articles.length, firstCount);
+  assert.equal(shelfSecond.articles[0]!.title, firstTitle);
+  assert.equal(shelfSecond.latest.includes('https://example.com/mutated'), false);
+
+  const indexData = JSON.parse(readFileSync(indexFile, 'utf8')) as {
+    articles: Array<{ digest: string; url: string }>;
+  };
+  const targetMeta = indexData.articles.find((a) => a.digest === firstDigest)!;
+  const snapshotPath = join(root, 'editorial', 'sources', `${hash(targetMeta.url)}.json`);
+  const originalSnapshot = readFileSync(snapshotPath, 'utf8');
+  const parsedSnapshot = JSON.parse(originalSnapshot);
+  parsedSnapshot.failure = 'temporary fetch failure';
+  writeFileSync(snapshotPath, JSON.stringify(parsedSnapshot));
+  const shelfAfterEdit = readShelfIndex(root);
+  assert.equal(shelfAfterEdit.articles.find((a) => a.digest === firstDigest)?.stale, true);
+
+  const escapedSnapshot = join(temp, 'escaped-snapshot.json');
+  writeFileSync(escapedSnapshot, originalSnapshot);
+  rmSync(snapshotPath, { force: true });
+  symlinkSync(escapedSnapshot, snapshotPath);
+  const shelfAfterSymlink = readShelfIndex(root);
+  assert.equal(shelfAfterSymlink.articles.some((a) => a.digest === firstDigest), false);
+  rmSync(snapshotPath, { force: true });
+  writeFileSync(snapshotPath, originalSnapshot);
+  const restoredArticle = readShelfIndex(root).articles.find((a) => a.digest === firstDigest);
+  assert.ok(restoredArticle);
+  assert.equal(Boolean(restoredArticle.stale), false);
+
+  // effectiveVisibleCharsFromHtml cache returns consistent counts and distinguishes HTML content.
+  const htmlA = '<p>' + '测'.repeat(500) + '</p>';
+  const htmlB = '<p>' + '测'.repeat(620) + '</p>';
+  assert.equal(effectiveVisibleCharsFromHtml(htmlA), 500);
+  assert.equal(effectiveVisibleCharsFromHtml(htmlA), 500);
+  assert.equal(effectiveVisibleCharsFromHtml(htmlB), 620);
+
+  // listLibraryWorks single-SQL query reflects DB updates immediately without stale cache.
+  const targetSlug = 'reserve-alpha';
+  const row = db
+    .prepare('SELECT id, data FROM versions WHERE slug=? ORDER BY id DESC LIMIT 1')
+    .get(targetSlug) as { id: number; data: string };
+  const rowData = JSON.parse(row.data);
+  const updatedTitle = '单次查询实时可见标题';
+  db.prepare('UPDATE versions SET data=? WHERE id=?').run(
+    JSON.stringify({ ...rowData, title: updatedTitle }),
+    row.id,
+  );
+  assert.equal(listLibraryWorks(db, today, root).find((w) => w.slug === targetSlug)?.title, updatedTitle);
+  db.prepare('UPDATE versions SET data=? WHERE id=?').run(row.data, row.id);
 
   // formatDisplayHtml skips code/pre/kbd/samp/script/style/textarea and tags/comments
   assert.equal(
