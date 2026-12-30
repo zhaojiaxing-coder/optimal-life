@@ -1,12 +1,22 @@
 import { readdir, readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
-import matter from 'gray-matter';
+import { parse as parseYaml } from 'yaml';
 import {
   issueDataSchema,
   workFrontmatterSchema,
   type IssueData,
   type WorkFrontmatter,
 } from '@/lib/schemas';
+
+function parseFrontmatter(raw: string): { data: unknown; content: string } {
+  const match = /^---\r?\n([\s\S]*?\r?\n)?---(?:\r?\n|$)/.exec(raw);
+  if (!match) return { data: {}, content: raw };
+  const parsed = parseYaml(match[1] ?? '');
+  return {
+    data: parsed ?? {},
+    content: raw.slice(match[0].length),
+  };
+}
 
 export interface ValidationResult {
   worksCount: number;
@@ -34,7 +44,13 @@ export async function validateRepositoryContent(
   for (const file of workFiles) {
     const fullPath = path.join(worksDir, file);
     const raw = await readFile(fullPath, 'utf8');
-    const parsed = matter(raw);
+    let parsed: { data: unknown; content: string };
+    try {
+      parsed = parseFrontmatter(raw);
+    } catch (err) {
+      errors.push(`[work:${file}] YAML 头部解析失败: ${String(err)}`);
+      continue;
+    }
     const result = workFrontmatterSchema.safeParse(parsed.data);
 
     if (!result.success) {

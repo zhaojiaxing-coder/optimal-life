@@ -2,11 +2,51 @@ import { createReadStream, existsSync, realpathSync, statSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import path from 'node:path';
 
+const ALLOWED_HOSTS = new Set(['127.0.0.1', 'localhost', '::1']);
+
+export function isAllowedHost(
+  hostHeader: string | undefined,
+  expectedPort: number,
+): boolean {
+  if (!hostHeader) return false;
+  const trimmed = hostHeader.trim().toLowerCase();
+  if (!trimmed) return false;
+
+  let hostname: string;
+  let portPart: string | undefined;
+  if (trimmed.startsWith('[')) {
+    const match = /^\[([^\]]+)\](?::(\d+))?$/.exec(trimmed);
+    if (!match) return false;
+    hostname = match[1] ?? '';
+    portPart = match[2];
+  } else {
+    const match = /^([^:]+)(?::(\d+))?$/.exec(trimmed);
+    if (!match) return false;
+    hostname = match[1] ?? '';
+    portPart = match[2];
+  }
+
+  if (!ALLOWED_HOSTS.has(hostname)) return false;
+  if (portPart === undefined) return expectedPort === 80;
+  return portPart === String(expectedPort);
+}
+
 export function serve(
   directory: () => string,
   port = Number(process.env.PREVIEW_PORT ?? 4322),
 ): Server {
   const host = '127.0.0.1';
+  let cachedRawDir: string | undefined;
+  let cachedRealDir: string | undefined;
+
+  function getRealRoot(): string {
+    const rawDir = directory();
+    if (rawDir === cachedRawDir && cachedRealDir) return cachedRealDir;
+    const realDir = realpathSync(rawDir);
+    cachedRawDir = rawDir;
+    cachedRealDir = realDir;
+    return realDir;
+  }
 
   const MIME_TYPES: Record<string, string> = {
     '.html': 'text/html; charset=utf-8',
@@ -35,6 +75,7 @@ export function serve(
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('X-Frame-Options', 'DENY');
     res.setHeader('Referrer-Policy', 'no-referrer');
+    res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
   }
 
   function resolveFile(realDist: string, cleanPath: string): string | null {
@@ -63,6 +104,14 @@ export function serve(
 
   const server = createServer((req, res) => {
     setSecurityHeaders(res);
+    const address = server.address();
+    const expectedPort = address && typeof address === 'object' ? address.port : port;
+    if (!isAllowedHost(req.headers.host, expectedPort)) {
+      res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
+      res.end(req.method === 'HEAD' ? undefined : 'Forbidden');
+      return;
+    }
+
     const method = req.method ?? 'GET';
     if (method !== 'GET' && method !== 'HEAD') {
       res.writeHead(405, { Allow: 'GET, HEAD', 'Content-Type': 'text/plain; charset=utf-8' });
@@ -83,7 +132,7 @@ export function serve(
     let filePath: string | null = null;
     let status = 200;
     try {
-      const realDist = realpathSync(directory());
+      const realDist = getRealRoot();
       filePath = resolveFile(realDist, cleanPath);
       if (!filePath) {
         status = 404;
