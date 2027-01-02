@@ -1,8 +1,27 @@
-# optimal-life · 高品质生活
+# Optimal Life · 桌面阅读与学习书房
+
+Optimal Life 把个人阅读分成三个入口。生活杂志按期编排长文，编程课程配有同页练习，AI Radar 则从技术动态中挑选值得验证的做法。三者可独立运行。
+
+A personal reading workspace built with Astro and TypeScript. Preview a magazine issue, study programming with quizzes, or follow a curated AI engineering digest.
+
+## 先翻一期样刊
+
+从[第一期目录](apps/magazine/sites/demo/content/issues/issue-01.json)可以追到[公开样稿](apps/magazine/sites/demo/content/works/)。在本机查看完整排版，准备 Node.js 22.23.4 及以上版本和 pnpm 9 及以上版本，在仓库根目录运行以下命令。
+
+```bash
+pnpm install --frozen-lockfile
+pnpm dev
+```
+
+打开[本机样刊](http://127.0.0.1:4321/)。静态演示读取仓内固定内容，不需要初始化私人数据库，也不会发布新一期。
+
+| 想做什么 | 入口 |
+| --- | --- |
+| 建立个人阅读库、收藏或续读 | [杂志与书房](apps/magazine/README.md) · [初始化和备份](docs/DEVELOPMENT.md) |
+| 练习 Python、Go 或 TypeScript | [编程学习](apps/learning/README.md) |
+| 从原文查证一条 AI 技术动态 | [AI Radar](apps/ai-radar/README.md) · [选稿规则](apps/ai-radar/src/selection/policy.ts) |
 
 ## 快速找代码
-
-业务代码在 [apps](apps)，按产品选择[生活杂志](apps/magazine/README.md)、[编程学习](apps/learning/README.md)或 [AI 日报](apps/ai-radar/README.md)。运行命令和配置请看[开发说明](docs/DEVELOPMENT.md)。
 
 | 我要做什么 | 从哪里开始 | 怎么验证 |
 | --- | --- | --- |
@@ -35,8 +54,6 @@
 以后由本人逐篇选定并确认公开版本，供大家学习。私人期次、收藏和批注留在本机，第三方原作通过原出处阅读。仓库当前采用 [MIT 许可](LICENSE)。
 
 **启动私人阅读版**。安装依赖后，首次试读用 `pnpm library seed` 在仓外建立样刊库，然后运行 `pnpm run private` 打开[本机私人日刊](http://127.0.0.1:4323/)。支持往期、中文检索、收藏和续读。运行 `pnpm daily preview` 预览当日选稿，`pnpm run read:today` 从已核实储备中编排当天一期并启动私人站。没有合格主文时继续读上一期。见[采编与发刊步骤](docs/DEVELOPMENT.md#采编与私人发刊)。私人阅读与共享精选共用一份内容库。文章默认仅自己可见，阅读页可按版本确认共享。[生成和预览精选](docs/DEVELOPMENT.md#共享精选)只在本机执行。
-
-只看固定样刊可用 `pnpm dev` 打开[静态演示](http://127.0.0.1:4321/)。两套入口共享版式，演示站不读取个人数据库。安装、导入、备份和恢复见[启动与验收说明](docs/DEVELOPMENT.md)。
 
 **编程学习**（`apps/learning/`）独立运行，不随 `pnpm run private` 启动。复用根目录依赖，在根目录执行 `pnpm run learning` 即可构建并打开[本机学习页](http://127.0.0.1:4326/)（或点击私人站顶栏的「学习」）。当前包含 Python、Go、TypeScript 三门课程与同页自测题库，共 117 道题，每题附参考答案和追问；详见[学习应用说明](apps/learning/README.md)。
 
