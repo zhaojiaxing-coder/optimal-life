@@ -144,6 +144,17 @@ try {
   const spacedRaw = '　　  \n\n  前言内容　\u3000　这里包含   多个空格   以及偏移测试词，用于验证摘要截取位置准确无误。';
   const start = findExcerptStart(spacedRaw, '偏移测试词');
   assert.ok(spacedRaw.slice(start, start + 110).includes('偏移测试词'));
+  // 索引接受整串归一化和最多 120 个字符的查询，摘要仍须包含对应原文。
+  const decomposed = 'Cafe\u0301 黎明';
+  const longPhrase = '完整关键词'.repeat(24);
+  const excerptCases = [
+    { raw: decomposed, query: 'Café 黎明' },
+    { raw: 'ΣΟΣ', query: 'σος' },
+    { raw: '한글', query: '한글' },
+    { raw: longPhrase, query: longPhrase },
+    { raw: 'ＦＴＳ　　原文', query: 'fts 原文' },
+    { raw: '👩🏽‍💻 排版', query: '👩🏽‍💻 排版' },
+  ];
   const offsetDir = join(tmp, 'offset');
   mkdirSync(join(offsetDir, 'works'), { recursive: true });
   writeFileSync(
@@ -152,13 +163,26 @@ try {
       .replace('slug: morning-route-two-streets', 'slug: offset-test')
       .replace(/relatedWorks:[\s\S]*?(?=^[a-zA-Z])/m, 'relatedWorks: []\n') +
       '\n\n## 偏移章节\n\n' +
-      spacedRaw,
+      spacedRaw +
+      excerptCases.map(({ raw }, i) =>
+        '\n\n## 样例' + i + '\n\n' + '前'.repeat(160) + '🌻' + '文'.repeat(24) + raw + '后'.repeat(160)
+      ).join('') +
+      '\n\n## 边界\n\n' + '首'.repeat(160) + '尾端测试' + '末'.repeat(80) + '🌻',
   );
   const offsetDb = openLibrary(clean);
   await importFolder(offsetDb, clean, offsetDir);
   const offsetHits = search(offsetDb, '偏移测试词');
   assert.equal(offsetHits.length, 1);
   assert.ok(offsetHits[0]!.excerpt.includes('偏移测试词'));
+  for (const { raw, query } of excerptCases) {
+    const hits = search(offsetDb, query);
+    assert.equal(hits.length, 1, query);
+    assert.ok(hits[0]!.excerpt.includes(raw), query);
+    assert.doesNotMatch(hits[0]!.excerpt, /[\uD800-\uDFFF]/u, query);
+  }
+  assert.doesNotMatch(search(offsetDb, '尾端测试')[0]!.excerpt, /[\uD800-\uDFFF]/u);
+  assert.ok(search(offsetDb, '🌻')[0]!.excerpt.includes('🌻'));
+  assert.equal(search(offsetDb, longPhrase + '长').length, 0);
   offsetDb.close();
   console.log('仓外边界、缺图、并发导入、版本冲突回滚、中文找回、备份还原与迁出通过');
 } finally {

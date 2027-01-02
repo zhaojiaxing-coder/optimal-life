@@ -8,42 +8,40 @@ const CONTEXT_BEFORE_MATCH = 25;
 export const normalize = (s: string) =>
   s.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim();
 
-/** Map a normalized search match back to a raw character offset for excerpt slicing. */
-export function findExcerptStart(raw: string, normalizedQuery: string): number {
-  if (!normalizedQuery) return 0;
-  let normStr = '';
-  const rawOffsets: number[] = [];
-  let inSpace = false;
-  let hasStarted = false;
+const graphemes = new Intl.Segmenter('und', { granularity: 'grapheme' });
 
-  for (let i = 0; i < raw.length; ) {
-    const cp = raw.codePointAt(i)!;
-    const step = cp > 0xffff ? 2 : 1;
-    const part = raw.slice(i, i + step).normalize('NFKC').toLowerCase();
-    for (const ch of part) {
-      if (/\s/.test(ch)) {
-        if (hasStarted && !inSpace) {
-          normStr += ' ';
-          rawOffsets.push(i);
-          inSpace = true;
-        }
-      } else {
-        hasStarted = true;
-        inSpace = false;
-        normStr += ch;
-        for (let u = 0; u < ch.length; u++) rawOffsets.push(i);
-      }
+function excerptBounds(raw: string, query: string) {
+  const text = normalize(raw);
+  const hit = query ? text.indexOf(query) : -1;
+  const parts = graphemes.segment(raw);
+  // 整串归一化会合并空白、组合重音并按上下文转换大小写，不能逐码点累加偏移。
+  function rawOffset(offset: number) {
+    if (text === raw) return offset;
+    let lo = 0;
+    let hi = raw.length;
+    while (lo < hi) {
+      const part = parts.containing(Math.floor((lo + hi) / 2))!;
+      const end = part.index + part.segment.length;
+      if (normalize(raw.slice(0, end)).length > offset) hi = part.index;
+      else lo = end;
     }
-    i += step;
+    return lo;
   }
 
-  if (normStr.endsWith(' ')) {
-    normStr = normStr.slice(0, -1);
-    rawOffsets.pop();
-  }
+  const first = hit < 0 ? 0 : rawOffset(hit);
+  const last = hit < 0 ? undefined : parts.containing(rawOffset(hit + query.length - 1));
+  const matchEnd = last ? last.index + last.segment.length : first;
+  // 110 是上下文预算。查询本身最长 120，优先展示完整命中，再向两侧对齐字素。
+  const left = Math.max(0, first - CONTEXT_BEFORE_MATCH, matchEnd - EXCERPT_LENGTH);
+  const start = parts.containing(Math.min(first, left))?.index ?? 0;
+  const right = Math.max(start + EXCERPT_LENGTH, matchEnd);
+  const tail = parts.containing(right - 1);
+  const end = tail ? tail.index + tail.segment.length : raw.length;
+  return { start, end };
+}
 
-  const hit = normStr.indexOf(normalizedQuery);
-  return hit === -1 ? 0 : Math.max(0, (rawOffsets[hit] ?? 0) - CONTEXT_BEFORE_MATCH);
+export function findExcerptStart(raw: string, normalizedQuery: string): number {
+  return excerptBounds(raw, normalizedQuery).start;
 }
 
 // Encode adjacent character pairs, including punctuation. MATCH sees only safe ASCII tokens.
@@ -79,7 +77,7 @@ export function search(db: DB, query: string, day = localDay()) {
             `SELECT sections.rowid AS rowid,slug,field,anchor,excerpt,json_extract(data,'$.title') AS title
              FROM sections JOIN (${releasedIds}) USING(id) JOIN versions USING(slug,id)`,
           )
-          .all(day);
+          .iterate(day);
         for (const r of candidates) {
           if (!normalize(String(r.excerpt)).includes(q)) continue;
           const slug = String(r.slug);
@@ -103,7 +101,7 @@ export function search(db: DB, query: string, day = localDay()) {
       })();
   return rows.map((r) => {
     const body = String(r.excerpt);
-    const start = findExcerptStart(body, q);
+    const { start, end } = excerptBounds(body, q);
     return {
       slug: String(r.slug),
       title: String(r.title),
@@ -111,8 +109,8 @@ export function search(db: DB, query: string, day = localDay()) {
       anchor: String(r.anchor),
       excerpt:
         (start ? '…' : '') +
-        body.slice(start, start + EXCERPT_LENGTH) +
-        (body.length > start + EXCERPT_LENGTH ? '…' : ''),
+        body.slice(start, end) +
+        (body.length > end ? '…' : ''),
     };
   });
 }
