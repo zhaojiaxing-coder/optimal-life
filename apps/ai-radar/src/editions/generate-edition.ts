@@ -18,6 +18,7 @@ import {
 import { runActiveSearch } from '../sources/active-search.js';
 import { fetchAllSubscriptions } from '../sources/rss-fetcher.js';
 import { commitEdition } from '../storage/edition-commit.js';
+import { isAutomaticRunDue } from './scheduler.js';
 import type { RadarStore } from '../storage/store.js';
 
 export interface FetchSourcesOutput {
@@ -125,14 +126,7 @@ export class GenerationCoordinator {
     if (this.activePromise) {
       return this.activePromise;
     }
-    const existingEdition = await this.store.getEdition(date);
-    if (existingEdition) {
-      return undefined;
-    }
-    const latestRun = await this.store.getLatestRun(date);
-    if (latestRun?.status === 'no_updates') {
-      return undefined;
-    }
+    if (!(await isAutomaticRunDue(this.store, date))) return undefined;
     return this.triggerRun({ date, trigger: 'startup' });
   }
 

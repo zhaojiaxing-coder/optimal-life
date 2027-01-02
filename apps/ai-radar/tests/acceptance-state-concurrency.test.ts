@@ -130,6 +130,45 @@ export async function runAcceptanceStateConcurrencyTests(): Promise<void> {
       },
     },
     {
+      name: '重启不会绕过同日失败和中断的等待期，手动重试与次日补刊不受影响',
+      fn: async () => {
+        const temp = createTempDataDir();
+        try {
+          const store = new RadarStore(temp.dir);
+          await store.init();
+          let calls = 0;
+          const coordinator = new GenerationCoordinator({
+            store,
+            fetchSources: async () => {
+              calls++;
+              return { candidates: [], sourceResults: [okSource('test')], searchQueries: [] };
+            },
+          });
+          const scheduler = new DailyScheduler(store, coordinator);
+          const date = '2026-12-18';
+          const recent = new Date().toISOString();
+          const old = new Date(Date.now() - 7 * 3_600_000).toISOString();
+          const interrupted: RunStatus = {
+            date, runId: 'run_restart', trigger: 'startup', mode: 'rules_only',
+            status: 'running', startedAt: recent, message: '运行中',
+            sourceResults: [], failedSources: [], searchQueries: [],
+          };
+          await store.saveRun(interrupted);
+          assert.equal(await coordinator.ensureStartupCatchup(date), undefined);
+          await store.saveRun({ ...interrupted, status: 'failed', startedAt: old, finishedAt: recent });
+          assert.equal(await coordinator.ensureStartupCatchup(date), undefined);
+          assert.equal(await scheduler.tick(date), false);
+          assert.equal(calls, 0);
+          assert.equal((await store.getLatestRun(date))?.status, 'failed');
+          assert.equal((await coordinator.ensureStartupCatchup('2026-12-19'))?.accepted, true);
+          assert.equal((await coordinator.triggerRun({ date, trigger: 'manual' })).accepted, true);
+          await store.saveRun({ ...interrupted, runId: 'run_expired', date: '2026-12-20', startedAt: old });
+          assert.equal((await coordinator.ensureStartupCatchup('2026-12-20'))?.accepted, true);
+          assert.equal(calls, 3);
+        } finally { temp.cleanup(); }
+      },
+    },
+    {
       name: '启动补生成与当天定时检查不重复出刊，无更新日期也只检查一次',
       fn: async () => {
         const temp = createTempDataDir();
